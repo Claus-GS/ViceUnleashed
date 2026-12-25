@@ -131,7 +131,7 @@ test("the clutch's button and key are claimed while it's on", function()
   for _, c in pairs(fake.key_claims) do if not c.label:find("rally stage") then labels[#labels + 1] = c.keys .. " " .. c.label end end
   table.sort(labels)
   eq(table.concat(labels, ", "), "123 menu, 196 shift up, 197 shift down, 199,200 automatic / manual, " ..
-    "199,206 menu, 199,210 in-car view, 200 clutch, 33 shift up, 34 shift down, 66 hop, 67 clutch, 84 lean forward, " ..
+    "199,206 menu, 199,210 next camera, 200 clutch, 33 shift up, 34 shift down, 66 hop, 67 clutch, 84 lean forward, " ..
     "90 lean back", "claims")
 end)
 

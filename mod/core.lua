@@ -129,15 +129,16 @@ function C.drawNote(now)
   if C.shy or C.paused or C.faded then return end
   C.drew = true
   local size = 24 / 1080
+  local x = C.menuOpen and C.menuRight and (1 + C.menuRight) / 2 or 0.5  -- (beside the open menu, not across it)
   if HAS.styled then
     if noteSize ~= size then
       noteSize = size
       noteStyle = vh.text_style({size = size, font = 1, color = 0xFFFFFFFF, align = 1, outline = size * 0.07,
         outline_color = 0x12061AFF}) or false
     end
-    if noteStyle then return vh.draw.text_styled(n.text, 0.5, C.noteY, 0, 0, noteStyle) end
+    if noteStyle then return vh.draw.text_styled(n.text, x, C.noteY, 0, 0, noteStyle) end
   end
-  vh.draw.text(n.text, 0.5, C.noteY, size, 0xFFFFFFFF, 1, 1)
+  vh.draw.text(n.text, x, C.noteY, size, 0xFFFFFFFF, 1, 1)
 end
 
 -- ---- what the player is on -----------------------------------------------------------------------------------------
@@ -409,7 +410,10 @@ end
 -- An arrow is the game's unless the mod has it: it is kept from the game already (the mod's menu is open, L1 is held
 -- with it for the spawn point, it is a shift button), or the menu's combo takes it within GRACE of its going down.
 -- An arrow the mod has had stays kept from the game until it is let go: handed over held down, up came its menu.
-local HOLD = {ARROWS = {"down", "left", "right"}, TAIL = 500, GRACE = 350, TAP = 250, st = {}}
+-- D-pad up is the game's phone and no hold menu: it is looked at only as the arrow of the menu's combo, nothing is
+-- hidden for it, and with the phone out it is the phone's.
+local HOLD = {ARROWS = {"down", "left", "right"}, WITH_UP = {"down", "left", "right", "up"}, TAIL = 500, GRACE = 350,
+  TAP = 250, st = {}}
 
 -- Is every button of the menu's combo down but SKIP, one of its arrows?
 local function comboRest(pad, skip)
@@ -421,6 +425,10 @@ local function comboRest(pad, skip)
     else n = n + 1 end
   end
   return has and n > 0
+end
+local function holdArrows()
+  for _, b in ipairs(cfg.menu_combo or {}) do if b == "up" then return HOLD.WITH_UP end end
+  return HOLD.ARROWS
 end
 local function holdTail(now, seen)
   local till = now + math.min(HOLD.TAIL, now - seen)
@@ -441,11 +449,13 @@ local function holdTick(now, pad, stale)
   local kept = (stale or C.plugin ~= true) and 0 or C.sentHide
   local other  -- (nil: not asked yet)
   local hide, held, game, had = 0, false, false, 0
+  local arrows = holdArrows()
+  if arrows == HOLD.ARROWS then HOLD.st.up = nil end
   for _, name in ipairs(HOLD.ARROWS) do
     local st = HOLD.st[name]
     if st and not st.mine and pad[name] == true then had = had + 1 end
   end
-  for _, name in ipairs(HOLD.ARROWS) do
+  for _, name in ipairs(arrows) do
     local bit = C.bit(name)
     local st = HOLD.st[name]
     if pad[name] == true then
@@ -453,7 +463,7 @@ local function holdTick(now, pad, stale)
       -- (without the plugin nothing keeps it from the game: a tap works the mod's menu, held it is the game's)
       if st and st.mine and C.plugin ~= true and C.menuOpen and now - st.at > HOLD.TAP and
          not comboRest(pad, name) then st.mine = false end
-      local others = had - ((st and not st.mine) and 1 or 0)
+      local others = had - ((st and not st.mine and name ~= "up") and 1 or 0)
       if not st then
         st = {at = now, mine = C.menuOpen or kept & bit ~= 0}
         HOLD.st[name] = st
@@ -466,7 +476,7 @@ local function holdTick(now, pad, stale)
       end
       if st.mine then
         hide = hide | bit
-      else
+      elseif name ~= "up" then
         game = true
         if not other then
           st.seen = st.seen or now
@@ -480,7 +490,7 @@ local function holdTick(now, pad, stale)
   end
   -- the combo's arrow is kept from the game before it is pressed (not with an arrow of the game's held)
   if not (game or other or C.menuOpen) then
-    for _, name in ipairs(HOLD.ARROWS) do
+    for _, name in ipairs(arrows) do
       if not HOLD.st[name] and comboRest(pad, name) then
         if other == nil then other = C.elsewhere() end
         if other then break end

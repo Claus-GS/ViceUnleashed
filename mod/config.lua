@@ -1,4 +1,4 @@
--- ViceUnleashed: starting values. The menu (F12, or R1 + D-pad down held) changes most of these too, and what you
+-- ViceUnleashed: starting values. The menu (F12, or R1 + D-pad up held) changes most of these too, and what you
 -- change there is kept on top of this file ("Reset all settings" in the menu goes back to it). Save this file while
 -- the game runs and the mod reloads. Leave a line out to get its default. Speeds are in metres per second (km/h
 -- divided by 3.6), lengths in metres, angles in degrees.
@@ -214,11 +214,12 @@ return {
   pad_clutch = "lb",         -- L1, as in Forza; kept from the game while the clutch is on
   key_clutch = "",           -- a keyboard key too, e.g. "C" or "0x10" (Shift); "" for none
   key_menu = "F12",          -- opens the menu
-  pad_menu = "rb+down",      -- on the pad: R1 and D-pad down held together for half a second open and close the
-                             -- menu (R1 and right is ViceMenu's); other buttons with + between them (ls+rs: both
-                             -- sticks clicked in), or "" for none
-  pad_view = "rb+rs",        -- the in-car view's quick button: hold R1, then click the right stick (R3), and the
-                             -- view goes in and out of first person while you drive. R1 first: R3 alone looks behind.
+  pad_menu = "rb+up",        -- on the pad: R1 and D-pad up held together for half a second open and close the menu.
+                             -- R1 first: D-pad up alone is the phone. (R1 and right is ViceMenu's.) Other buttons
+                             -- with + between them (ls+rs: both sticks clicked in), or "" for none
+  pad_view = "rb+rs",        -- the next camera: hold R1, then click the right stick (R3). It goes through the
+                             -- game's own, the drift camera, the driver's seat, the hood and the bumper, and round
+                             -- again, while you drive. R1 first: R3 alone looks behind.
                              -- Other buttons with + between them (the last one is the one to press), or "" for none.
                              -- (Neither this nor the next one works in a rally stage)
   key_view = "",             -- a key for the same, if you want one (HOME, ...)

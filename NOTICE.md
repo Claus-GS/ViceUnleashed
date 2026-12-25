@@ -1,8 +1,14 @@
 # Third-party material
 
-ViceUnleashed's own code is MIT (`LICENSE`). The release zip holds that code and the eight stage files below. It
-is made from [Vice Shift](https://github.com/Claus-GS/ViceShift), [Vice Wheelie](https://github.com/Claus-GS/ViceWheelie)
-and Vice Rally, all by Claus and MIT.
+ViceUnleashed's own code is MIT (`LICENSE`). The release zip holds that code, the menu's two fonts and the eight stage
+files below. It is made from [Vice Shift](https://github.com/Claus-GS/ViceShift), [Vice Wheelie](https://github.com/Claus-GS/ViceWheelie)
+and Vice Rally, all by Claus and MIT. The menu's pictures (`mod/banner*.png`, `mod/icon-*.png`) are its own too.
+
+The menu's letters are two fonts, unchanged, each with its licence beside it in `mod/` and in the zip:
+
+- **Yellowtail** (`Yellowtail-Regular.ttf`), Apache License 2.0: `Yellowtail-LICENSE.txt`.
+- **Barlow Semi Condensed** (`BarlowSemiCondensed-Medium.ttf`, `-SemiBold.ttf`), SIL Open Font License 1.1:
+  `Barlow-OFL.txt`.
 
 The source repository also holds these, for the offline tests (`tools/`), from ViceHook's Lua template
 (`tools/fake-game.lua` has a small change, so a mod of several files can be tested):

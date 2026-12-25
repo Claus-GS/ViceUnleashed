@@ -44,7 +44,7 @@ tellMenu()
 keys.bind()
 do
   local rally = PARTS[3].mod
-  if rally then menu.add("rally", "rally", "Rally", rally.tip, rally.pages, rally.first, rally.beside) end
+  if rally then menu.add("rally", "rally", "Rally", rally.tip, rally.pages, rally) end
   menu.failed = function(_, err) off(PARTS[3], err) end
 end
 

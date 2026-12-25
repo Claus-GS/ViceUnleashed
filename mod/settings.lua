@@ -5,11 +5,11 @@
 local M = {}
 
 local TAG = "ViceUnleashed"
-M.VERSION = "0.4.2"
+M.VERSION = "0.5.0"
 
 M.DEFAULTS = {
   -- the whole mod
-  mod_on = true, key_menu = "F12", pad_menu = "rb+down", units = "kmh",
+  mod_on = true, key_menu = "F12", pad_menu = "rb+up", units = "kmh",
   skip_models = {}, bike_models = {}, quad_models = {}, car_models = {}, unknown_models = true,
   -- starting the engine
   ignition = true, key_ignition = "", starter_sound = true, ignition_off = true, kickstart = true,
@@ -182,7 +182,7 @@ local function pairInPair(a, b)
 end
 M.pairInPair = pairInPair
 
--- The quick buttons, the in-car view's and automatic / manual's: the first buttons held, then the last one pressed
+-- The quick buttons, the cameras' and automatic / manual's: the first buttons held, then the last one pressed
 -- (gears.lua, HAND.quick). OTHER: the one before. The clutch's button may be the last one: with the others held, a
 -- press of it is the quick button's and not the clutch's.
 local function quick(key, what, other)
@@ -214,8 +214,8 @@ local function quick(key, what, other)
   local reset = split(cfg.rally_pad_reset)
   if #reset >= 2 and pairInPair(t, reset) then why = "its buttons are a rally stage's (rally_pad_reset)" end
   if last == cfg.pad_up or last == cfg.pad_down then why = "its last button is a shift button" end
-  if other and pairInPair(t, other) then why = "its buttons are the in-car view's (pad_view)" end
-  if other and last == other.last then why = "its last button is the in-car view's (pad_view)" end
+  if other and pairInPair(t, other) then why = "its buttons are the cameras' (pad_view)" end
+  if other and last == other.last then why = "its last button is the cameras' (pad_view)" end
   if cfg.spawn_point and (last == "up" or last == "down") then
     for i = 1, #t - 1 do
       if t[i] == "lb" then why = "L1 with that arrow is the spawn point's" end
@@ -264,11 +264,11 @@ local function checkButtons()
   end
   if cfg.pad_menu ~= "" and not (good and #combo >= 2) then
     vh.log(TAG .. ": pad_menu \"" .. cfg.pad_menu .. "\" isn't two or more pad buttons with + between them " ..
-      "(rb+down, ls+rs, ...): back to R1 + D-pad down")
-    cfg.pad_menu, combo = M.DEFAULTS.pad_menu, {"rb", "down"}
+      "(rb+up, ls+rs, ...): back to R1 + D-pad up")
+    cfg.pad_menu, combo = M.DEFAULTS.pad_menu, {"rb", "up"}
   end
   cfg.menu_combo = cfg.pad_menu ~= "" and combo or nil
-  cfg.view_combo = quick("pad_view", "the in-car view")
+  cfg.view_combo = quick("pad_view", "the cameras")
   cfg.toggle_combo = quick("pad_toggle", "automatic / manual", cfg.view_combo)
   -- R3 shifts or is the clutch: then it is no look behind (gears.lua, HAND.lookTick)
   cfg.rs_shifts = cfg.pad_up == "rs" or cfg.pad_down == "rs" or cfg.pad_clutch == "rs"

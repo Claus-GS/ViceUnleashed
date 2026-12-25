@@ -1222,7 +1222,7 @@ end
 -- ---- the menu's pages ------------------------------------------------------------------------------------------
 
 -- Drawn in the one menu (menu.lua), which has the cursor, the way back and the line at the foot. The page a row leads
--- to is asked for with goPage and comes on the next frame; "close" shuts the menu.
+-- to is asked for with goPage; "close" shuts the menu.
 local PAGES = {}
 local row = menu.row
 local at  -- the page being drawn
@@ -1230,11 +1230,10 @@ local function full(name) return name == "main" and "rally" or "rally_" .. name 
 local function goPage(name)
   if name == "close" then menu.close() else menu.go(full(name)) end
 end
-local function page(name, title, parent, draw)
+local function page(name, title, parent, draw, status)
   local up
   if type(parent) == "function" then up = function() return full(parent()) end else up = parent and full(parent) end
-  PAGES[full(name)] = {title = title and "RALLY: " .. title:upper() or "RALLY", up = up, size = 12, draw = function()
-    if S.drawn ~= name then S.drawn, S.sure = name, nil end
+  PAGES[full(name)] = {title = title, up = up, status = status, draw = function()
     at = name
     draw()
   end}
@@ -1244,18 +1243,19 @@ end
 local TIPS = {
   {"Stage", "One run of one stage against the field's times"},
   {"Championship", "Rallies of several stages, and a season of them"},
+  {"Carry on", "Closes this menu and back to driving"},
   {"Time attack", "A stage as often as you like, against your own best"},
   {"Record your own stage", "Drive a road once: the mod works out the corners"},
-  {"Settings", "The display, the pace notes, the start and the rivals"},
+  {"Rally settings", "The display, the pace notes, the start and the rivals"},
   {"Help", "The buttons and how the notes read"},
   {"Close the rally", "The rally is over: its result is kept"},
   {"Done", "Back to the page before"},
   {"Start the stage again", "The car goes back to the start line"},
   {"Start round", "The next rally of the season"},
   {"Start", "The lights go when the car stands still at the start"},
-  {"Conditions", "The game's own weather for the stage"},
+  {"Weather", "The game's own weather. Given back after the stage"},
   {"Direction", "The stage as it was recorded, or driven the other way"},
-  {"Field", "How fast the rivals are: Clubman, National or World"},
+  {"Rivals", "How fast they are: Clubman, National or World"},
   {"Drive to", "Drive to the start yourself. Off: put straight there"},
   {"Put me on the start line", "The car is put on the start, facing along the stage"},
   {"Put me back on the road", "The car is put back on the line. Ten seconds are added"},
@@ -1275,7 +1275,6 @@ local TIPS = {
   {"Run it again", "The same stage, the same way"},
   {"Run it the other way", "The same stage from its finish to its start"},
   {"Abandon the rally", "The rally ends here, its other stages not finished"},
-  {"Sure?", "Press again to do it, or move away to keep it"},
   {"Finish and save", "The recording ends here and becomes a stage"},
   {"Throw the recording away", "Nothing of the recording is kept"},
   {"Read the stage files again", "Looks in the mod's folder for new or changed stages"},
@@ -1287,7 +1286,7 @@ local TIPS = {
   {"A corner is called", "Direction first, or the number first"},
   {"Co-driver's voice", "The notes are spoken as well as shown"},
   {"Start lights", "How many seconds the lights count before the start"},
-  {"Rivals go by", "How fast they are set: your best, or the stage's"},
+  {"Rival times", "How fast they are set: your best, or the stage's"},
   {"A rally's service", "The car is repaired where a rally has a service"},
   {"Rally stages can be started again", "Off is the real thing: one try at each stage"},
   {"Repair the car", "Stage and Time attack: whole at every start"},
@@ -1299,7 +1298,6 @@ local PAGE_TIPS = {
   stages = "Pick the stage: its conditions and Start come next",
   attack = "Pick the stage: its conditions and Start come next",
   champ = "Pick the rally: its stages and Start come next",
-  weather = "Pick the weather the stage is driven in",
   record = "Drive the course once: it is kept as this stage",
 }
 local function tipFor(text)
@@ -1310,10 +1308,13 @@ local function tipFor(text)
   return says or PAGE_TIPS[at] or ""
 end
 local ui = {
-  label = function(text, color) row.label(text, color) end,
-  button = function(text) return row.button(text, tipFor(text)) end,
+  label = row.label,
+  button = function(text, value) return row.button(text, tipFor(text), value) end,
+  page = function(name, text, value) row.page(full(name), text, tipFor(text), value) end,
+  sure = function(id, text, warn, value) return row.sure(id, text, tipFor(text), warn, value) end,
   checkbox = function(text, on) return row.check(text, on, tipFor(text)) end,
-  slider = function(text, v, lo, hi, step) return row.slide(text, v, lo, hi, step, tipFor(text)) end,
+  slider = function(text, v, lo, hi, step, unit) return (row.slide(text, v, lo, hi, step, tipFor(text), unit)) end,
+  pick = function(text, names, was) return row.pick(text, names, was, tipFor(text)) end,
 }
 local separator = row.line
 
@@ -1353,60 +1354,68 @@ local function restartStage()
   if not ok then note(why) end
 end
 
-page("main", nil, nil, function()
+local function stageTitle() return C.locked and (S.state == "rec" and "Recording" or "Stage") or "Rally" end
+-- The line under a stage's title: which one, and that the clock runs
+local function stageLine()
+  if S.state == "rec" then return ("%s: %d m so far"):format(REC.entry.name, floor(REC.dist)) end
+  if C.locked and RUN then return RUN.title .. (S.state == "run" and ": the clock is running" or "") end
+end
+
+page("main", stageTitle, nil, function()
   local st = S.state
   if st == "rec" then
-    ui.label(("Recording %s: %d m"):format(REC.entry.name, floor(REC.dist)))
+    if ui.button("Carry on") then goPage("close") end
     if ui.button("Finish and save") then recFinish() goPage("close") end
-    if ui.button("Throw the recording away") then recStop() goPage("close") end
+    if ui.sure("throw", "Throw the recording away", "What you drove is lost") then recStop() goPage("close") end
     return
   end
   if RUN and st ~= "done" then
     local R = RUN
-    ui.label(R.title, hud.WHITE)
+    if C.locked then
+      if ui.button("Carry on") then goPage("close") end
+    else
+      ui.label(R.title, hud.WHITE)
+    end
     if st == "travel" then
       if ui.button("Put me on the start line") then place() goPage("close") end
     end
     if st == "run" and R.mode == "rally" then
-      if ui.button("Put me back on the road (+10 s)") then resetToRoad() goPage("close") end
+      if ui.button("Put me back on the road", "+10 s") then resetToRoad() goPage("close") end
     end
-    if R.mode ~= "rally" or R.single then
-      if ui.button("Start the stage again") then restartStage() goPage("close") end
-      if ui.button("Leave the stage") then leaveStage() end
-    else
-      if cfg.restarts and ui.button("Start the stage again") then restartStage() goPage("close") end
-      if st == "run" then
-        if ui.button("Retire from this stage") then endRun("you retired from the stage") end
-      elseif ui.button("Not now: back to the rally") then
-        leaveStage()
+    local alone = R.mode ~= "rally" or R.single
+    if alone or cfg.restarts then
+      if ui.sure("again", "Start the stage again", "This run is lost") then restartStage() goPage("close") end
+    end
+    if alone then
+      if ui.sure("leave", "Leave the stage", "This run is lost") then leaveStage() end
+    elseif st == "run" then
+      if ui.sure("retire", "Retire from this stage", "It counts as not finished: a slow time") then
+        endRun("you retired from the stage")
       end
+    elseif ui.button("Not now: back to the rally") then
+      leaveStage()
     end
     if C.locked then return end
     separator()
   end
-  if RUN and st == "done" then
-    if ui.button("Result >") then goPage("result") end
-  end
+  if RUN and st == "done" then ui.page("result", "Result") end
   local rallyOn = RALLY and not RALLY.single
   if rallyOn then
-    if ui.button(RALLY.finished and "Rally result >" or "Rally: " .. RALLY.name .. " >") then goPage("rally") end
+    if RALLY.finished then ui.page("rally", "Rally result") else ui.page("rally", "This rally", RALLY.name) end
   else
-    if ui.button("Stage >") then goPage("stages") end
+    ui.page("stages", "Stage")
   end
-  if ui.button("Championship >") then goPage("champ") end
-  if not rallyOn then
-    if ui.button("Time attack >") then goPage("attack") end
-  end
-  if not RUN and ui.button("Record your own stage >") then goPage("record") end
-  if ui.button("Settings >") then goPage("settings") end
-  if ui.button("Help >") then goPage("help") end
-end)
+  ui.page("champ", "Championship")
+  if not rallyOn then ui.page("attack", "Time attack") end
+  if not RUN then ui.page("record", "Record your own stage") end
+  ui.page("settings", "Rally settings")
+  ui.page("help", "Help")
+end, stageLine)
 
-local function entryLabel(e)
-  if not e.recorded then return nil end
+-- What stands beside a stage's name: your best time, else how long it is
+local function entryValue(e)
   local best = bestOf(e.id, false, false)
-  return ("%s   %s%s%s"):format(e.name, km(e.info.length), e.info.loop and ", lap" or "",
-    best and "   " .. rally.clock(best.t, 3) or "")
+  return best and rally.clock(best.t, 3) or km(e.info.length) .. (e.info.loop and ", lap" or "")
 end
 
 -- The stages there are, to pick one: for "Stage" (mode "stage") and for "Time attack" (mode "attack").
@@ -1420,12 +1429,11 @@ local function listPage(mode)
         if not shown then ui.label(area.name) shown = true end
         if e.recorded then
           any = true
-          if ui.button(entryLabel(e)) then
+          if row.page(full("stage"), e.name, PAGE_TIPS[at], entryValue(e)) then
             S.sel, S.selRev, S.mode = e, false, mode
-            goPage("stage")
           end
         else
-          ui.label("   " .. e.name .. (e.err and ": " .. e.err or ": not recorded yet"), hud.DIM)
+          ui.label(e.name, hud.DIM, e.err or "not recorded yet")
         end
       end
     end
@@ -1433,12 +1441,34 @@ local function listPage(mode)
   if not any then ui.label("No stage is there: record one first", hud.WARN) end
 end
 
-page("stages", "Stage", "main", function() listPage("stage") end)
+page("stages", "Pick a stage", "main", function() listPage("stage") end)
 page("attack", "Time attack", "main", function() listPage("attack") end)
 
 local function listOf() return S.mode == "stage" and "stages" or "attack" end
 
--- A stage that was picked: its conditions, and Start.
+local DIRECTIONS = {"As recorded", "Reverse"}
+local FIELD = {}
+for i, l in ipairs(rally.LEVELS) do FIELD[i] = l.name end
+-- The weather, on one row. KEY: the setting; FIRST: what it can be besides the game's own kinds
+local function weatherPick(key, first)
+  local ids, names, was = {}, {}, 1
+  local function add(id, name)
+    ids[#ids + 1], names[#names + 1] = id, name
+    if cfg[key] == id then was = #ids end
+  end
+  if first == "forecast" then add("forecast", "Forecast") end
+  add("keep", "As it is")
+  if first == "random" then add("random", "Random") end
+  for i = 2, #rally.WEATHER do add(rally.WEATHER[i].id, rally.WEATHER[i].name) end
+  local new = ui.pick("Weather", names, was)
+  if new then keep(key, ids[new]) end
+end
+local function fieldPick()
+  local new = ui.pick("Rivals", FIELD, clamp(cfg.level, 1, #FIELD))
+  if new then keep("level", new) end
+end
+
+-- A stage that was picked: Start, and how it is to be driven.
 page("stage", "Start", listOf, function()
   local e = S.sel
   if not e or not e.recorded then return goPage(listOf()) end
@@ -1451,52 +1481,32 @@ page("stage", "Start", listOf, function()
   end
   S.side = ({title = e.name, tag = km(e.info.length), map = e.shape, reverse = S.selRev, rows = side,
             foot = e.area and e.area.name})
-  ui.label(e.name .. "   " .. km(e.info.length) .. (e.info.loop and ", a lap" or ""), hud.WHITE)
-  ui.label(single and "One run against the field's times" or "Against your own best time", hud.DIM)
-  if ui.button("Conditions: " .. weatherName(cfg.weather_attack)) then
-    S.weatherFor, S.weatherBackTo = "weather_attack", "stage"
-    goPage("weather")
-  end
-  if ui.button("Start") then
+  if ui.button("Start", single and "against the field" or "against your best") then
     if single then startSingle(e, S.selRev) else startAttack(e, S.selRev) end
   end
-  if ui.button("Direction: " .. (S.selRev and "reverse" or "as recorded")) then S.selRev = not S.selRev end
-  if single then
-    if ui.button("Field: " .. levelOf(cfg.level).name) then keep("level", cfg.level % #rally.LEVELS + 1) end
-  end
+  weatherPick("weather_attack", "random")
+  local way = ui.pick("Direction", DIRECTIONS, S.selRev and 2 or 1)
+  if way then S.selRev = way == 2 end
+  if single then fieldPick() end
   keep("drive_attack", ui.checkbox("Drive to the start myself", cfg.drive_attack))
   for _, wet in ipairs({false, true}) do
     local r = records()[recordKey(e.id, S.selRev, wet)]
     if type(r) == "table" and type(r.best) == "table" then
-      ui.label(("Best%s: %s  (%s)"):format(wet and " in the wet" or "", rally.clock(r.best.t, 3),
-        tostring(r.best.car or "car")))
+      ui.label(("Best%s, %s"):format(wet and " in the wet" or "", tostring(r.best.car or "car")), nil,
+        rally.clock(r.best.t, 3))
       if S.state == "idle" then
         local car = driving()
         local _, key = carName(car)
         local mine = car and type(r.cars) == "table" and r.cars[key]
         if type(mine) == "table" and mine.t ~= r.best.t then
-          ui.label("   in this car: " .. rally.clock(mine.t, 3), hud.DIM)
+          ui.label("In this car", hud.DIM, rally.clock(mine.t, 3))
         end
       end
     end
   end
-end)
-
-local function weatherBackTo() return S.weatherBackTo or "stage" end
-
-page("weather", "Conditions", weatherBackTo, function()
-  local key = S.weatherFor or "weather_attack"
-  local function pick(id, name)
-    if ui.button((cfg[key] == id and "> " or "   ") .. name) then
-      keep(key, id)
-      goPage(weatherBackTo())
-    end
-  end
-  ui.label("Set for the stage, given back after")
-  if key == "weather_rally" then pick("forecast", "Forecast: each stage has its own") end
-  pick("keep", "As it is: left alone")
-  if key == "weather_attack" then pick("random", "Random") end
-  for i = 2, #rally.WEATHER do pick(rally.WEATHER[i].id, rally.WEATHER[i].name) end
+end, function()
+  local e = S.sel
+  return e and e.recorded and e.name .. ", " .. km(e.info.length) .. (e.info.loop and ", a lap" or "") or nil
 end)
 
 local function stageName(s)
@@ -1519,13 +1529,9 @@ page("event", "Rally start", "champ", function()
   local r = rallyDef(list, ev.season and rounds[1] or ev.rally)
   if not r or #r.stages == 0 then return goPage("champ") end
   if ev.season then
-    ui.label(("%s   %d rallies"):format(COURSES.championship.name or "Championship", #rounds), hud.WHITE)
+    ui.label(COURSES.championship.name or "Championship", hud.WHITE, #rounds .. " rallies")
   else
-    ui.label(("%s   %d stage%s"):format(r.name, #r.stages, #r.stages == 1 and "" or "s"), hud.WHITE)
-  end
-  if ui.button("Conditions: " .. weatherName(cfg.weather_rally)) then
-    S.weatherFor, S.weatherBackTo = "weather_rally", "event"
-    goPage("weather")
+    ui.label(r.name, hud.WHITE, ("%d stage%s"):format(#r.stages, #r.stages == 1 and "" or "s"))
   end
   if ui.button("Start") then
     if not driving() then
@@ -1539,16 +1545,18 @@ page("event", "Rally start", "champ", function()
       if ok then goPage("close") else note(why) end
     end
   end
-  if ui.button("Field: " .. levelOf(cfg.level).name) then keep("level", cfg.level % #rally.LEVELS + 1) end
+  weatherPick("weather_rally", "forecast")
+  fieldPick()
   keep("drive_rally", ui.checkbox("Drive to each start myself", cfg.drive_rally))
   if ev.season then
     for i, id in ipairs(rounds) do
       local rr = rallyDef(list, id)
-      ui.label(("Round %d  %s   %d stage%s"):format(i, rr.name, #rr.stages, #rr.stages == 1 and "" or "s"), hud.DIM)
+      ui.label(("Round %d  %s"):format(i, rr.name), hud.DIM,
+        ("%d stage%s"):format(#rr.stages, #rr.stages == 1 and "" or "s"))
     end
   else
     for k, sk in ipairs(r.stages) do
-      ui.label(("SS%d  %s%s"):format(k, stageName(sk), sk.service and "   after service" or ""), hud.DIM)
+      ui.label(("SS%d  %s"):format(k, stageName(sk)), hud.DIM, sk.service and "after service" or nil)
     end
   end
 end)
@@ -1556,22 +1564,17 @@ end)
 local function standingsRows(rows, places, limit)
   for i, r in ipairs(rows) do
     if i <= limit or r.you then
-      local text
-      if r.points then
-        text = ("%2d   %s   %d"):format(r.pos, r.name, r.points)
-      else
-        text = ("%2d   %s   %s%s"):format(r.pos, r.name, rally.clock(r.time, places),
-          r.gap > 0 and "   " .. rally.gap(r.gap, places) or "")
-      end
-      ui.label(text, r.you and hud.GOOD or nil)
+      ui.label(("%d  %s"):format(r.pos, r.name), r.you and hud.GOOD or nil, r.points and tostring(r.points) or
+        r.gap > 0 and rally.gap(r.gap, places) or rally.clock(r.time, places))
     end
   end
 end
 
-page("rally", "Rally", "main", function()
+page("rally", "This rally", "main", function()
   local Ra = RALLY
   if not Ra or Ra.single then return goPage("main") end
-  ui.label(Ra.name .. "   " .. levelOf(Ra.level).name .. (Ra.champ and "   championship round" or ""), hud.WHITE)
+  ui.label(Ra.name, hud.WHITE, levelOf(Ra.level).name)
+  if Ra.champ then ui.label("A round of the championship", hud.DIM) end
   if Ra.finished then
     ui.label(("You finished %s%s"):format(ordinal(Ra.pos or 0),
       Ra.points and (": %d points"):format(Ra.points) or ""), hud.GOOD)
@@ -1586,11 +1589,8 @@ page("rally", "Rally", "main", function()
   end
   local busy = RUN and S.state ~= "done"
   local s = Ra.stages[Ra.idx]
-  local w = Ra.weather and Ra.weather[Ra.idx]
   if not busy then
-    local label = ("%s SS%d: %s%s"):format(Ra.idx == 1 and "Start" or "Next,", Ra.idx, stageName(s),
-      w and "   " .. weatherName(w) or "")
-    if ui.button(label) then
+    if ui.button(("%s SS%d"):format(Ra.idx == 1 and "Start" or "Next:", Ra.idx), stageName(s)) then
       local ok, why = rallyNext()
       if ok then goPage("close") else note(why) end
     end
@@ -1602,24 +1602,15 @@ page("rally", "Rally", "main", function()
     local d = Ra.done[k]
     local sk = Ra.stages[k]
     local wk = Ra.weather and Ra.weather[k]
-    local text = ("SS%d  %s"):format(k, stageName(sk))
-    if d then
-      text = text .. "   " .. rally.clock(d.yours, 1) .. (d.retired and "  not finished" or "")
-    elseif wk then
-      text = text .. "   " .. weatherName(wk)
-    end
-    ui.label(text, k == Ra.idx and hud.WHITE or hud.DIM)
+    local value = wk and weatherName(wk) or nil
+    if d then value = d.retired and "not finished" or rally.clock(d.yours, 1) end
+    ui.label(("SS%d  %s"):format(k, stageName(sk)), k == Ra.idx and hud.WHITE or hud.DIM, value)
   end
-  if #Ra.done > 0 and ui.button("Standings >") then goPage("standings") end
-  if ui.button(S.sure == "abandon" and "Sure? The rest counts as not finished" or "Abandon the rally") then
-    if S.sure == "abandon" then
-      S.sure = nil
-      local champ = Ra.champ
-      rallyAbandon()
-      goPage(champ and "champ" or "main")
-    else
-      S.sure = "abandon"
-    end
+  if #Ra.done > 0 then ui.page("standings", "Standings") end
+  if ui.sure("abandon", "Abandon the rally", "The rest counts as not finished") then
+    local champ = Ra.champ
+    rallyAbandon()
+    goPage(champ and "champ" or "main")
   end
 end)
 
@@ -1631,7 +1622,7 @@ page("standings", "Standings", standingsBack, function()
   local run = rallyRun(Ra)
   local last = run[#run]
   if Ra.single then
-    ui.label(stageName(Ra.stages[1]) .. "   " .. levelOf(Ra.level).name, hud.WHITE)
+    ui.label(stageName(Ra.stages[1]), hud.WHITE, levelOf(Ra.level).name)
     standingsRows(rally.stage_table(last.times, last.yours), 1, 12)
   else
     ui.label(("After SS%d of %d"):format(#run, #Ra.stages), hud.WHITE)
@@ -1649,23 +1640,20 @@ page("champ", "Championship", "main", function()
     ui.label(COURSES.championship.name or "Championship", hud.WHITE)
     if RALLY and not RALLY.single then
       ui.label("A rally is on: " .. RALLY.name, hud.WARN)
-      if ui.button("To the rally >") then goPage("rally") end
+      ui.page("rally", "To the rally")
     else
       local rounds, stages = champRounds()
       if #rounds > 0 then
-        if ui.button(("The season   %d rall%s, %d stages"):format(#rounds, #rounds == 1 and "y" or "ies", stages)) then
+        if row.page(full("event"), "The season", tipFor("The season"), ("%d rall%s, %d stages"):format(#rounds,
+            #rounds == 1 and "y" or "ies", stages)) then
           S.event = {season = true}
-          goPage("event")
         end
         ui.label("One rally")
         for _, r in ipairs(list) do
           if #r.stages > 0 then
-            local label = ("%s   %d stage%s%s"):format(r.name, #r.stages, #r.stages == 1 and "" or "s",
-              r.missing > 0 and (", %d more to record"):format(r.missing) or "")
-            if ui.button(label) then
-              S.event = {rally = r.id}
-              goPage("event")
-            end
+            local value = r.missing > 0 and ("%d, %d to record"):format(#r.stages, r.missing) or
+              ("%d stage%s"):format(#r.stages, #r.stages == 1 and "" or "s")
+            if row.page(full("event"), r.name, PAGE_TIPS.champ, value) then S.event = {rally = r.id} end
           end
         end
       else
@@ -1674,7 +1662,7 @@ page("champ", "Championship", "main", function()
     end
       return
   end
-  ui.label((COURSES.championship.name or "Championship") .. "   " .. levelOf(Ch.level).name, hud.WHITE)
+  ui.label(COURSES.championship.name or "Championship", hud.WHITE, levelOf(Ch.level).name)
   if Ch.finished then
     for _, r in ipairs(champTable()) do
       if r.you then
@@ -1682,11 +1670,11 @@ page("champ", "Championship", "main", function()
       end
     end
   elseif RALLY and RALLY.champ then
-    if ui.button(("Round %d of %d: %s"):format(Ch.round, #Ch.rounds, RALLY.name)) then goPage("rally") end
+    ui.page("rally", ("Round %d of %d"):format(Ch.round, #Ch.rounds), RALLY.name)
   elseif not RALLY or RALLY.single then
     local r = rallyDef(list, Ch.rounds[Ch.round])
     if r and #r.stages > 0 then
-      if ui.button(("Start round %d of %d: %s"):format(Ch.round, #Ch.rounds, r.name)) then
+      if ui.button(("Start round %d of %d"):format(Ch.round, #Ch.rounds), r.name) then
         if RALLY then RALLY = nil end
         local ok, why = rallyStart(r, true)
         if ok then goPage("rally") else note(why) end
@@ -1698,46 +1686,40 @@ page("champ", "Championship", "main", function()
     ui.label("Finish or abandon the rally that is on first.", hud.WARN)
   end
   for i, res in ipairs(Ch.results) do
-    ui.label(("Round %d  %s: %s, %d points"):format(i, tostring(res.name), ordinal(res.pos or 0),
-      res.points or 0), hud.DIM)
+    ui.label(("Round %d  %s"):format(i, tostring(res.name)), hud.DIM, ("%s, %d points"):format(ordinal(res.pos or 0),
+      res.points or 0))
   end
   separator()
   standingsRows(champTable(), 1, 8)
-  if ui.button(S.sure == "season" and "Sure? This season's points are gone" or
-      (Ch.finished and "Start a new season" or "End this season")) then
-    if S.sure == "season" then
-      S.sure = nil
-      if RALLY and RALLY.champ then
-        if RUN then leaveStage() end
-        RALLY = nil
-        rallySave()
-        weatherBack()
-      end
-      CHAMP = nil
-      champSave()
-    else
-      S.sure = "season"
+  if ui.sure("season", Ch.finished and "Start a new season" or "End this season", "This season's points are gone") then
+    if RALLY and RALLY.champ then
+      if RUN then leaveStage() end
+      RALLY = nil
+      rallySave()
+      weatherBack()
     end
+    CHAMP = nil
+    champSave()
   end
 end)
 
 page("result", "Result", "main", function()
   local R = RUN
   if not R or S.state ~= "done" then return goPage("main") end
-  ui.label(R.title .. "   " .. rally.clock(R.total or 0, R.places), hud.WHITE)
+  ui.label(R.title, hud.WHITE, rally.clock(R.total or 0, R.places))
   if R.mode == "rally" and not R.single then
     if RALLY and not RALLY.finished then
       local s = RALLY.stages[RALLY.idx]
-      if ui.button(("Next, SS%d: %s"):format(RALLY.idx, stageName(s))) then
+      if ui.button(("Next: SS%d"):format(RALLY.idx), stageName(s)) then
         local ok, why = rallyNext()
         if ok then goPage("close") else note(why) end
       end
     end
-    if RALLY and ui.button(RALLY.finished and "Rally result >" or "Standings >") then
-      goPage(RALLY.finished and "rally" or "standings")
+    if RALLY and RALLY.finished then ui.page("rally", "Rally result") elseif RALLY then
+      ui.page("standings", "Standings")
     end
   else
-    if R.single and RALLY and #RALLY.done > 0 and ui.button("The field's times >") then goPage("standings") end
+    if R.single and RALLY and #RALLY.done > 0 then ui.page("standings", "The field's times") end
     if ui.button("Run it again") then restartStage() goPage("close") end
     if ui.button("Run it the other way") then
       if R.single then
@@ -1758,7 +1740,7 @@ page("result", "Result", "main", function()
   if ui.button("Done") then leaveStage() goPage("close") end
 end)
 
-page("record", "Record your own stage", "main", function()
+page("record", "Record", "main", function()
   local cat = catalog()
   ui.label("Stop at the start, facing along the road")
   ui.label("Pick a slot and drive the stage once")
@@ -1771,17 +1753,16 @@ page("record", "Record your own stage", "main", function()
       if (e.custom and (e.recorded or not free)) or (not e.custom and not e.recorded) then
         if not shown then ui.label(area.name) shown = true end
         if e.custom and not e.recorded then free = true end
-        local label = e.recorded and (e.name .. "   " .. km(e.info.length) .. ": record it again")
-          or (e.name .. (e.err and ": the file is broken, record it again" or ": record"))
-        if S.sure == e.id then label = "Sure? " .. e.name .. " as it is now is replaced" end
-        if ui.button(label) then
-          if e.recorded and S.sure ~= e.id then
-            S.sure = e.id
-          else
-            S.sure = nil
-            local ok, why = recStart(e)
-            if ok then goPage("close") else note(why) end
-          end
+        local yes
+        if e.recorded then
+          yes = row.sure(e.id, e.name, "Record it again, over the stage that is there",
+            "The stage that is there is lost", km(e.info.length))
+        else
+          yes = row.button(e.name, PAGE_TIPS.record, e.err and "broken: record again" or "Empty")
+        end
+        if yes then
+          local ok, why = recStart(e)
+          if ok then goPage("close") else note(why) end
         end
       end
     end
@@ -1789,27 +1770,28 @@ page("record", "Record your own stage", "main", function()
   if ui.button("Read the stage files again") then catalog(true) end
 end)
 
-local HUD_NAMES = {"Clock and notes", "Notes only", "Start lights and results only"}
+local HUD_NAMES = {"Clock and notes", "Notes only", "Neither"}
+local ORDERS = {"right 6", "6 right"}
+local PACES = {"My best times", "The stage's own"}
 
-page("settings", "Settings", "main", function()
-  if ui.button("Display: " .. HUD_NAMES[cfg.hud]) then keep("hud", cfg.hud % 3 + 1) end
+page("settings", "Rally settings", "main", function()
+  local shown = ui.pick("Display", HUD_NAMES, cfg.hud)
+  if shown then keep("hud", shown) end
   keep("notes", ui.checkbox("Pace notes", cfg.notes))
   local lead = floor(ui.slider("Notes called early", cfg.call_lead, 1, 5, 1) + 0.5)
   if lead ~= cfg.call_lead then keep("call_lead", lead) end
-  if ui.button("A corner is called: " .. (cfg.call_order == "number" and "6 right" or "right 6")) then
-    keep("call_order", cfg.call_order == "number" and "direction" or "number")
-  end
+  local order = ui.pick("A corner is called", ORDERS, cfg.call_order == "number" and 2 or 1)
+  if order then keep("call_order", order == 2 and "number" or "direction") end
   keep("map_dots", ui.checkbox("Minimap dots", cfg.map_dots))
   if VOICE.ok then
     keep("voice", ui.checkbox("Co-driver's voice", cfg.voice))
   else
-    ui.label("Co-driver's voice: not made yet (README)", hud.DIM)
+    ui.label("Co-driver's voice", hud.DIM, "not made yet (README)")
   end
-  local lights = floor(ui.slider("Start lights (seconds)", cfg.countdown, 3, 10, 1) + 0.5)
+  local lights = floor(ui.slider("Start lights", cfg.countdown, 3, 10, 1, " s") + 0.5)
   if lights ~= cfg.countdown then keep("countdown", lights) end
-  if ui.button("Rivals go by: " .. (cfg.rival_pace == 1 and "my best times" or "the stage's own time")) then
-    keep("rival_pace", cfg.rival_pace % 2 + 1)
-  end
+  local pace = ui.pick("Rival times", PACES, cfg.rival_pace == 1 and 1 or 2)
+  if pace then keep("rival_pace", pace) end
   keep("repair_start", ui.checkbox("Repair the car at each start", cfg.repair_start))
   keep("repair_service", ui.checkbox("A rally's service repairs the car", cfg.repair_service))
   keep("restarts", ui.checkbox("Rally stages can be started again", cfg.restarts))
@@ -1942,6 +1924,16 @@ M.pages = PAGES
 -- (The page a stage has all to itself, menu.lua's C.locked, is "rally", the main one above.)
 -- The menu opens on this page while a stage, a recording or a result is on.
 function M.first() return S.state == "done" and "rally_result" or S.state ~= "idle" and "rally" or nil end
+-- What stands beside the rally's name on the first page
+function M.sum()
+  if RUN and S.state ~= "done" then return "Stage on" end
+  if RALLY and not RALLY.single then return RALLY.finished and "Result" or "Rally on" end
+  local n = 0
+  for _, a in ipairs(COURSES.areas) do
+    if type(a) == "table" and type(a.courses) == "table" then n = n + #a.courses end
+  end
+  return n > 0 and n .. " stages" or nil
+end
 -- The menu is open on one of these pages or another: the display makes room, and a stage's card stands beside it.
 function M.beside(left, top, right)
   local d = S.side

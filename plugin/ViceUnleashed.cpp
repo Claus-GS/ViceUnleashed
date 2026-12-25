@@ -47,7 +47,7 @@
 //   plugin -> Lua  "viceunleashed:hold"   {"buttons": SDL_GamepadButton bits} : a press is being held back.
 //
 //   Lua -> plugin  "viceunleashed:neck"   {"in": 1 = first person wanted, "look": 1 = the head may turn (0 while the player
-//                                      aims or has the phone out), and NeckFX's options, 0 = off: "slide", "track",
+//                                      aims), and NeckFX's options, 0 = off: "slide", "track",
 //                                      "steer" (how much of each it follows), "far" (metres the road look goes ahead)},
 //                                      five times a second while it is wanted.
 //   plugin -> Lua  "viceunleashed:view"   {"ok": true, "first": is the game in first person} five times a second, or

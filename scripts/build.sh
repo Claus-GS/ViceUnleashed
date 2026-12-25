@@ -73,10 +73,12 @@ cp build/ViceUnleashed.asi "$STAGE/asi/"
 cp mod/config.lua mod/manifest.ini mod/make-voice.ps1 mod/README.md LICENSE NOTICE.md docs/RALLY.md "$STAGE/scripts/viceunleashed/"
 STAGES=$(cd mod && ls stage-ac-*.lua | sed 's/\.lua$//')
 [ "$(wc -w <<< "$STAGES")" = 8 ] || { echo "there should be eight stages" >&2; exit 1; }
-for f in main core settings keys buttons gears wheelie menu rally rally_geom rally_notes rally_stage rally_sums rally_hud courses $STAGES; do
+for f in main core settings keys buttons letters panel gears wheelie menu rally rally_geom rally_notes rally_stage rally_sums rally_hud courses $STAGES; do
   cp "mod/$f.lua" "$STAGE/scripts/viceunleashed/"
   "$LUA" -e "assert(loadfile('$STAGE/scripts/viceunleashed/$f.lua'))" < /dev/null
 done
+# the menu's pictures and letters, with the letters' licences
+cp mod/*.png mod/*.ttf mod/Barlow-OFL.txt mod/Yellowtail-LICENSE.txt "$STAGE/scripts/viceunleashed/"
 # every part of the mod is in it
 for f in mod/*; do
   [ -f "$STAGE/scripts/viceunleashed/${f#mod/}" ] || { echo "$f isn't in the package" >&2; exit 1; }

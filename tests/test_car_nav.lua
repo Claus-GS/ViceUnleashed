@@ -191,7 +191,7 @@ test("R1 with the right arrow still opens the mod's menu, and the arrows work it
   w.step(40, 1)
   fake.pad_state.right, fake.pad_state.rb = false, false
   w.step(3, 1)
-  ok(w.label("Close (F12)") or w.has("Close ("), "the menu is open")
+  ok(w.menuUp(), "the menu is open")
   letGo()
 end)
 

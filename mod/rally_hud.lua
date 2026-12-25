@@ -212,16 +212,8 @@ local function centred(e, w, h, top, axis)
   return not tight and k or nil
 end
 
--- How wide each of Impact's letters is, in thousandths of the text's size, from the space (32) to the tilde (126).
-local ADV = {}
-do
-  local list = {176, 270, 370, 626, 547, 693, 576, 185, 313, 313, 281, 533, 168, 294, 185, 396, 536, 381, 502, 530,
-    500, 537, 542, 392, 535, 542, 202, 202, 533, 533, 533, 525, 775, 508, 552, 554, 553, 416, 398, 551, 555, 288, 331,
-    537, 380, 717, 542, 546, 502, 546, 539, 517, 461, 547, 523, 814, 482, 473, 397, 282, 396, 282, 483, 552, 333, 504,
-    520, 495, 520, 511, 289, 519, 524, 274, 280, 478, 274, 771, 523, 511, 519, 518, 358, 471, 305, 522, 437, 669, 434,
-    448, 351, 370, 271, 370, 525}
-  for i = 1, #list do ADV[31 + i] = list[i] end
-end
+-- How wide each of Impact's letters is, and where the middle of its capitals is.
+local ADV = require("letters").IMPACT.adv
 local CAP = 0.6135
 local DIGIT = 0.545  -- the room each digit of a running number gets, so the number stands still as it counts
 

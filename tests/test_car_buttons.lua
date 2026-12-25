@@ -7,7 +7,6 @@ local PLUGIN = '{"version":2,"build":"1.6.0","hooked":true,"native":true,"inside
   '"rule":true,"looks":true}'
 local BIT = {a = 1 << 0, b = 1 << 1, x = 1 << 2, y = 1 << 3, ls = 1 << 7, rs = 1 << 8, lb = 1 << 9, rb = 1 << 10,
   up = 1 << 11, down = 1 << 12, left = 1 << 13, right = 1 << 14}
-local WARN, TIP = 0xFFB000FF, 0xFFB3D4FF
 
 local function run(w, n, throttle)
   for _ = 1, n do
@@ -23,6 +22,7 @@ local function drive(changes, opts)
   fake.pad_state = {}
   fake.enter(w.car)
   run(w, 60)
+  w.hand = 0.6
   return w
 end
 -- one button pressed for N frames and let go
@@ -50,24 +50,15 @@ local function menu(w)
   fake.press("F12")
   run(w, 3)
 end
--- a click with the mouse on the row that says LABEL (as the sim's own, with the game's clock running)
 local function press(w, label)
-  local b = w.label(label)
-  if not b then return false end
-  fake.mouse_state = {x = b.x + 0.01, y = b.y + 0.005, left = false, inside = true}
-  run(w, 1)
-  fake.mouse_state.left = true
-  run(w, 1)
-  fake.mouse_state.left = false
-  run(w, 3)
-  fake.mouse_state = {x = 0.9, y = 0.9}
+  local got = w.click(label)
   run(w, 2)
-  return true
+  return got
 end
 -- the menu's Buttons page (KEYS: its Keyboard page)
 local function page(w, keys)
   menu(w)
-  ok(press(w, "Buttons >"), "the main page has a Buttons row")
+  ok(press(w, "Buttons >"), "the menu has a Buttons row")
   run(w, 3)
   if keys then
     ok(press(w, "Keyboard >"), "and that page a Keyboard row")
@@ -76,16 +67,12 @@ local function page(w, keys)
 end
 -- the row that begins with NAME, whole
 local function row(w, name)
-  local t = w.text(function(d) return type(d.text) == "string" and d.text:sub(1, #name + 2) == name .. ": " end)
-  return t and t.text or nil
+  for _, t in ipairs(w.rows()) do if t:sub(1, #name + 2) == name .. ": " then return t end end
 end
 local function click(w, name) ok(press(w, assert(row(w, name), "no row " .. name)), name .. " pressed") run(w, 2) end
 local function waits(w, name) local t = row(w, name) return t ~= nil and t:find("%(%d%)$") ~= nil end
 -- the line at the page's foot
-local function foot(w)
-  local t = w.text(function(d) return d.font == 1 and (d.color == TIP or d.color == WARN) and d.align == 0 end)
-  return t and t.text or nil
-end
+local function foot(w) return (w.foot()) end
 local function said(w, text)
   return w.text(function(d) return d.text == text end) ~= nil
 end
@@ -119,13 +106,13 @@ test("the Buttons page says what every button does; the Keyboard page the same f
   local w = drive({clutch = true})
   page(w)
   for _, l in ipairs({"Shift up: Circle", "Shift down: Square", "Clutch: L1", "This menu: R1 + D-pad right",
-    "In-car view: R1 + R3", "Automatic/manual: R1 + L1", "Keyboard >", "Reset buttons", "Back"}) do
+    "Next camera: R1 + R3", "Automatic/manual: R1 + L1", "Keyboard >", "Reset buttons", "Back"}) do
     ok(w.label(l), "on the page: " .. l)
   end
   ok(not w.label("Cars >"), "not the main page's rows")
   press(w, "Keyboard >")
   run(w, 3)
-  for _, l in ipairs({"Shift up: PAGEUP", "Shift down: PAGEDOWN", "Clutch: none", "This menu: F12", "In-car view: none",
+  for _, l in ipairs({"Shift up: PAGEUP", "Shift down: PAGEDOWN", "Clutch: none", "This menu: F12", "Next camera: none",
     "Automatic/manual: none", "Back"}) do
     ok(w.label(l), "on the keys' page: " .. l)
   end
@@ -133,6 +120,9 @@ test("the Buttons page says what every button does; the Keyboard page the same f
   press(w, "Back")
   run(w, 3)
   ok(w.label("Shift up: Circle"), "Back: the Buttons page")
+  press(w, "Back")
+  run(w, 3)
+  ok(w.label("Reset all settings"), "Back: Options")
   press(w, "Back")
   run(w, 3)
   ok(w.label("Cars >"), "Back: the main page")
@@ -157,7 +147,7 @@ test("everything on the pages fits the window and the screen, waiting rows and w
   end
   page(w)
   fits("the page")
-  for _, name in ipairs({"Shift up", "Shift down", "Clutch", "This menu", "In-car view", "Automatic/manual"}) do
+  for _, name in ipairs({"Shift up", "Shift down", "Clutch", "This menu", "Next camera", "Automatic/manual"}) do
     click(w, name)
     ok(waits(w, name), name .. " waits")
     fits(name .. " waiting")
@@ -220,7 +210,9 @@ test("with the pad alone: Cross on the row, then Circle and Square turned round 
   local w = drive()
   -- L1 with the arrows isn't used: down to the Buttons row with the D-pad, Cross
   menu(w)
-  for _ = 1, 6 do tap(w, "down", 1) end
+  for _ = 1, 5 do tap(w, "down", 1) end
+  tap(w, "a", 2)
+  tap(w, "down", 1)
   tap(w, "a", 2)
   run(w, 3)
   ok(row(w, "Shift up"), "the page is open, the cursor on its top row")
@@ -265,9 +257,9 @@ test("a button with work of its own in the game isn't taken, and the row says wh
   ok(w.st.hide & BIT.b == 0, "and is the game's")
   -- a pair can be chosen while a shift button is none, and with it none
   page(w)
-  click(w, "In-car view")
+  click(w, "Next camera")
   pair(w, "ls", "rs")
-  eq(row(w, "In-car view"), "In-car view: L3 + R3", "a pair, with no button for up")
+  eq(row(w, "Next camera"), "Next camera: L3 + R3", "a pair, with no button for up")
   menu(w)
   -- and back again
   page(w)
@@ -330,54 +322,54 @@ end)
 test("a pair: hold one, press the other; the new one works and the old one doesn't", function()
   local w = drive()
   page(w)
-  click(w, "In-car view")
-  ok(row(w, "In-car view"):find("hold one, press another", 1, true), "it asks for two: " .. row(w, "In-car view"))
+  click(w, "Next camera")
+  ok(row(w, "Next camera"):find("hold one, press another", 1, true), "it asks for two: " .. row(w, "Next camera"))
   fake.pad_state.ls = true
   run(w, 3)
-  ok(row(w, "In-car view"):find("L3 + ...", 1, true), "the first one is said: " .. row(w, "In-car view"))
+  ok(row(w, "Next camera"):find("L3 + ...", 1, true), "the first one is said: " .. row(w, "Next camera"))
   fake.pad_state.rs = true
   run(w, 3)
-  eq(row(w, "In-car view"), "In-car view: L3 + R3", "taken")
+  eq(row(w, "Next camera"), "Next camera: L3 + R3", "taken")
   fake.pad_state.ls, fake.pad_state.rs = nil, nil
   run(w, 3)
   eq(kept(w, "pad_view"), "ls+rs", "kept")
   menu(w)
   run(w, 5)
   pair(w, "rb", "rs")
-  eq(w.count("the in-car view was switched"), 0, "R1 + R3 is nothing now")
+  eq(w.count("the camera was switched"), 0, "R1 + R3 is nothing now")
   pair(w, "ls", "rs")
-  eq(w.count("the in-car view was switched on"), 1, "L3 + R3 switches the view")
+  eq(w.count("the camera was switched to drift"), 1, "L3 + R3 switches the view")
   -- one alone, let go, is no pair
   page(w)
-  click(w, "In-car view")
+  click(w, "Next camera")
   tap(w, "rb")
-  ok(waits(w, "In-car view"), "R1 alone, let go: it waits on")
+  ok(waits(w, "Next camera"), "R1 alone, let go: it waits on")
   tap(w, "y")
-  eq(row(w, "In-car view"), "In-car view: none", "Triangle: none")
+  eq(row(w, "Next camera"), "Next camera: none", "Triangle: none")
   menu(w)
   run(w, 5)
   pair(w, "ls", "rs")
-  eq(w.count("the in-car view was switched"), 1, "and no pair switches the view now")
+  eq(w.count("the camera was switched"), 1, "and no pair switches the view now")
 end)
 
 test("both pressed in one frame are a pair too; an arrow is the last of its pair whichever came first", function()
   local w = drive()
   page(w)
-  click(w, "In-car view")
+  click(w, "Next camera")
   fake.pad_state.lb, fake.pad_state.rs = true, true
   run(w, 3)
   fake.pad_state.lb, fake.pad_state.rs = nil, nil
   run(w, 3)
-  eq(row(w, "In-car view"), "In-car view: L1 + R3", "both at once")
-  click(w, "In-car view")
+  eq(row(w, "Next camera"), "Next camera: L1 + R3", "both at once")
+  click(w, "Next camera")
   fake.pad_state.left = true
   run(w, 3)
   fake.pad_state.ls = true
   run(w, 3)
   fake.pad_state.left, fake.pad_state.ls = nil, nil
   run(w, 3)
-  eq(row(w, "In-car view"), "In-car view: L3 + D-pad left", "the arrow is the one pressed last")
-  click(w, "In-car view")
+  eq(row(w, "Next camera"), "Next camera: L3 + D-pad left", "the arrow is the one pressed last")
+  click(w, "Next camera")
   fake.pad_state.left = true
   run(w, 3)
   fake.pad_state.up = true
@@ -425,16 +417,16 @@ test("pairs that can't be: a shift button in one, another's last button, the clu
     run(w, 600)
     ok(not waits(w, name), "till the time is up")
   end
-  refused("In-car view", "rb", "b", "Circle shifts")
-  refused("In-car view", "b", "rs", "Circle shifts")
-  refused("In-car view", "ls", "rs", "L3 is the clutch")
-  refused("In-car view", "lb", "up", "L1 with that arrow is the spawn point's")
-  refused("Automatic/manual", "lb", "rs", "R3 is for in-car view")
+  refused("Next camera", "rb", "b", "Circle shifts")
+  refused("Next camera", "b", "rs", "Circle shifts")
+  refused("Next camera", "ls", "rs", "L3 is the clutch")
+  refused("Next camera", "lb", "up", "L1 with that arrow is the spawn point's")
+  refused("Automatic/manual", "lb", "rs", "R3 is for next camera")
   refused("Automatic/manual", "rb", "right", "That pair is for this menu")
   refused("Automatic/manual", "rs", "right", "D-pad right is for this menu")
   refused("This menu", "rb", "lb", "That pair is for automatic/manual")
   refused("This menu", "lb", "rb", "That pair is for automatic/manual")
-  eq(row(w, "In-car view"), "In-car view: R1 + R3", "all as they were")
+  eq(row(w, "Next camera"), "Next camera: R1 + R3", "all as they were")
   eq(row(w, "Automatic/manual"), "Automatic/manual: R1 + L1", "all as they were")
   eq(row(w, "This menu"), "This menu: R1 + D-pad right", "all as they were")
 end)
@@ -442,9 +434,9 @@ end)
 test("ViceMenu's own pair is taken, with a word about it", function()
   local w = drive({pad_menu = '"rb+down"'})
   page(w)
-  click(w, "In-car view")
+  click(w, "Next camera")
   pair(w, "rb", "right")
-  eq(row(w, "In-car view"), "In-car view: R1 + D-pad right", "taken")
+  eq(row(w, "Next camera"), "Next camera: R1 + D-pad right", "taken")
   ok(said(w, "That pair opens ViceMenu too"), "with a warning: " .. tostring(foot(w)))
 end)
 
@@ -463,6 +455,8 @@ test("R1 made a shift button: the page says the pairs begin with it; L1 or R3 ma
   menu(w)
   run(w, 5)
   ok(upWorks(w, "rb"), "R1 shifts up")
+  w.st.speed = 6  -- (slow enough for first)
+  run(w, 2)
   local was, is = shift(w, "lb")
   eq(tonumber(is), tonumber(was) - 1, "L1 shifts down")
   eq(w.count("the gears were switched"), 0, "and nothing switches to automatic")
@@ -497,23 +491,23 @@ end)
 test("the keys of the game, the menu, Vodka and ViceHook aren't taken: F5 and F7 stay Vodka's", function()
   local w = drive()
   page(w, true)
-  click(w, "In-car view")
+  click(w, "Next camera")
   for _, c in ipairs({{"F5", "F5 is VODKA's own key"}, {"F7", "F7 is VODKA's own key"},
                       {"W", "The game drives with that key"},
     {"SPACE", "The game drives with that key"}, {"INSERT", "ViceHook has that key"},
     {"PAGEUP", "PAGEUP is for shift up"}}) do
     key(w, c[1])
     ok(said(w, c[2]), c[1] .. ": " .. tostring(foot(w)))
-    ok(waits(w, "In-car view"), c[1] .. ": it waits on")
+    ok(waits(w, "Next camera"), c[1] .. ": it waits on")
   end
   ok(not fake.press("F5") and not fake.press("F7"), "neither is bound")
   key(w, "V")
-  eq(row(w, "In-car view"), "In-car view: V", "V is taken")
+  eq(row(w, "Next camera"), "Next camera: V", "V is taken")
   menu(w)
   run(w, 3)
   fake.press("V")
   run(w, 5)
-  eq(w.count("the in-car view was switched on with its key"), 1, "and switches the view")
+  eq(w.count("the camera was switched to drift with its key"), 1, "and switches the view")
 end)
 
 test("Delete: no key; Escape: as it was; the menu's own key ends the wait and leaves the menu open", function()
@@ -603,11 +597,7 @@ test("Reset buttons asks once more, then every button and key is config.lua's; t
   run(w, 3)
   click(w, "Shift down")
   key(w, "K")
-  press(w, "Back")
-  run(w, 3)
-  press(w, "Back")
-  run(w, 3)
-  press(w, "Screen and rumble >")
+  w.go("Screen >")
   run(w, 3)
   press(w, "Drift score (cars)")
   run(w, 3)
@@ -636,7 +626,7 @@ test("Reset buttons asks once more, then every button and key is config.lua's; t
   click(w, "Shift up")
   tap(w, "ls")
   press(w, "Reset buttons")
-  run(w, 300)
+  run(w, 330)
   eq(row(w, "Shift up"), "Shift up: L3", "one press alone resets nothing")
   ok(w.label("Reset buttons"), "and it asks afresh the next time")
 end)
@@ -813,8 +803,8 @@ test("pad_toggle in config.lua: none, another pair, and what it can't be; key_to
   ok(w.st.hide & BIT.lb == 0, "L1 is the game's")
   w = drive({pad_toggle = '"ls+rs"'})
   pair(w, "ls", "rs")
-  eq(switched(w), 0, "ls+rs: R3 is the in-car view's")
-  ok(w.logged('pad_toggle "ls+rs": its last button is the in-car view\'s (pad_view)'), "and the log says so")
+  eq(switched(w), 0, "ls+rs: R3 is the cameras'")
+  ok(w.logged('pad_toggle "ls+rs": its last button is the cameras\' (pad_view)'), "and the log says so")
   w = drive({pad_toggle = '"rs+ls"'})
   pair(w, "rs", "ls")
   eq(switched(w), 1, "rs+ls")
@@ -823,7 +813,7 @@ test("pad_toggle in config.lua: none, another pair, and what it can't be; key_to
   pair(w, "rb", "x")
   eq(switched(w), 0, "nothing")
   w = drive({pad_toggle = '"rs+rb"'})
-  ok(w.logged('pad_toggle "rs+rb": its buttons are the in-car view\'s (pad_view)'), "nor the view's two turned round")
+  ok(w.logged('pad_toggle "rs+rb": its buttons are the cameras\' (pad_view)'), "nor the view's two turned round")
   pair(w, "rs", "rb")
   eq(switched(w), 0, "nothing")
   w = drive({key_toggle = '"T"'})

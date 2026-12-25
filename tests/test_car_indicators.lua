@@ -74,14 +74,8 @@ test("the gear indicator is picked on the Gear panel row; leftmost is off", func
   w.step(2, 1)
   ok(w.go("Screen and rumble >"), "its page")
   ok(w.label("Gear panel: Sunset"), "the first row")
-  local seen = false
-  for _ = 1, 2 do
-    if w.has("Gear panel: Sunset") then
-      fake.key("RIGHT", true) w.step(1, 1) fake.key("RIGHT", false) w.step(2, 1)
-      if w.has("Gear panel: Analog") then seen = true break end
-    end
-  end
-  ok(seen, "right picks the next: " .. w.store())
+  fake.key("RIGHT", true) w.step(1, 1) fake.key("RIGHT", false) w.step(2, 1)
+  ok(w.label("Gear panel: Analog"), "right picks the next: " .. w.store())
   ok(w.store():find('"panel_style":2', 1, true), "kept")
 end)
 
@@ -116,21 +110,17 @@ test("going through all six indicators and back: each one's layers are its own",
   ok(sunset and sunset > 20, "the sunset panel's art is in a layer: " .. tostring(sunset))
   fake.press("F12") w.step(2, 1)
   ok(w.go("Screen and rumble >"), "its page")
-  local at  -- (down the rows, trying right on each, until the Gear panel row answers)
-  for _ = 1, 2 do
-    fake.key("RIGHT", true) w.step(1, 1) fake.key("RIGHT", false) w.step(3, 1)
-    if w.has("Gear panel: Analog") then at = true break end
-  end
-  ok(at, "on the Gear panel row")
+  fake.key("RIGHT", true) w.step(1, 1) fake.key("RIGHT", false) w.step(3, 1)
+  ok(w.label("Gear panel: Analog"), "on the Gear panel row")
   local seen = {}
   for _ = 1, 4 do
     fake.key("RIGHT", true) w.step(1, 1) fake.key("RIGHT", false) w.step(3, 1)
-    for _, n in ipairs(NAMES) do if w.has("Gear panel: " .. n) then seen[n] = true end end
+    for _, n in ipairs(NAMES) do if w.label("Gear panel: " .. n) then seen[n] = true end end
     ok(w.gear() ~= nil, "a gear shows")
   end
   ok(seen["Rev arc"] and seen["Minimal"] and seen["Retro LCD"] and seen["Rally bar"], "went through them all")
   for _ = 1, 5 do fake.key("LEFT", true) w.step(1, 1) fake.key("LEFT", false) w.step(3, 1) end
-  ok(w.has("Gear panel: Sunset"), "back on the first")
+  ok(w.label("Gear panel: Sunset"), "back on the first")
   eq(firstLayer(), sunset, "the sunset panel's own art is in its layer again, not the last indicator's")
   ok(#fake.text_styles < 120, "styles in all: " .. #fake.text_styles)
   local made, freed = #fake.layers - layersBefore, 0

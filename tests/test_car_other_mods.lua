@@ -105,7 +105,7 @@ test("a pause, the mod's unloading and an error shut the menu, and that is said 
   run(w, 60)
   key(w, "F12")
   told()
-  fake.mod_vh.ui.window = function() error("a broken window") end
+  fake.mod_vh.draw.text = function() error("a broken window") end
   run(w, 2)
   ok(w.logged("stopped after an error"), "the mod has stopped")
   eq(told(), "menu false, closed", "and its menu is said to be shut")

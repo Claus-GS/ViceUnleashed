@@ -1,8 +1,8 @@
 -- The menu's Buttons page and the keyboard's keys under it: press a row, then the new button or key.
 --
 -- P.on is the setting whose row waits, WAIT ms at most; then all is as it was. What is taken is kept like any value of
--- the menu's and works at once (apply). While a row waits the other rows can't be stood on (they are drawn as words),
--- so the arrows and Cross work nothing in the menu; Circle is a button like the others and doesn't leave the page; the
+-- the menu's and works at once (apply). While a row waits the menu keeps still (B.waits): the arrows and Cross work
+-- nothing in it; Circle is a button like the others and doesn't leave the page; the
 -- menu's own pair doesn't close it; the game gets none of the buttons until they are let go (C.capHide: L1, R1, L3 and
 -- R3, beside those the open menu keeps from it anyway); and the keys that are bound do nothing (keys.hears).
 --
@@ -21,9 +21,9 @@ local B = {on = nil, WAIT = 8000, SAID = 6000}
 local row, apply  -- (B.pages is given them)
 
 local PADS = {{"pad_up", "Shift up"}, {"pad_down", "Shift down"}, {"pad_clutch", "Clutch"},
-  {"pad_menu", "This menu", true}, {"pad_view", "In-car view", true}, {"pad_toggle", "Automatic/manual", true}}
+  {"pad_menu", "This menu", true}, {"pad_view", "Next camera", true}, {"pad_toggle", "Automatic/manual", true}}
 local KEYS = {{"key_up", "Shift up"}, {"key_down", "Shift down"}, {"key_clutch", "Clutch"}, {"key_menu", "This menu"},
-  {"key_view", "In-car view"}, {"key_toggle", "Automatic/manual"}, {"key_ignition", "Start the engine"},
+  {"key_view", "Next camera"}, {"key_toggle", "Automatic/manual"}, {"key_ignition", "Start the engine"},
   {"key_lean_back", "Bike: lean back"}, {"key_lean_forward", "Bike: lean forward"}, {"key_hop", "Bike: hop"}}
 local NAME, ALL = {}, {}
 for _, list in ipairs({PADS, KEYS}) do
@@ -249,16 +249,12 @@ local function rows(list, onKeys)
     if shownRow(key) then
       if B.on == key then
         local left = math.max(0, math.ceil((B.at + B.WAIT - now) / 1000))
-        row.button(string.format("%s: %s (%d)", name, onKeys and "press a key" or not B.pair and "press a button" or
+        row.button(name, nil, string.format("%s (%d)", onKeys and "press a key" or not B.pair and "press a button" or
           B.first and C.button(B.first) .. " + ..." or "hold one, press another", left))
-      else
-        local says = name .. ": " .. B.says(key)
-        if B.on then row.label(says)
-        elseif row.button(says, r[3] and (key == "pad_menu" and "Two buttons, held together, open and close it" or
-               "Two buttons: hold one, press the other") or "Press this row, then the new " ..
-               (onKeys and "key" or "button")) and B.eat ~= now then
-          start(key, now, onKeys, r[3])
-        end
+      elseif row.button(name, r[3] and (key == "pad_menu" and "Two buttons, held together, open and close it" or
+             "Two buttons: hold one, press the other") or "Press this row, then the new " ..
+             (onKeys and "key" or "button"), B.says(key)) then
+        start(key, now, onKeys, r[3])
       end
     end
   end
@@ -273,29 +269,18 @@ end
 -- The two pages, for menu.lua. APPLY: called after any button or key has changed.
 function B.pages(menu, applied)
   row, apply = menu.row, applied
-  local sure
   return {
-    buttons = {title = "BUTTONS", size = 11, foot = foot, draw = function()
+    buttons = {title = "Buttons", up = "options", foot = foot, draw = function()
       rows(PADS, false)
-      if B.on then
-        row.label("Keyboard >")
-        return row.label("Reset buttons")
-      end
       if HAS.key_down then row.page("keys", "Keyboard", "The same for the keyboard's keys") end
-      local now = C.now
-      local again = sure and now - sure < 3000
-      if row.button(again and "Sure? Press again" or "Reset buttons", again and
-         "The buttons and keys you changed will be lost" or "Every button and key as config.lua has it") then
-        if again then
-          SET.forget(ALL)
-          apply()
-          C.note(TAG .. ": buttons and keys back to config.lua's")
-        end
-        sure = not again and now or nil
+      if row.sure("buttons", "Reset buttons", "Every button and key as config.lua has it",
+         "The buttons and keys you changed will be lost") then
+        SET.forget(ALL)
+        apply()
+        C.note(TAG .. ": buttons and keys back to config.lua's")
       end
     end},
-    keys = {title = "BUTTONS: KEYBOARD", up = "buttons", size = 13, foot = foot,
-      draw = function() rows(KEYS, true) end},
+    keys = {title = "Keyboard", up = "buttons", foot = foot, draw = function() rows(KEYS, true) end},
   }
 end
 

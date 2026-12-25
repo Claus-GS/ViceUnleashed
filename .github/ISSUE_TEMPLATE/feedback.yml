@@ -16,7 +16,7 @@ body:
     id: setup
     attributes:
       label: Your setup
-      placeholder: ViceUnleashed 0.4.2, ViceHook 0.24.0, VODKA 0.9.0, DualSense (PlayStation controller input SDL)
+      placeholder: ViceUnleashed 0.5.0, ViceHook 0.24.0, VODKA 0.9.0, DualSense (PlayStation controller input SDL)
   - type: textarea
     id: log
     attributes:

@@ -50,6 +50,7 @@ Controller or keyboard. What you change in the menu is kept.
 
 | Version | Date | What's new |
 |---|---|---|
+| 0.5.0 | 24 December 2026 | The new sunset menu, on R1 + D-pad up; the phone from every camera; R1 + R3 goes through all the cameras |
 | 0.4.2 | 24 December 2026 | The first version here: Vice Shift, Vice Wheelie 1.5.2 and Vice Rally 0.6.1 as one mod |
 
 The full history is in [CHANGELOG.md](CHANGELOG.md).
@@ -99,7 +100,7 @@ out of the old mod's folder first, and put them in `scripts\viceunleashed` after
 (see below), then:
 
 ```
-install.bat -Mod path\to\ViceUnleashed-0.4.2.zip
+install.bat -Mod path\to\ViceUnleashed-0.5.0.zip
 ```
 
 `install.bat -RemoveMod viceunleashed` takes it out again. An update keeps what you set in the menu; `config.lua` is
@@ -112,8 +113,8 @@ replaced, so copy any edits you made to it first.
 - the `scripts\viceunleashed` folder into that mods folder's `scripts` folder, so you end up with
   `mods\scripts\viceunleashed\main.lua`.
 
-Start the game. `ViceHook.log` in the mods folder should soon have a line that says `ViceUnleashed.asi: 0.4.2 loaded` and
-one that says `ViceUnleashed 0.4.2 loaded`.
+Start the game. `ViceHook.log` in the mods folder should soon have a line that says `ViceUnleashed.asi: 0.5.0 loaded` and
+one that says `ViceUnleashed 0.5.0 loaded`.
 
 ## What starts how
 
@@ -134,12 +135,12 @@ menu says what it was taken for. If it is ever wrong, put the name from `ViceHoo
 
 | Pad | Keyboard | |
 |---|---|---|
-| R1 + D-pad down, held half a second | F12 | The menu |
+| R1 + D-pad up, held half a second | F12 | The menu |
 | Circle / Square | Page Up / Page Down | Shift up / down |
 | **In a car:** left stick round half a circle | `key_ignition` | Turn the key |
 | L1, held (when it is on) | `key_clutch` | Clutch |
 | Standing, pedals out: left stick round a full circle | `key_ignition` | Switch the engine off |
-| R1 held, then R3 | `key_view` | In-car view, on and off |
+| R1 held, then R3 | `key_view` | Next camera: the game's own, drift, driver's seat, hood, bumper |
 | R3, right stick | | Look behind, look to a side (drift camera) |
 | L1 + D-pad down / up, held | | Set a spawn point / go back to it |
 | **On a bike:** throttle held, left stick up, then flicked down | throttle held, T, then Z | Kick it over |
@@ -151,31 +152,33 @@ menu says what it was taken for. If it is ever wrong, put the name from `ViceHoo
 | **In a stage:** R1 + L3, held half a second | the menu | Back on the road (+10 s); in time attack, start again; in a recording, save it |
 
 The keys in `this type` have none until you give them one. Buttons and keys are changed in the menu, under
-**Buttons >**, or in `config.lua`.
+**Options > Buttons**, or in `config.lua`.
 
-Other mods that also use R1 + D-pad down: ViceCircuit, the worldsmith trainer and Menyoo DX12. With one of those, pick
-another button for the menu.
+If another of your mods opens on R1 + D-pad up as well, pick another pair for this menu there. The separate Vice Rally
+does, and it has to be taken out anyway.
 
 ## The menu
 
-Up and down pick a row, left and right change it, Cross opens a page, Circle goes back to the row you came from. A
-line at the foot says what each row does.
+<p align="center"><img src="docs/media/menu.png" width="860" alt="The menu: a sunset with palms over the rows Cars, Bikes, Rally, Camera, Screen and Options; beside it the Bikes page, and the small orange menu of a running stage"></p>
+<p align="center"><em>The first page, the Bikes page, and the one short page there is while a stage runs.</em></p>
 
-- **ViceUnleashed (everything)**: off, the game is as it comes.
+Up and down pick a row, left and right change it, Cross opens a page, Circle goes back to the row you came from. A
+line at the foot says what each row does. While you hold R1, D-pad up doesn't reach the game, so the phone stays shut.
+
 - **Cars**: the key, gears, race mode, brakes and drifting.
 - **Bikes**: the kickstart, gears, wheelies, the hop.
 - **Rally**: stages, the championship, time attack, your own stages, and their settings.
-- **Camera**: the game's own, the drift camera or the in-car view. One at a time.
-- **Screen and rumble**: what is shown, and how strong the pad buzzes.
-- **Buttons**: press a row, then the new button or key.
-- **Reset all settings**: asks once more first.
+- **Camera**: the game's own, the drift camera or the in-car view. One at a time. While your phone is out, the game's
+  own camera shows.
+- **Screen**: what is shown, km/h or mph, and how strong the pad buzzes.
+- **Options**: the whole mod on or off, your own buttons and keys, and a reset that asks once more first.
 
 `scripts\viceunleashed\config.lua` has the starting values and the few things the menu doesn't: gears per model and the
 vehicle lists.
 
 ## Rally
 
-**Rally >**, then how you want to drive, then what, then **Start**. The menu puts you on the start line.
+**Rally**, then how you want to drive, then what, then **Start**. The menu puts you on the start line.
 
 - **Stage**: one run against eleven rival times.
 - **Championship**: the season (four rallies, with points) or one rally. You drive to each start, marked on the map.
@@ -197,7 +200,7 @@ to a start of the championship is not part of the stage, so everything works on 
 **The co-driver's voice** has to be made once, from a voice Windows has: right-click `make-voice.ps1` in
 `scripts\viceunleashed` and choose **Run with PowerShell**. Without it the notes are only shown.
 
-**Weather** is under **Conditions** before **Start**, and what was there before comes back after the stage.
+**Weather** is picked under **Start**, and what was there before comes back after the stage.
 
 A stage's pace notes, splits and width can be changed in its file. How is in [docs/RALLY.md](docs/RALLY.md).
 

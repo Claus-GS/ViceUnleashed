@@ -32,7 +32,7 @@ test("Circle shuts the menu and is nobody else's until it is let go", function()
   w.step(10)
   w.hold("b", true)
   w.step(5)
-  ok(not w.has("Close ("), "shut")
+  ok(not w.menuUp(), "shut")
   ok(believes(), "another mod is still told to keep still")
   ok(w.st.hide & 2 ~= 0, "and the game doesn't get the press")
   w.hold("b", false)
@@ -86,7 +86,11 @@ test("the buttons have the names on the pad in use", function()
     w.step(30, 1)
     fake.press("F12")
     w.step(5, 0)
-    return w.has("Close (B)") and "B" or w.has("Close (Circle)") and "Circle" or w.has("Close (F12)") and "F12"
+    if not w.menuUp() then return "no menu" end
+    if w.text(function(d) return d.text == "B" end) then return "B" elseif w.label("Esc") then return "Esc" end
+    for _, d in ipairs(fake.draws) do  -- (a PlayStation pad's: a ring, 14 of 720 wide)
+      if d.kind == "gradient" and d.line and d.line > 0 and math.abs(d.h - 14 / 720) < 1e-6 then return "Circle" end
+    end
   end
   eq(closing(2), "Circle", "PlayStation")
   eq(closing(1), "B", "Xbox")
@@ -98,7 +102,7 @@ test("the buttons have the names on the pad in use", function()
   w.step(30)
   fake.press("F12")
   w.step(5)
-  ok(w.has("Close (F12)"), "on the keyboard its key")
+  ok(w.label("Esc") and w.label("Enter"), "on the keyboard its keys")
 end)
 
 test("a ViceHook that lacks the round dots gets square ones, and the dial is there", function()

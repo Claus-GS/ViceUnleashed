@@ -521,17 +521,13 @@ function HAND.insideTick(now)
     return
   end
   if not I.since then I.since, I.sentAt, I.goodAt, I.ok, I.first, I.why = now, nil, nil, nil, nil, nil end
-  -- the head doesn't turn with the phone out, or while the player aims (the game may call a weapon merely held at the
-  -- wheel "aimed": with a pad, it is aimed only with L1 or R1 held, and L1 may be the clutch)
+  -- the head doesn't turn while the player aims (the game may call a weapon merely held at the wheel "aimed": with a
+  -- pad, it is aimed only with L1 or R1 held, and L1 may be the clutch)
   local look = 1
-  if C.phoneOpen() then
-    look = 0
-  else
-    local pad = C.pad()
-    if not pad or pad.rb == true or (pad.lb == true and not HAND.ours("lb")) then
-      local player = try("PLAYER::GET_PLAYER_INDEX")
-      if player and try("PLAYER::IS_PLAYER_FREE_AIMING", player) == true then look = 0 end
-    end
+  local pad = C.pad()
+  if not pad or pad.rb == true or (pad.lb == true and not HAND.ours("lb")) then
+    local player = try("PLAYER::GET_PLAYER_INDEX")
+    if player and try("PLAYER::IS_PLAYER_FREE_AIMING", player) == true then look = 0 end
   end
   if look ~= I.look or not I.sentAt or now - I.sentAt >= 200 then
     I.look, I.sentAt = look, now
@@ -3162,7 +3158,9 @@ local function tick(now, dt)
   local pad = C.pad()
   standAside(now, car, speed, pad)
   gradeTick(pos, dt)
-  HAND.IN.want = cfg.cam_inside and S.ready and S.camOk and not S.twoWheels and not S.aside
+  -- (Not with the phone out: from the hood or the bumper it can't be seen, so the game has its own view back until
+  -- the phone is put away. The drift camera stands aside for it as well: camTick.)
+  HAND.IN.want = cfg.cam_inside and S.ready and S.camOk and not S.twoWheels and not S.aside and not C.phoneOpen()
   do
     -- No longer wanted, with the game in first person at the plugin's asking: the drift camera waits for the plugin's
     -- word that the game's own view is in third person again, a second at most (HAND.inside). His report, Dec 23,
@@ -3377,7 +3375,8 @@ M.S, M.HAND, M.setOn, M.toUnits, M.unitName, M.camOff = S, HAND, setOn, toUnits,
 -- ---- keys, events --------------------------------------------------------------------------------------------------
 
 -- The quick buttons: two pad buttons, the first held and then the last one pressed, that switch something while
--- driving. The in-car view has one (pad_view, R1 + R3 as the mod comes) and the gears have one (pad_toggle, R1 + L1).
+-- driving. The cameras have one (pad_view, R1 + R3 as the mod comes: on to the next)
+-- and the gears have one (pad_toggle, R1 + L1).
 --
 -- Each is its menu row's setting, kept as the menu keeps it. At the press, not after a hold.
 -- Only while the player drives a car it can work in, with the mod's menu shut; not over the game's pause menu, map or
@@ -3402,7 +3401,7 @@ M.S, M.HAND, M.setOn, M.toUnits, M.unitName, M.camOff = S, HAND, setOn, toUnits,
 -- so R3 is no look behind, and L1 no clutch, no spawn point and no game's wheel for the camera to stand aside for.
 -- A key can do the same (key_view, key_toggle; none as the mod comes).
 HAND.QUICK = {GRACE = 200, {combo = "view_combo"}, {combo = "toggle_combo"}}
--- Does the player drive a car the in-car view can show in? (The plugin makes the view, and keeps the button.)
+-- Does the player drive a car the cameras can show in? (The plugin makes the view, and keeps the button.)
 function HAND.viewCan()
   return cfg.mod_on and C.plugin == true and S.car ~= nil and S.ready == true and S.camOk == true and
          not S.twoWheels and not C.menuOpen and not C.paused and not C.locked
@@ -3430,9 +3429,21 @@ function HAND.quickSay(V, text, ...)
   V.said = (V.said or 0) + 1
   vh.log(TAG .. ": " .. string.format(text, ...))
 end
+-- The cameras in the order the button goes through them, and round again. The first is the game's own, the second the
+-- drift camera, and then the in-car view's places (neck_view: HAND.VIEWS).
+HAND.CAMS = {"the game's own", "drift"}
+for i, v in ipairs(HAND.VIEWS) do HAND.CAMS[i + 2] = v[1]:lower() end
 function HAND.viewSwitch(how)
-  SET.keep("cam_inside", not cfg.cam_inside)
-  HAND.quickSay(HAND.QUICK[1], "the in-car view was switched %s with %s", cfg.cam_inside and "on" or "off", how)
+  local now = cfg.cam_inside and cfg.neck_view + 2 or cfg.drift_cam and 2 or 1
+  local new = now % #HAND.CAMS + 1
+  if new == 2 and HAND.oneWhy() then new = 3 end  -- (the drift camera can't be placed here: past it)
+  local t = {cam_inside = new > 2, drift_cam = new == 2}
+  if new > 2 then t.neck_view = new - 2 end
+  S.camWait = nil
+  if new ~= 2 and S.one then camOff() end
+  SET.keepAll(t)
+  C.note("Camera: " .. HAND.CAMS[new])
+  HAND.quickSay(HAND.QUICK[1], "the camera was switched to %s with %s", HAND.CAMS[new], how)
 end
 -- (the menu's "Manual gears" row: setOn picks the gear for the car's speed on the way to manual, and gives the car
 -- back to the game's automatic on the way out)
@@ -3534,13 +3545,13 @@ end
 keys.on("key_up", "shift up", function() S.wantUp = true end)
 keys.on("key_down", "shift down", function() S.wantDown = true end)
 keys.on("key_toggle", "automatic / manual", function() if not C.locked then HAND.gearsSwitch("its key") end end)
-keys.on("key_view", "in-car view", function() if HAND.viewCan() then HAND.viewSwitch("its key") end end)
+keys.on("key_view", "next camera", function() if HAND.viewCan() then HAND.viewSwitch("its key") end end)
 keys.on("key_ignition", "start the engine", nil, function() return cfg.ignition end)
 keys.on("key_clutch", "clutch", nil, function() return cfg.clutch end)
 keys.pad("pad_up", "shift up")
 keys.pad("pad_down", "shift down")
 keys.pad("pad_clutch", "clutch", function() return cfg.clutch end)
-keys.pad("pad_view", "in-car view", function() return cfg.view_combo end)
+keys.pad("pad_view", "next camera", function() return cfg.view_combo end)
 keys.pad("pad_toggle", "automatic / manual", function() return cfg.toggle_combo end)
 -- The buttons or keys were changed in the menu: what is held in this moment was pressed for the row that waited, so
 -- it is no shift and no quick button

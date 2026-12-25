@@ -1,4 +1,6 @@
--- The in-car view's quick button (pad_view: R1 held, then R3 pressed, as the mod comes; key_view): HAND.quick.
+-- The cameras' quick button (pad_view: R1 held, then R3 pressed, as the mod comes; key_view): HAND.quick. Each press
+-- is on to the next: the game's own, drift, driver's seat, hood, bumper, and round (claus, Dec 24: "switch between all
+-- cameras and not just the one and two"). These tests begin on the drift camera, so the first press is the in-car view.
 -- A LibertyCity comment on 1.6.0: "I don't know how to switch from 1st to 3rd person once inside the car".
 -- What the game gets of the pad is the plugin's mask (w.st.hide): the game has work of its own for the button (R3
 -- looks behind, the up arrow is the phone's), so the test of "the game never saw it" is that the button's bit is in
@@ -45,8 +47,14 @@ local function asked()
   end
   return v
 end
+-- which of the five is kept: 1 the game's own, 2 drift, 3 to 5 the in-car view's places
+local function cam(w)
+  local s = w.store()
+  if s:find('"cam_inside":true', 1, true) then return 2 + tonumber(s:match('"neck_view":(%d)')) end
+  return s:find('"drift_cam":true', 1, true) and 2 or 1
+end
 local function kept(w) return w.store():match('"cam_inside":(%a+)') end
-local function switches(w) return w.count("the in-car view was switched") end
+local function switches(w) return w.count("the camera was switched") end
 -- R1 held for N frames, then the arrow tapped; all let go
 local function tap(w, first, last, n)
   fake.pad_state[first or "rb"] = true
@@ -59,7 +67,7 @@ local function tap(w, first, last, n)
   run(w, 2)
 end
 
-test("R1 held, then the up arrow: the in-car view comes on, and goes off at the next press; the game never gets " ..
+test("R1 held, then the up arrow: the next camera; the game never gets " ..
   "the arrow", function()
   local w = drive()
   eq(asked(), nil, "off as the mod comes")
@@ -73,7 +81,7 @@ test("R1 held, then the up arrow: the in-car view comes on, and goes off at the 
   run(w, 1)
   eq(asked(), 1, "the press: the plugin is asked for the in-car view in the same frame")
   eq(kept(w), "true", "kept as the menu's row keeps it")
-  ok(w.logged("the in-car view was switched on with its button"), "and the log says so")
+  ok(w.logged("the camera was switched to driver's seat with its button"), "and the log says so")
   for i = 1, 90 do
     run(w, 1)
     if w.st.hide & UP == 0 then error("frame " .. i .. ": the game got the arrow held down") end
@@ -88,22 +96,24 @@ test("R1 held, then the up arrow: the in-car view comes on, and goes off at the 
   fake.pad_state.up = false
   run(w, 2)
   eq(w.st.hide & UP, 0, "the arrow let go: the game's again")
-  -- the next press: off
+  eq(cam(w), 3, "the driver's seat")
   tap(w)
-  eq(asked(), 0, "pressed again: the view is given back")
-  eq(kept(w), "false", "kept")
-  ok(w.logged("the in-car view was switched off with its button"), "the log")
-  -- R1 kept held, the arrow tapped twice: on and off
+  eq(cam(w), 4, "the next press: the hood")
+  eq(asked(), 1, "still the in-car view's")
+  ok(w.logged("the camera was switched to hood with its button"), "the log")
+  ok(fake.noted("Camera: hood"), "and the screen says which")
+  -- R1 kept held, the arrow tapped: on through the rest and round
   fake.pad_state.rb = true
   run(w, 2)
-  for _, want in ipairs({1, 0}) do
+  for _, want in ipairs({{5, 1}, {1, 0}, {2, 0}, {3, 1}}) do
     fake.pad_state.up = true
     run(w, 2)
     fake.pad_state.up = false
     run(w, 2)
-    eq(asked(), want, "R1 held, a tap: " .. want)
+    eq(cam(w), want[1], "R1 held, a tap: camera " .. want[1])
+    eq(asked(), want[2], "the plugin's first person at camera " .. want[1])
   end
-  eq(switches(w), 4, "four switches in all")
+  eq(switches(w), 6, "six switches in all")
   eq(w.count("reached the game before the rest was held"), 0, "the game had none of the presses")
 end)
 
@@ -125,7 +135,7 @@ test("both in one frame, or the arrow a moment before R1: the view switches all 
   eq(switches(w), 1, "and nothing switched")
   fake.pad_state.rb = true
   run(w, 1)
-  eq(asked(), 0, "R1 a moment after: switched (off again)")
+  eq(cam(w), 4, "R1 a moment after: switched")
   eq(w.st.hide & UP, UP, "the arrow kept from the game from here")
   fake.pad_state.rb, fake.pad_state.up = false, false
   run(w, 3)
@@ -144,7 +154,7 @@ test("both in one frame, or the arrow a moment before R1: the view switches all 
   eq(w.st.hide & UP, UP, "the arrow let go with R1 held: kept from the game for the next press")
   fake.pad_state.up = true
   run(w, 1)
-  eq(asked(), 1, "pressed again: switched")
+  eq(cam(w), 5, "pressed again: switched")
   fake.pad_state.rb, fake.pad_state.up = false, false
   run(w, 3)
   -- the arrow alone, tapped and held: never the mod's
@@ -202,10 +212,11 @@ end)
 test("the gearbox switched off, race mode, no drift camera: the button works all the same", function()
   for _, c in ipairs({{manual_cars = false}, {race = true}, {drift_cam = false}, {block_buttons = false}}) do
     local w = drive(c)
+    if c.drift_cam == false then tap(w) end  -- (from the game's own the drift camera comes first)
     tap(w)
     eq(asked(), 1, "on: " .. next(c))
     eq(w.count("reached the game before the rest was held"), 0, "the game didn't get the arrow: " .. next(c))
-    tap(w)
+    for _ = 1, 3 do tap(w) end
     eq(asked(), 0, "off: " .. next(c))
   end
 end)
@@ -368,7 +379,7 @@ test("pad_view in config.lua: none, other buttons, and what it can't be", functi
     {'"rb+b"', "its last button is a shift button", "rb", "b"},
     {'"lb+up"', "L1 with that arrow is the spawn point's", "lb", "up"}}) do
     w = drive({pad_view = c[1]})
-    ok(w.logged("pad_view " .. c[1] .. ": " .. c[2] .. ": no quick button for the in-car view"), c[1] .. ": the log")
+    ok(w.logged("pad_view " .. c[1] .. ": " .. c[2] .. ": no quick button for the cameras"), c[1] .. ": the log")
     tap(w, c[3], c[4])
     eq(switches(w), 0, c[1] .. ": nothing switches")
   end
@@ -438,15 +449,15 @@ test("an arrow of the game's hold menus as the button (rb+left): R1 first switch
   ok(w.gear(), "the panel is back afterwards")
 end)
 
-test("key_view: a key switches the in-car view while driving, and not on foot or with the menu open", function()
+test("key_view: a key switches the cameras while driving, and not on foot or with the menu open", function()
   local w = drive({key_view = '"F9"'})
   ok(fake.press("F9"), "the key is bound")
   run(w, 2)
   eq(asked(), 1, "on")
-  ok(w.logged("the in-car view was switched on with its key"), "the log")
+  ok(w.logged("the camera was switched to driver's seat with its key"), "the log")
   fake.press("F9")
   run(w, 2)
-  eq(asked(), 0, "off")
+  eq(cam(w), 4, "on to the hood")
   fake.press("F12")
   run(w, 3)
   fake.press("F9")
@@ -466,25 +477,14 @@ end)
 
 -- the description at the foot of the page for the row the cursor is on, and that row's label
 local function tip(w)
-  local t = w.text(function(d) return d.color == 0xFFB3D4FF and d.font == 1 end)
-  return t and t.text or nil
-end
-local function hot()
-  local box
-  for _, d in ipairs(fake.draws) do
-    if d.kind == "rect" and d.color == 0xFF4FA338 then box = d end
-  end
-  if not box then return nil end
-  for _, d in ipairs(fake.draws) do
-    if d.kind == "text" and d.y and d.y >= box.y and d.y < box.y + box.h and (d.align or 0) == 0 then return d.text end
-  end
+  return w.foot()
 end
 local function tips(w, open)
   local found = {}
   if not open then fake.press("F12") end
   run(w, 3)
   for _ = 1, 24 do
-    local label = hot()
+    local label = w.hot()
     if label then found[label] = tip(w) end
     fake.key("DOWN", true) run(w, 1) fake.key("DOWN", false) run(w, 1)
   end
@@ -501,24 +501,25 @@ test("the menu's Camera and Manual gears rows say their quick buttons, where the
     return tips(w, true)
   end
   local w = drive()
-  eq(at(w, "Camera >")["Camera: Drift camera"], "In and out of the in-car view: R1 + D-pad up", "config.lua's")
-  eq(at(stock({drift_cam = false}), "Camera >")["Camera: Game's own"], "In and out of the in-car view: R1 + R3", "as it comes")
-  eq(at(drive({pad_view = '""'}), "Camera >")["Camera: Drift camera"], "Left and right: the game's, drift or in-car",
+  eq(at(w, "Camera >")["Camera: Drift"], "For cars. Next camera: R1 + D-pad up", "config.lua's")
+  eq(at(stock({drift_cam = false}), "Camera >")["Camera: Game's own"], "For cars. Next camera: R1 + R3", "as it comes")
+  eq(at(drive({pad_view = '""'}), "Camera >")["Camera: Drift"], "For cars. Bikes keep the game's camera",
     "no button")
-  eq(at(stock(), "Cars >")["Manual gears"], "You shift. Off: the game does. Quick: R1 + L1", "the gears'")
+  eq(at(stock(), "Cars >")["Gears: Manual"], "Who shifts. Quick: R1 + L1", "the gears'")
 end)
 
 -- ---- the button the mod comes with: R1 held, then R3 ---------------------------------------------------------------
 
-local function behind(w) return math.abs(math.abs(w.st.chase.look) - math.pi) < 1e-6 end
+local function behind(w) return type(w.st.chase) == "table" and type(w.st.chase.look) == "number" and
+  math.abs(math.abs(w.st.chase.look) - math.pi) < 1e-6 end
 
-test("as the mod comes: R1 held, then R3: the in-car view comes on, and goes off at the next press; the game " ..
+test("as the mod comes: R1 held, then R3: the next camera; the game " ..
   "never gets that R3", function()
-  for _, cam in ipairs({true, false}) do
+  for _, drift in ipairs({true, false}) do
     -- (with the drift camera showing R3 is kept from the game all along: its look behind, HAND.lookTick)
-    local w = stock({drift_cam = cam})
+    local w = stock({drift_cam = drift})
     eq(asked(), nil, "off as the mod comes")
-    eq(w.st.hide & RS, cam and RS or 0, "R3 is the drift camera's look; with none it is the game's")
+    eq(w.st.hide & RS, drift and RS or 0, "R3 is the drift camera's look; with none it is the game's")
     fake.pad_state.rb = true
     run(w, 1)
     eq(w.st.hide & RS, RS, "from the frame R1 is held R3 is kept from the game")
@@ -526,10 +527,11 @@ test("as the mod comes: R1 held, then R3: the in-car view comes on, and goes off
     run(w, 5)
     fake.pad_state.rs = true
     run(w, 1)
-    eq(asked(), 1, "the press: the plugin is asked for the in-car view in the same frame")
-    eq(kept(w), "true", "kept as the menu's row keeps it")
-    ok(w.logged("the in-car view was switched on with its button"), "and the log says so")
-    fake.event("viceunleashed:view", '{"ok":true,"first":true}')  -- (first person: the drift camera is out of the way)
+    eq(asked(), drift and 1 or nil, "the press: the plugin is asked for the in-car view in the same frame")
+    eq(cam(w), drift and 3 or 2, "the next camera, kept as the menu's row keeps it")
+    ok(w.logged("the camera was switched to " .. (drift and "driver's seat" or "drift") .. " with its button"),
+      "and the log says so")
+    if drift then fake.event("viceunleashed:view", '{"ok":true,"first":true}') end
     for i = 1, 90 do
       run(w, 1)
       if w.st.hide & RS == 0 then error("frame " .. i .. ": the game got R3 held down") end
@@ -542,10 +544,9 @@ test("as the mod comes: R1 held, then R3: the in-car view comes on, and goes off
     end
     fake.pad_state.rs = false
     run(w, 2)
-    eq(w.st.hide & RS, 0, "R3 let go: the game's again")
+    eq(w.st.hide & RS, drift and 0 or RS, "R3 let go: the game's again, or the drift camera's look")
     tap(w, "rb", "rs")
-    eq(asked(), 0, "pressed again: the view is given back")
-    eq(kept(w), "false", "kept")
+    eq(cam(w), drift and 4 or 3, "pressed again: the one after")
     eq(switches(w), 2, "two switches in all")
     eq(w.count("reached the game before the rest was held"), 0, "the game had none of the presses")
   end
@@ -591,12 +592,15 @@ test("R3 with R1 held is the view's button and no look behind; R3 alone looks be
   fake.pad_state.rs = true
   run(w, 1)
   eq(asked(), 1, "R1, then R3: the in-car view")
-  eq(w.st.chase.look, 0, "no look behind was said on the way in")
-  fake.pad_state.rs = false
-  run(w, 30)
-  fake.pad_state.rs = true
-  run(w, 1)
-  eq(asked(), 0, "pressed again: the view is given back")
+  ok(not behind(w), "no look behind was said on the way in")
+  for _ = 1, 4 do  -- (hood, bumper, the game's own, and the drift camera, R3 held on that last time)
+    fake.pad_state.rs = false
+    run(w, 30)
+    fake.pad_state.rs = true
+    run(w, 1)
+  end
+  eq(asked(), 0, "round to the drift camera: the in-car view is given back")
+  run(w, 5)
   for i = 1, 60 do
     run(w, 1)
     if w.st.chase.look ~= 0 then error("frame " .. i .. ": a look behind with R1 and R3 held: " .. w.st.chase.look) end
@@ -614,7 +618,7 @@ test("R3 with R1 held is the view's button and no look behind; R3 alone looks be
   ok(behind(w), "R3 pressed anew, on its own: the look behind")
   fake.pad_state.rs = false
   run(w, 3)
-  eq(switches(w), 2, "two switches in all")
+  eq(switches(w), 5, "five switches in all")
 end)
 
 test("R3 a moment before R1 switches the view all the same; R3 held long before R1 stays the look behind", function()
@@ -666,4 +670,16 @@ test("under the game's Quick Navigation (the down arrow held) R1 and R3 are the 
   run(w, 60)
   tap(w, "rb", "rs")
   eq(asked(), 1, "with the game's menu gone the button works again")
+end)
+
+test("the button leaves the drift camera out where it can't be placed, and the menu says the same camera", function()
+  local w = stock({drift_cam = false}, {pluginJson = '{"version":2,"build":"1.5.0","hooked":true,"inside":true}'})
+  eq(cam(w), 1, "the game's own")
+  tap(w, "rb", "rs")
+  eq(cam(w), 3, "past the drift camera, to the driver's seat")
+  tap(w, "rb", "rs")
+  fake.press("F12")
+  run(w, 3)
+  ok(w.go("Camera >") and w.label("Camera: In-car"), "the Camera row")
+  ok(w.go("Camera >", "In-car view settings >") and w.label("View: Hood"), "and the view")
 end)

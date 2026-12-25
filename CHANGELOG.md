@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0
+
+- **A new menu.** A sunset at the top, big rows, switches and arrows, and each row says how it stands ("Cars: Manual").
+  The mod draws it itself, with its own letters and pictures. In a running stage it is a small orange one.
+- **The menu opens on R1 + D-pad up** instead of R1 + D-pad down. While R1 is held the game doesn't get D-pad up, so the
+  phone stays shut; D-pad up alone is the phone as ever. F12 is as it was. A pair you picked yourself stays.
+- Every setting is still there. On/off for the whole mod, *Buttons* and *Reset all settings* are under **Options** now,
+  km/h or mph is on **Screen**, and the weather, the direction and the rivals of a stage are picked under **Start**.
+- **The phone can be seen from every camera.** With the hood, the bumper or the driver's seat view on, the phone was out
+  of the picture. While it is out the game has its own camera back, and yours returns when you put it away.
+- **R1 + R3 goes through all the cameras**: the game's own, drift, driver's seat, hood, bumper, and round again. The
+  screen says which one it is. It used to switch the in-car view on and off.
+- What can't be taken back asks once more: starting a stage again, leaving it, recording over a stage.
+
 ## 0.4.2
 
 From Vice Shift's newest changes:

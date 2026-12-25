@@ -19,7 +19,7 @@ Please include:
 - `mod/main.lua` puts the parts together, and says at its top which file does what. `mod/core.lua` is what every part
   stands on, `mod/settings.lua` and `mod/config.lua` are the settings.
 - `mod/gears.lua` is the cars' side and the gears, `mod/wheelie.lua` the bikes' side, `mod/rally*.lua` the stages,
-  `mod/menu.lua` the one menu.
+  `mod/menu.lua` the one menu, `mod/panel.lua` how it looks and is worked.
 - `plugin/ViceUnleashed.cpp` is the native plugin: the speed cap, the buttons kept from the game, the drift camera
   (`plugin/chasefx.h`) and the in-car view (`plugin/neckfx.h`).
 - `tests/` runs the mod in ViceHook's stand-in game (`tools/fake-game.lua`), with a small car and a small bike in

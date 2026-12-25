@@ -1,10 +1,10 @@
--- The one menu of the whole mod. A short first page that says what the player is on, and a page for each thing he
--- could be after: Cars, Bikes, Camera, Screen (and Rally, when that part is in). What belongs to a car is only on the
--- Cars page and what belongs to a bike only on the Bikes page, so no switch is ever a question of which it means.
+-- The one menu of the whole mod. A short first page (Cars, Bikes, Rally, Camera, Screen, Options), and a page for each
+-- thing the player could be after. What belongs to a car is only on the Cars page and what belongs to a bike only on
+-- the Bikes page, so no switch is ever a question of which it means.
 --
 -- Worked with the arrows, the D-pad or the mouse. Escape or Circle goes back a page, the cursor on the row that led
 -- there. The line at the foot says what the row under the cursor does. What is set once and left (positions, the finer
--- numbers) is in config.lua only.
+-- numbers) is in config.lua only. panel.lua draws it and has the cursor.
 --
 -- With a rally stage or a recording on (C.locked) there is one short page and no more: what can be done with the stage.
 -- No setting can be changed and no other page be reached until it is over.
@@ -12,25 +12,21 @@ local C = require("core")
 local SET = require("settings")
 local keys = require("keys")
 local buttons = require("buttons")
+local panel = require("panel")
 local cfg, HAS = SET.cfg, C.HAS
 local TAG = C.TAG
 local G, W  -- the cars' side and gears (gears.lua), the bikes' side (wheelie.lua): given by main.lua, nil if one failed
 
 local M = {extra = nil}  -- extra: the rally side with its pages (M.add)
 
-local TITLE = TAG .. " " .. C.VERSION  -- the window's name to ViceHook; drawn as ViceUnleashed
-local DIM, GOOD, WARN, BAD = 0xE8BFD4FF, 0x7DF5B0FF, 0xFFB000FF, 0xFF6B5BFF
-local SUN, WHITE, BLUSH = 0xFFD45AFF, 0xFFF4F8FF, 0xFFB3D4FF
-local COLORS = {bg = 0x1C0B26EC, bar = 0x4A1640FF, accent = 0xD81B78FF, hot = 0xFF4FA338, box = 0x5A2A55FF,
-  dim = 0xE8BFD4FF}
-local HOT = 0x3E9AFF55  -- the window's own colour for the row the cursor is on, where the mod's can't be set
+local DIM, GOOD, WARN, BAD, SUN = 0xE8BFD4FF, 0x7DF5B0FF, 0xFFB000FF, 0xFF6B5BFF, 0xFFD45AFF
 local STYLES = {"Sunset", "Analog", "Rev arc", "Minimal", "Retro LCD", "Rally bar"}
-local CAMERAS = {[0] = "Game's own", "Drift camera", "In-car view"}
+local CAMERAS = {[0] = "Game's own", "Drift", "In-car"}
+local SHIFTS = {"Manual", "Automatic"}
 
 local page = nil        -- the page shown (nil: the first one)
 local closing = false   -- a row asked for the menu to close
-local first = nil       -- the row the cursor is to be on in the first frame of a page (see place)
-local rows = {n = 0, from = {}}  -- counted as they are drawn; the row each page was opened from
+local from = {}         -- the row each page was opened from
 
 -- ---- the rows ------------------------------------------------------------------------------------------------------
 
@@ -40,90 +36,86 @@ local STEP = {gears = 1, bike_gears = 1, spacing = 0.05, top_speed_scale = 0.05,
   neck_seat_forward = 0.01, neck_hood_height = 0.05, neck_hood_forward = 0.05, neck_bumper_height = 0.05,
   neck_bumper_forward = 0.05, wheelie_difficulty = 1, hop_height = 0.1, hop_height_bicycle = 0.1,
   hop_height_quad = 0.1}
+local UNIT = {shift_time = " s", cam_distance = " m", cam_height = " m", cam_fov = "\u{B0}", neck_track_distance = " m",
+  neck_seat_height = " m", neck_seat_forward = " m", neck_hood_height = " m", neck_hood_forward = " m",
+  neck_bumper_height = " m", neck_bumper_forward = " m", hop_height = " m", hop_height_bicycle = " m",
+  hop_height_quad = " m"}
 
 local function clamp(x, a, b) if x < a then return a elseif x > b then return b end return x end
+local function number(v)
+  if math.type(v) == "integer" then return tostring(v) end
+  local t = string.format("%.2f", v):gsub("0+$", ""):gsub("%.$", "")
+  return t == "-0" and "0" or t
+end
 
--- Each row says what it does in a few words (TIP), for the line at the menu's foot. The window draws the highlight of
--- the row the cursor is on, a box in the "hot" colour, and then that row's words: so the first words after such a box
--- are that row's (window, below), and TIPS has the line that goes with them.
-local tips, hotRow = {}, nil
+-- Each row says what it does in a few words (TIP), for the line at the menu's foot.
 local row = {}
 M.row = row  -- (what the pages of the other parts are drawn with)
 
-function row.label(text, color)
-  rows.n = rows.n + 1
-  vh.ui.label(text, color or DIM)
+-- Words that no cursor stands on; VALUE at their right
+function row.label(text, color, value) panel.row({kind = "label", text = text, color = color, value = value}) end
+function row.line() panel.row({kind = "line"}) end
+-- Something that is done at once
+function row.button(text, tip, value) return (panel.row({kind = "action", text = text, tip = tip, value = value})) end
+-- The same, but it asks once more first: WARN is what is lost
+function row.sure(id, text, tip, warn, value)
+  local r = {kind = "action", text = text, tip = tip, value = value}
+  local done = panel.sure(id, (panel.row(r)))
+  if panel.asks(id) and r.i == panel.hot then r.text, r.tip, r.value = "Sure? Press again", warn, nil end
+  return done
 end
-function row.line()
-  rows.n = rows.n + 1
-  vh.ui.separator()
+-- A switch over any value: what it is now
+function row.check(text, on, tip)
+  local r = {kind = "switch", text = text, tip = tip, on = on == true}
+  if panel.row(r) then r.on = not r.on end
+  return r.on
 end
-function row.button(text, tip)
-  rows.n = rows.n + 1
-  tips[text] = tip
-  return vh.ui.button(text)
-end
--- A switch: a setting's, kept as it changes. FLIP: the setting is the other way round. True if it was changed.
+-- A setting's switch, kept as it changes. FLIP: the setting is the other way round. True if it was changed.
 function row.switch(key, text, tip, flip)
-  rows.n = rows.n + 1
-  tips[text] = tip
-  local is = cfg[key]
-  if flip then is = not is end
-  local now = vh.ui.checkbox(text, is)
-  if now == is then return false end
-  if flip then now = not now end
-  return SET.keep(key, now)
+  local on = row.check(text, cfg[key] ~= (flip == true), tip)
+  return SET.keep(key, on ~= (flip == true))
 end
--- A slider over the setting's whole range. vh.ui.slider snaps the value to its steps every frame, so a value is only
--- kept when the player moved it, never because the menu was opened.
+-- A slider over any value, from LOW to HIGH in steps; it stops at both ends
+function row.slide(text, v, low, high, step, tip, unit)
+  local r = {kind = "slider", text = text, tip = tip}
+  local _, way = panel.row(r)
+  if way ~= 0 then
+    v = clamp(low + math.floor((v - low) / step + 0.5 + way) * step, low, high)
+    if math.type(step) == "integer" then v = math.floor(v + 0.5)
+    else v = tonumber(string.format("%.4f", v)) + 0.0 end
+  end
+  r.value, r.part = number(v) .. (unit or ""), (v - low) / (high - low)
+  return v, way ~= 0
+end
+-- A setting's, over its whole range. A value is only kept when the player moved it, never because the menu was opened.
 function row.slider(key, text, tip)
-  rows.n = rows.n + 1
-  tips[text] = tip
-  local r, step, v = SET.RANGES[key], STEP[key], cfg[key]
-  local whole = math.type(step) == "integer"
-  local shown = clamp(r[1] + math.floor((v - r[1]) / step + 0.5) * step, r[1], r[2])
-  if whole then shown = math.floor(shown) else shown = shown + 0.0 end
-  local got = vh.ui.slider(text, shown, r[1], r[2], step)
-  if math.abs(got - shown) < step * 0.01 then return false end
-  if whole then got = math.floor(got + 0.5) else got = tonumber(string.format("%.4f", got)) + 0.0 end
+  local r = SET.RANGES[key]
+  local got, moved = row.slide(text, cfg[key], r[1], r[2], STEP[key], tip, UNIT[key])
+  if not moved then return false end
+  if math.type(cfg[key]) == "float" then got = got + 0.0 end
   return SET.keep(key, got)
 end
 -- The same for a share, in percent
 function row.percent(key, text, tip)
-  rows.n = rows.n + 1
-  tips[text] = tip
   local r = SET.RANGES[key]
   local low, high = math.floor(r[1] * 100 + 0.5), math.floor(r[2] * 100 + 0.5)
-  local shown = clamp(math.floor(cfg[key] * 20 + 0.5) * 5, low, high)
-  local got = vh.ui.slider(text, shown, low, high, 5)
-  if math.abs(got - shown) >= 1 then SET.keep(key, math.floor(got + 0.5) / 100) end
+  local got, moved = row.slide(text, math.floor(cfg[key] * 100 + 0.5), low, high, 5, tip, " %")
+  if moved then SET.keep(key, got / 100) end
 end
--- One of a few, by name, on one row: left and right go through them. Returns the new one, or nil.
+-- One of a few, by name (from 1, or from 0): left, right and Cross go through them and round. The new one, or nil.
 function row.pick(text, names, was, tip)
-  rows.n = rows.n + 1
-  local label = text .. ": " .. tostring(names[was])
-  tips[label] = tip
+  local r = {kind = "pick", text = text, tip = tip}
+  local _, way = panel.row(r)
   local low = names[0] and 0 or 1
-  local got = math.floor(vh.ui.slider(label, was, low, #names, 1) + 0.5)
-  return got ~= was and names[got] and got or nil
+  local now = (was + way - low) % (#names - low + 1) + low
+  r.value = tostring(names[now])
+  return now ~= was and now or nil
 end
--- A switch and a slider over a value that is no setting of this file's (the rally side's pages): what it is now
-function row.check(text, on, tip)
-  rows.n = rows.n + 1
-  tips[text] = tip
-  return vh.ui.checkbox(text, on)
-end
-function row.slide(text, v, low, high, step, tip)
-  rows.n = rows.n + 1
-  tips[text] = tip
-  return vh.ui.slider(text, v, low, high, step)
-end
--- Into a page, the cursor on its top row
-function row.page(name, text, tip)
-  if row.button(text .. " >", tip) then
-    rows.from[name] = rows.n
-    page, first = name, 1
-  end
+-- Into a page, the cursor on its top row. VALUE: how that part stands
+function row.page(name, text, tip, value, icon)
+  if not panel.row({kind = "page", text = text, tip = tip, value = value, icon = icon}) then return false end
+  M.go(name)
+  return true
 end
 
 -- ---- what the player is on -----------------------------------------------------------------------------------------
@@ -167,29 +159,34 @@ local function gearLine(bikes)
   local tops, n = {}, math.min(S.n, #S.tops)
   for i = 1, n do tops[i] = tostring(math.floor(G.toUnits(S.tops[i]) + 0.5)) end
   if n > 7 then tops = {n .. " gears, " .. tops[1], "...", tops[n]} end
-  row.label(string.format("%s: %s %s", S.name or "Now", table.concat(tops, ", "), G.unitName()))
+  row.label(S.name or "Now", nil, table.concat(tops, ", ") .. " " .. G.unitName())
 end
 local function regear() if G then G.S.ready = false end end  -- the gears are spread again on the next frame
 
 -- ---- the pages -----------------------------------------------------------------------------------------------------
 
--- [name] = {title, the page Back goes to (or what says which), rows about, what draws it}
+-- [name] = {title, up: the page Back goes to (or what says which; nil: the first one), status: the line under the
+-- title, or what gives it and its colour, draw: its rows, foot: what gives a line in the tip's place}
 local PAGES = {}
 
--- A row's tip that says its quick button too (COMBO: nil for none), where the line fits the window
+-- A row's tip that says its quick button too (COMBO: nil for none), where the line fits the foot
 local function quick(combo, says, plain)
   if not combo then return plain end
   says = says .. C.buttons(table.concat(combo, "+"))
   return #says <= 50 and says or plain
 end
+-- Who shifts, for the cars or for the bikes
+local function shifts(key, tip)
+  local new = row.pick("Gears", SHIFTS, cfg[key] and 1 or 2, tip)
+  if new then SET.keep(key, new == 1) end
+end
 
-PAGES.cars = {title = "CARS", size = 10, draw = function()
+PAGES.cars = {title = "Cars", draw = function()
   if row.switch("ignition", "Turn the key to start", "Left stick round in a half circle starts the car") then
     keys.bind()
   end
   if cfg.ignition then row.page("key", "Key settings", "The starter's sound, the engine off by hand") end
-  row.switch("manual_cars", "Manual gears",
-    quick(cfg.toggle_combo, "You shift. Off: the game does. Quick: ", "You shift. Off: the game shifts for you"))
+  shifts("manual_cars", quick(cfg.toggle_combo, "Who shifts. Quick: ", "Who shifts: you, or the game"))
   gearLine(false)
   if cfg.manual_cars then
     if row.switch("car_gears", "Each car's own gear count", "As many gears as the car has in the game") then
@@ -197,19 +194,19 @@ PAGES.cars = {title = "CARS", size = 10, draw = function()
     end
     row.switch("race", "Race mode", "Grip driving: no drift torque, no drift help")
     row.page("gearing", "Gear settings", "How many gears, how long, stalling, the clutch")
-    row.page("drift", "Brakes and drifting", "Brakes, engine braking, the handbrake")
+    row.page("drift", "Brakes and drift", "Brakes, engine braking, the handbrake")
   end
 end}
 
-PAGES.key = {title = "THE KEY", up = "cars", size = 4, draw = function()
+PAGES.key = {title = "The key", up = "cars", draw = function()
   row.switch("starter_sound", "Starter sound", "The key cranks the game's starter. Off: instant")
   row.switch("ignition_off", "Engine off by hand", "Standing still, pedals out: stick a full circle")
 end}
 
-PAGES.gearing = {title = "GEAR SETTINGS", up = "cars", size = 14, draw = function()
+PAGES.gearing = {title = "Gears", up = "cars", draw = function()
   if cfg.native_gears then row.label("The game's own gearbox is on: its gears") end
   if not cfg.car_gears then
-    if row.slider("gears", "Gears", "How many gears every car gets") then regear() end
+    if row.slider("gears", "Number of gears", "How many gears every car gets") then regear() end
   end
   if row.slider("spacing", "Gear spread", "Lower: shorter, punchier low gears") then regear() end
   if row.slider("top_speed_scale", "Gear length", "Higher: every gear runs to a higher speed") then regear() end
@@ -230,7 +227,7 @@ PAGES.gearing = {title = "GEAR SETTINGS", up = "cars", size = 14, draw = functio
   if cfg.clutch then row.slider("clutch_kick", "Clutch kick", "How hard the car kicks as the clutch comes up") end
 end}
 
-PAGES.drift = {title = "BRAKES AND DRIFTING", up = "cars", size = 5, draw = function()
+PAGES.drift = {title = "Brakes and drift", up = "cars", draw = function()
   row.slider("brake_strength", "Brake strength", "How hard the brakes bite. 1 is the game's own")
   row.slider("engine_braking", "Engine braking", "How much the car slows when you lift off")
   if not cfg.race then
@@ -241,35 +238,41 @@ PAGES.drift = {title = "BRAKES AND DRIFTING", up = "cars", size = 5, draw = func
   end
 end}
 
-PAGES.bikes = {title = "BIKES", size = 10, draw = function()
+-- The wheelie's two switches as one choice
+local WHEELIES = {"Game's own", "With a dial", "You balance"}
+local WHEELIE_TIPS = {"The game's own, with no dial", "The game's wheelie, the dial as a guide",
+  "You hold the balance yourself, on the dial"}
+PAGES.bikes = {title = "Bikes", draw = function()
   row.switch("kickstart", "Kick to start", W and W.S.keys and
     "Hold the throttle: lean key forward, then back" or "Hold the throttle: left stick up, then down")
   if W and W.S.keys and not W.S.guide then row.label(W.keysSay()) end
-  row.switch("manual_bikes", "Manual gears", "You shift. Off: the game shifts for you")
+  shifts("manual_bikes", "Who shifts: you, or the game")
   gearLine(true)
   if cfg.manual_bikes then
-    if row.slider("bike_gears", "Gears", "How many gears every bike gets") then regear() end
+    if row.slider("bike_gears", "Number of gears", "How many gears every bike gets") then regear() end
   end
-  row.switch("wheelies", "Wheelies and stoppies", "Off: the game's own, with no dial")
-  if cfg.wheelies then
-    row.switch("wheelie_guide", "You hold the balance", "Off: the game's own wheelie, the dial as a guide", true)
-    if not cfg.wheelie_guide then
-      if row.slider("wheelie_difficulty", "Difficulty", SET.LEVEL_NAME[cfg.wheelie_difficulty]) then
-        SET.applyLevel()
-      end
-      row.page("wheelie", "Wheelie help", "Getting the front up, and flipping over")
+  local how = not cfg.wheelies and 1 or cfg.wheelie_guide and 2 or 3
+  local new = row.pick("Wheelies", WHEELIES, how, WHEELIE_TIPS[how])
+  if new then
+    SET.keep("wheelies", new > 1)
+    if new > 1 then SET.keep("wheelie_guide", new == 2) end
+  end
+  if cfg.wheelies and not cfg.wheelie_guide then
+    if row.slider("wheelie_difficulty", "Difficulty", "Now: " .. SET.LEVEL_NAME[cfg.wheelie_difficulty]) then
+      SET.applyLevel()
     end
+    row.page("wheelie", "Wheelie help", "Getting the front up, and flipping over")
   end
   row.switch("hop", "Bunny hop", W and W.S.keys and "Hold its key for a higher hop, let go to jump" or
     "Flick the left stick from bottom to top")
   if cfg.hop then
     local kind = W and W.S.kind and W.S.kind.name
     row.slider(kind == "bicycle" and "hop_height_bicycle" or kind == "quad" and "hop_height_quad" or "hop_height",
-      "Hop height", "How high a full hop goes, in metres")
+      "Hop height", "How high a full hop goes")
   end
 end}
 
-PAGES.wheelie = {title = "WHEELIE HELP", up = "bikes", size = 4, draw = function()
+PAGES.wheelie = {title = "Wheelie help", up = "bikes", draw = function()
   row.switch("wheelie_assist", "Wheelie start assist", W and W.S.keys and
     "Always on when you ride on the keyboard" or "Full throttle + stick back lifts the front wheel")
   row.switch("stoppie_assist", "Stoppie start assist", W and W.S.keys and
@@ -277,11 +280,12 @@ PAGES.wheelie = {title = "WHEELIE HELP", up = "bikes", size = 4, draw = function
   row.switch("loop_out", "Flip over when too far back", "Off: the front only drops, the bike never flips")
 end}
 
+local function camera() return cfg.cam_inside and 2 or cfg.drift_cam and 1 or 0 end
 -- One row picks the camera, so two of them can never be on at once.
-PAGES.camera = {title = "CAMERA (CARS)", size = 5, draw = function()
-  local was = cfg.cam_inside and 2 or cfg.drift_cam and 1 or 0
+PAGES.camera = {title = "Camera", draw = function()
+  local was = camera()
   local new = row.pick("Camera", CAMERAS, was, quick(cfg.view_combo,
-    "In and out of the in-car view: ", "Left and right: the game's, drift or in-car"))
+    "For cars. Next camera: ", "For cars. Bikes keep the game's camera"))
   if new then
     if G then G.S.camWait = nil end
     SET.keep("drift_cam", new == 1)
@@ -296,7 +300,7 @@ PAGES.camera = {title = "CAMERA (CARS)", size = 5, draw = function()
   row.label("On a bike the game's own camera stays")
 end}
 
-PAGES.driftcam = {title = "DRIFT CAMERA", up = "camera", size = 7, draw = function()
+PAGES.driftcam = {title = "Drift camera", up = "camera", draw = function()
   row.slider("cam_swing", "Swing", "How far the camera swings out in a slide")
   row.slider("cam_lag", "Swing speed", "How quickly the camera follows a slide")
   row.slider("cam_distance", "Distance", "How far behind the car the camera sits")
@@ -305,7 +309,7 @@ PAGES.driftcam = {title = "DRIFT CAMERA", up = "camera", size = 7, draw = functi
   row.switch("cam_reverse", "Reverse view", "The view turns round while you back up")
 end}
 
-PAGES.inside = {title = "IN-CAR VIEW", up = "camera", size = 6, draw = function()
+PAGES.inside = {title = "In-car view", up = "camera", draw = function()
   if not G then return end
   local H = G.HAND
   local views = {}
@@ -322,86 +326,91 @@ PAGES.inside = {title = "IN-CAR VIEW", up = "camera", size = 6, draw = function(
   if preset then H.presetSet(preset) end
   row.page("following", "Following", "How the view turns with the slide and the road")
   row.page("head", "Head and position", "The head's movement, and where the camera sits")
-  -- two presses, so a slip of the thumb loses nothing
-  local now = vh.ticks()
-  local sure = H.PRE.sure and now - H.PRE.sure < H.PRE.SURE
-  if row.button(sure and "Sure? Press again" or "Reset presets",
-     sure and "Your own preset values will be lost" or "Every preset back to its built-in values") then
-    if sure then
-      H.presetReset()
-      C.note(TAG .. ": in-car presets back to default")
-    else
-      H.PRE.sure = now
-    end
+  if row.sure("presets", "Reset presets", "Every preset back to its built-in values",
+     "Your own preset values will be lost") then
+    H.presetReset()
+    C.note(TAG .. ": in-car presets back to default")
   end
 end}
 
-PAGES.following = {title = "IN-CAR VIEW: FOLLOWING", up = "inside", size = 9, draw = function()
+PAGES.following = {title = "Following", up = "inside", draw = function()
   row.switch("neck_slide", "Slide following", "The head turns to where the car slides")
   if cfg.neck_slide then
-    row.percent("neck_slide_amount", "Slide amount %", "How far the head turns in a slide")
-    row.percent("neck_slide_speed", "Slide speed %", "How fast the view follows a slide. 100: NeckFX")
-    row.percent("neck_slide_from", "Slide starts at %", "How much slide before the view turns. 0: at once")
+    row.percent("neck_slide_amount", "Slide amount", "How far the head turns in a slide")
+    row.percent("neck_slide_speed", "Slide speed", "How fast the view follows a slide. 100: NeckFX")
+    row.percent("neck_slide_from", "Slide starts at", "How much slide before the view turns. 0: at once")
   end
   row.switch("neck_track", "Track following", "The head turns into the bend you are on")
   if cfg.neck_track then
-    row.percent("neck_track_amount", "Track amount %", "How far the head turns into a bend")
-    row.percent("neck_track_speed", "Track speed %", "How fast the view turns into a bend")
+    row.percent("neck_track_amount", "Track amount", "How far the head turns into a bend")
+    row.percent("neck_track_speed", "Track speed", "How fast the view turns into a bend")
     row.slider("neck_track_distance", "Track distance", "How many metres ahead it looks")
   else
     row.percent("neck_steering", "Steering following", "How far the head turns with the front wheels")
-    row.percent("neck_steer_speed", "Steering speed %", "How fast the view follows the front wheels")
+    row.percent("neck_steer_speed", "Steering speed", "How fast the view follows the front wheels")
   end
 end}
 
-PAGES.head = {title = "IN-CAR VIEW: HEAD AND POSITION", up = "inside", size = 7, draw = function()
+PAGES.head = {title = "Head and position", up = "inside", draw = function()
   if cfg.neck_view == 2 then
     row.label("The hood view: fixed to the car")
-    row.slider("neck_hood_height", "Hood view height", "Higher or lower, in metres")
-    row.slider("neck_hood_forward", "Hood view forward", "Forward or back, in metres")
+    row.slider("neck_hood_height", "Hood view height", "Higher or lower")
+    row.slider("neck_hood_forward", "Hood view forward", "Forward or back")
   elseif cfg.neck_view == 3 then
     row.label("The bumper view: fixed to the car")
-    row.slider("neck_bumper_height", "Bumper view height", "Higher or lower, in metres")
-    row.slider("neck_bumper_forward", "Bumper view forward", "Forward or back, in metres")
+    row.slider("neck_bumper_height", "Bumper view height", "Higher or lower")
+    row.slider("neck_bumper_forward", "Bumper view forward", "Forward or back")
   else
-    row.percent("neck_lean", "Lean in corners %", "How far the head is pushed sideways in a corner")
-    row.percent("neck_tilt", "Head tilt %", "How much the view tilts with that lean")
-    row.percent("neck_push", "Braking and power %", "How far the head goes forward and back")
-    row.percent("neck_bumps", "Bumps %", "How much the head bobs over bumps")
-    row.slider("neck_seat_height", "Seat height", "The head higher or lower, in metres")
-    row.slider("neck_seat_forward", "Seat forward", "The head forward or back, in metres")
+    row.percent("neck_lean", "Lean in corners", "How far the head is pushed sideways in a corner")
+    row.percent("neck_tilt", "Head tilt", "How much the view tilts with that lean")
+    row.percent("neck_push", "Braking and power", "How far the head goes forward and back")
+    row.percent("neck_bumps", "Bumps", "How much the head bobs over bumps")
+    row.slider("neck_seat_height", "Seat height", "The head higher or lower")
+    row.slider("neck_seat_forward", "Seat forward", "The head forward or back")
   end
 end}
 
-PAGES.screen = {title = "SCREEN AND RUMBLE", size = 7, draw = function()
-  local styles = {[0] = "off", table.unpack(STYLES)}
+PAGES.screen = {title = "Screen", draw = function()
+  local styles = {[0] = "Off", table.unpack(STYLES)}
   local style = row.pick("Gear panel", styles, cfg.gear_panel and cfg.panel_style or 0,
-    "The look of the gear display. 0 hides it")
+    "The look of the gear display")
   if style then
     SET.keep("gear_panel", style > 0)
     if style > 0 then SET.keep("panel_style", style) end
   end
-  row.switch("drift_score", "Drift score (cars)", "Points for long, fast slides")
-  row.switch("balance_dial", "Balance dial (bikes)", "The round dial beside the bike in a wheelie")
-  row.switch("wheelie_length", "Wheelie length (bikes)", "Its metres and your best, as a wheelie ends")
-  rows.n = rows.n + 1
-  tips["Speed in mph"] = "Off: km/h"
-  local mph = vh.ui.checkbox("Speed in mph", cfg.units == "mph")
-  if mph ~= (cfg.units == "mph") then SET.keep("units", mph and "mph" or "kmh") end
+  local units = row.pick("Speed in", {"km/h", "mph"}, cfg.units == "mph" and 2 or 1,
+    "Everywhere the mod shows a speed")
+  if units then SET.keep("units", units == 2 and "mph" or "kmh") end
   -- the pad's rumble on one row: how strong, 0 = off
-  rows.n = rows.n + 1
-  tips["Shift rumble"] = "The pad buzzes when it is time to shift. 0 is off"
-  local buzz = cfg.limiter_buzz and clamp(math.floor(cfg.buzz_strength / 0.25 + 0.5) * 0.25, 0.25, 3) or 0
-  local got = vh.ui.slider("Shift rumble", buzz, 0, 3, 0.25)
-  if math.abs(got - buzz) >= 0.01 then
-    got = tonumber(string.format("%.2f", got))
+  local buzz = cfg.limiter_buzz and clamp(math.floor(cfg.buzz_strength / 0.25 + 0.5) * 0.25, 0.25, 3) or 0.0
+  local got, moved = row.slide("Shift rumble", buzz, 0.0, 3.0, 0.25,
+    "The pad buzzes when it is time to shift. 0 is off")
+  if moved then
     SET.keep("limiter_buzz", got > 0)
     if got > 0 then SET.keep("buzz_strength", got) end
   end
+  row.switch("drift_score", "Drift score", "Cars: points for long, fast slides")
+  row.switch("balance_dial", "Balance dial", "Bikes: the round dial in a wheelie")
+  row.switch("wheelie_length", "Wheelie length", "Bikes: its metres and your best, as it ends")
 end}
 
--- What shuts the menu: Circle with the pad in hand, else its key
-function M.wayOut() return C.onPad() and C.button("b") or cfg.key_menu ~= "" and cfg.key_menu or "Esc" end
+local OFF = "Everything is off: the game as it comes"
+PAGES.options = {title = "Options", status = function() if not cfg.mod_on then return OFF, SUN end end,
+  draw = function()
+  if row.switch("mod_on", TAG, "The whole mod, on or off") then
+    C.note(cfg.mod_on and TAG .. " ON" or TAG .. " OFF: the game as it comes")
+  end
+  if not cfg.mod_on then return end
+  row.page("buttons", "Buttons", "Change the pad's buttons and the keyboard's keys")
+  if row.sure("all", "Reset all settings", "Every setting back to the config file's value",
+     "What you set in this menu will be lost") then
+    SET.reset()
+    if G then G.reset() end
+    if W then W.reset() end
+    keys.bind()
+    C.note(TAG .. ": every setting is back at its default")
+  end
+end}
 
 for k, p in pairs(buttons.pages(M, function()
   SET.check()
@@ -410,182 +419,131 @@ for k, p in pairs(buttons.pages(M, function()
   M.held()
 end)) do PAGES[k] = p end
 
-local ALL = TAG .. " (everything)"
-local sureReset
-local function mainPage()
-  if row.switch("mod_on", ALL, "The whole mod, on or off") then
-    C.note(cfg.mod_on and TAG .. " ON" or TAG .. " OFF: the game as it comes")
-  end
-  if not cfg.mod_on then
-    row.label("Everything is off: the game as it comes")
-  else
-    row.label(status())
-    row.page("cars", "Cars", "The key, manual gears, brakes, drifting")
-    row.page("bikes", "Bikes", "The kickstart, gears, wheelies, the bunny hop")
-    if M.extra then row.page(M.extra.name, M.extra.label, M.extra.tip) end
-    row.page("camera", "Camera", "The game's own, the drift camera or in-car")
-    row.page("screen", "Screen and rumble", "Gear panel, dials, km/h or mph, rumble")
-    row.page("buttons", "Buttons", "Change the pad's buttons and the keyboard's keys")
-    row.line()
-    local now = vh.ticks()
-    local sure = sureReset and now - sureReset < 3000
-    if row.button(sure and "Sure? Press again" or "Reset all settings",
-       sure and "What you set in this menu will be lost" or "Every setting back to the config file's value") then
-      if sure then
-        sureReset = nil
-        SET.reset()
-        if G then G.reset() end
-        if W then W.reset() end
-        keys.bind()
-        C.note(TAG .. ": every setting is back at its default")
-      else
-        sureReset = now
-      end
-    end
-  end
-  if row.button("Close (" .. M.wayOut() .. ")", "Closes the menu") then
-    closing = true
-  end
-end
+-- The first page, with how each part stands beside its name
+local FIRST = {title = TAG, status = function()
+  if not cfg.mod_on then return OFF, SUN end
+  return status()
+end, draw = function()
+  if not cfg.mod_on then return row.page("options", "Options", "Turn the mod back on here", "Mod is off", "options") end
+  row.page("cars", "Cars", "The key, gears, brakes and drifting", SHIFTS[cfg.manual_cars and 1 or 2], "cars")
+  row.page("bikes", "Bikes", "The kick, gears, wheelies, the bunny hop", SHIFTS[cfg.manual_bikes and 1 or 2], "bikes")
+  local e = M.extra
+  if e then row.page(e.name, e.label, e.tip, e.sum and e.sum(), "rally") end
+  row.page("camera", "Camera", "The game's own, drift or in-car", CAMERAS[camera()], "camera")
+  row.page("screen", "Screen", "Gear panel, dials, speed and rumble", cfg.units == "mph" and "mph" or "km/h", "screen")
+  row.page("options", "Options", "Mod on or off, buttons, reset", nil, "options")
+end}
 
 -- ---- the window ----------------------------------------------------------------------------------------------------
 
--- ViceHook's window draws its rows with the mod's own vh.draw.text and vh.draw.rect, so those two are stood in for
--- while it draws and put back straight after: the rows in Impact, the title outlined, and the row under the cursor
--- noted for the line at the foot.
-local title
-local X, Y, WIDE = 0.04, 0.02, 0.27
-local function window(fn)
-  local plain, box = vh.draw.text, vh.draw.rect
-  local hotNext = false
-  hotRow = nil
-  local function text(t, x, y, size, color, align)
-    if hotNext then hotNext, hotRow = false, t end
-    if t == TITLE and HAS.styled then
-      if title == nil then
-        title = vh.text_style({size = size * 1.15, font = 1, color = SUN, gradient = WHITE, outline = 0.0018,
-          outline_color = 0x12061AFF}) or false
-      end
-      if title then return vh.draw.text_styled("ViceUnleashed", x, y - size * 0.15, 0, 0, title) end
-    end
-    plain(t, x, y - size * 0.02, size, color, align or 0, 1)
-  end
-  local function rect(x, y, w, h, c, ...)
-    if c == COLORS.hot or c == HOT then hotNext = true end
-    return box(x, y, w, h, c, ...)
-  end
-  vh.draw.text, vh.draw.rect = text, rect  -- luacheck: ignore 122
-  local ok, open = pcall(vh.ui.window, TITLE, X, Y, WIDE, fn)
-  vh.draw.text, vh.draw.rect = plain, box  -- luacheck: ignore 122
-  return ok, open
-end
+M.LOCKED = "rally"  -- the page there is while a stage is on
 
--- ViceHook keeps a window's cursor where it was left and has no call to move it. But a cursor on a row that can't be
--- stood on moves to the next that can: so the first frame of a page has one row that can be, where the cursor is to
--- be, and empty ones round it. AT: 1, or coming back from a page the row that led there.
-local MAIN_ROWS = 13
-local function place(at)
-  local size = page and PAGES[page].size or MAIN_ROWS
-  for i = 1, math.max(size, at) + 2 do
-    if i == at then vh.ui.button(" ") else vh.ui.label("") end
-  end
+-- To another page, the cursor on its top row
+function M.go(name)
+  if not PAGES[name] or name == page then return end
+  from[name] = panel.hot
+  page = name
+  panel.to(1)
 end
--- (a page's title is its first row, so the cursor starts on the second)
 local function back()
-  local from = page
   if C.locked then closing = true return end  -- (a stage's page is the only one)
-  local up = from and PAGES[from].up
+  local was = page
+  if not was then closing = true return end
+  local up = PAGES[was].up
   if type(up) == "function" then up = up() end
   page = up and PAGES[up] and up or nil
-  first = from and rows.from[from] or 1
+  panel.to(from[was] or 1)
+end
+
+-- Are the menu's own buttons being pressed (all but its arrow down)? Then the arrow moves nothing in it.
+local ARROW = {up = true, down = true, left = true, right = true}
+local function combing()
+  local pad, combo = C.pad(), cfg.menu_combo
+  if not (pad and combo) then return false end
+  local arrow = false
+  for _, b in ipairs(combo) do
+    if ARROW[b] then arrow = true elseif pad[b] ~= true then return false end
+  end
+  return arrow
 end
 
 function M.draw()
   if C.old then M.shut() end
   if not C.menuOpen then return end
-  C.drew = true
-  local tinted = 0
-  if HAS.tint then
-    for name, c in pairs(COLORS) do
-      vh.ui.push_color(name, c)
-      tinted = tinted + 1
-    end
+  if C.locked then
+    if page ~= M.LOCKED then page = M.LOCKED panel.to(1) end
+  elseif page and page ~= "options" and not cfg.mod_on then page = nil panel.to(1) end
+  local still = buttons.waits(C.now)
+  local function how()
+    local p = page and PAGES[page] or FIRST
+    local says, color = p.status, nil
+    if type(says) == "function" then says, color = says() end
+    local title = p.title
+    if type(title) == "function" then title = title() end
+    return {title = title, status = says, status_color = color, home = page == nil, stage = C.locked == true,
+      still = still, mute = combing()}
   end
-  if page and not cfg.mod_on then page = nil end
-  if C.locked and page ~= M.LOCKED then page, first = M.LOCKED, 1 end
-  local waits = buttons.waits(C.now)
-  local failed
-  local ok, open = window(function()
-    if first then
-      local at = first
-      first = nil
-      return place(at == 1 and page and 2 or at)
-    end
-    rows.n = 0
-    local was = page
-    if page then
-      row.label(PAGES[page].title, SUN)
-      if PAGES[page].part then
-        -- (a page of a part that can fail by itself: that part is stopped, never the menu)
-        local good, err = pcall(PAGES[page].draw)
-        if not good then failed = {PAGES[page].part, err} end
-      else
-        PAGES[page].draw()
-      end
-      if page ~= was then return end  -- (its foot is the next page's)
-      if buttons.on then row.label("Back")
-      elseif C.locked then
-        if row.button("Close (" .. M.wayOut() .. ")", "Back to the stage") then closing = true end
-      elseif row.button("Back", "Back to the page before") then back() end
-    else
-      mainPage()
-    end
-    local said, color
-    if page and PAGES[page].foot then said, color = PAGES[page].foot() end
-    vh.ui.label(said or hotRow and tips[hotRow] or "", color or BLUSH)
-  end)
-  if tinted > 0 then vh.ui.pop_color(tinted) end
-  if not ok then error(open, 0) end
-  if failed then
-    page, first = nil, 1
-    return M.failed(failed[1], failed[2])
-  end
-  if M.extra and M.extra.beside then M.extra.beside(X, Y, X + WIDE) end
-  if not open and waits then
-    -- (a row waits for a button, or got it in this frame: Circle is that button, Escape and Backspace end the wait)
-    local pad = C.pad()
-    if buttons.on and (buttons.keys or not (pad and pad.b)) then buttons.stop(C.now) end
-    vh.ui.focus(TITLE)
-  elseif not open and page and not closing and not C.locked then
-    -- backed out of a page (Escape, Backspace, Circle): the page before it, the menu still open
+  panel.begin(how())
+  if still then
+    -- (Circle is a button like the others for the row that waits; Escape and Backspace end the wait)
+    if buttons.on and not buttons.keys and panel.wantsOut() then buttons.stop(C.now) end
+  elseif panel.wantsBack() then
     back()
-    vh.ui.focus(TITLE)
-  elseif not open or closing then
-    M.shut()
+    if closing then return M.shut() end
+    panel.again(how())
   end
+  for _ = 1, 6 do  -- (a row that leads to another page: that one is drawn in the same frame)
+    local was = page
+    local p = was and PAGES[was] or FIRST
+    if p.part then
+      -- (a page of a part that can fail by itself: that part is stopped, never the menu)
+      local good, err = pcall(p.draw)
+      if not good then
+        page = nil
+        panel.to(1)
+        M.failed(p.part, err)
+      end
+    else
+      p.draw()
+    end
+    if closing then return M.shut() end
+    if page == was then break end
+    panel.again(how())
+  end
+  local said, color
+  local p = page and PAGES[page]
+  if p and p.foot then said, color = p.foot() end
+  C.drew = true
+  local left, top, right = panel.finish(said, color)
+  if M.extra and M.extra.beside then M.extra.beside(left, top, right) end
 end
 
 -- ---- opening and closing -------------------------------------------------------------------------------------------
 
-M.LOCKED = "rally"  -- the page there is while a stage is on
+local CAN = HAS.draw and vh.has("draw.text") and vh.has("draw.poly") and vh.has("key_pressed")
+
 function M.shut()
   if not C.menuOpen then return end
   buttons.stop(C.now)
-  C.menuOpen, closing, page, first = false, false, nil, nil
-  pcall(vh.ui.focus, nil)
+  C.menuOpen, closing, page = false, false, nil
+end
+local function show(name)
+  C.menuOpen, closing, page, from = true, false, name, {}
+  panel.open()
+  -- (on a bike the first page opens with the cursor on Bikes)
+  local S = G and G.S
+  local v = not name and S and S.car and C.nowOn(S.car)
+  panel.to(v and (C.isBike(v.kind) or v.kind == "bicycle") and cfg.mod_on and 2 or 1)
 end
 
 function M.toggle()
-  if not HAS.ui then return vh.notify(TAG .. ": this ViceHook has no in-game windows (needs 0.24 or newer)") end
+  if not CAN then return vh.notify(TAG .. ": this ViceHook can't draw its menu (needs 0.24 or newer)") end
   if C.old then return C.oldSaid() end  -- (the old version opens its own menu on the same key, in the same place)
   if C.menuOpen then return M.shut() end
   if C.paused or C.shy then return end  -- (not over the pause menu, the map or one of the game's hold menus)
-  C.menuOpen, closing, page, first = true, false, nil, 1
-  rows.from = {}
   -- (with a stage on it opens on the rally side's page: that is what he is after; back from there is the first page)
   local at = cfg.mod_on and M.extra and M.extra.first and M.extra.first()
-  if at and PAGES[at] then page = at end
-  vh.ui.focus(TITLE)
+  show(at and PAGES[at] and at or nil)
 end
 
 -- From the pad: pad_menu's buttons held together for half a second open it, and close it again, once for each hold.
@@ -614,6 +572,8 @@ function M.combo(now)
     since, done = nil, false
     return
   end
+  -- (with the phone out D-pad up is the phone's, whatever is held with it)
+  if not C.menuOpen and pad.up and C.phoneOpen() then since, done = nil, true return end
   since = since or now
   if done or now - since < HOLD_MS then return end
   done = true
@@ -628,33 +588,27 @@ function M.combo(now)
 end
 
 function M.use(gears, wheelies) G, W = gears, wheelies end
--- The rally side's pages: PAGES by name, NAME the first of them, its row between the bikes and the camera. FIRST says
--- on which page the menu opens (nil: its own), BESIDE is told on every frame where the open menu is.
-function M.add(part, name, label, tip, pages, first_, beside)
-  M.extra = {part = part, name = name, label = label, tip = tip, first = first_, beside = beside}
+-- The rally side's pages: PAGES by name, NAME the first of them, its row between the bikes and the camera. MORE:
+-- first says on which page the menu opens (nil: its own), sum what stands beside its name, and beside is told on every
+-- frame where the open menu is.
+function M.add(part, name, label, tip, pages, more)
+  M.extra = {part = part, name = name, label = label, tip = tip, first = more.first, sum = more.sum,
+    beside = more.beside}
   for k, p in pairs(pages or {}) do p.part = part PAGES[k] = p end
 end
 function M.drop(part)
   if not (M.extra and M.extra.part == part) then return end
   M.extra = nil
   for k, p in pairs(PAGES) do if p.part == part then PAGES[k] = nil end end
-  if page and not PAGES[page] then page, first = nil, 1 end
+  if page and not PAGES[page] then page = nil panel.to(1) end
 end
 function M.failed() end  -- (part, error) a part's page failed: main.lua stops the part
--- From a part's own page: on to another, or the menu closed
-function M.go(name)
-  if not PAGES[name] or name == page then return end
-  rows.from[name] = rows.n
-  page, first = name, 1
-end
 function M.close() closing = true end
 -- The menu opened on a page, by the mod itself. False if it can't be now.
 function M.open(name)
-  if not HAS.ui or C.menuOpen or C.paused or C.shy or not PAGES[name] then return false end
+  if not CAN or C.menuOpen or C.paused or C.shy or not PAGES[name] then return false end
   if C.locked and name ~= M.LOCKED then return false end
-  C.menuOpen, closing, page, first = true, false, name, 1
-  rows.from = {}
-  vh.ui.focus(TITLE)
+  show(name)
   return true
 end
 

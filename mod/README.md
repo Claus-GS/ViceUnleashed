@@ -4,7 +4,7 @@
 and the in-car view of Vice Shift, the wheelies, the bunny hop and the kickstart of Vice Wheelie, and the stages, the
 championship and the pace notes of Vice Rally. One menu, one plugin, and no part gets in another's way.
 
-This is version 0.4.2. It passes its offline tests and has had its first drives in the game.
+This is version 0.5.0. It passes its offline tests and has had its first drives in the game.
 
 ## What you need
 
@@ -58,7 +58,7 @@ Check **What you need** above, then close the game.
 2. Put this one in:
 
    ```
-   install.bat -Mod path\to\ViceUnleashed-0.4.2.zip
+   install.bat -Mod path\to\ViceUnleashed-0.5.0.zip
    ```
 
 By hand: copy `asi\ViceUnleashed.asi` into the mods folder (the one with `ViceHook.dll`), and the folder
@@ -73,12 +73,12 @@ pick others.
 
 | Pad | Keyboard | |
 |---|---|---|
-| R1 + D-pad down, held half a second | F12 | The menu |
+| R1 + D-pad up, held half a second | F12 | The menu |
 | Circle / Square | Page Up / Page Down | Shift up / down |
 | **In a car:** left stick round half a circle | `key_ignition` | Turn the key |
 | L1, held (when it is on) | `key_clutch` | Clutch |
 | Standing, pedals out: left stick round a full circle | `key_ignition` | Switch the engine off |
-| R1 held, then R3 | `key_view` | In-car view, on and off |
+| R1 held, then R3 | `key_view` | Next camera: the game's own, drift, driver's seat, hood, bumper |
 | R3, right stick | | Look behind, look to a side (drift camera) |
 | L1 + D-pad down / up, held | | Set a spawn point / go back to it |
 | **On a bike:** throttle held, left stick up, then flicked down | throttle held, T, then Z | Kick it over |
@@ -90,31 +90,30 @@ pick others.
 | **In a stage:** R1 + L3, held half a second | the menu | Back on the road (+10 s); in time attack, start again; in a recording, save it |
 
 The keys in `this type` have none until you give them one. Buttons and keys are changed in the menu, under
-**Buttons >**, or in `config.lua`.
+**Options > Buttons**, or in `config.lua`.
 
-Other mods that also use R1 + D-pad down: ViceCircuit, the worldsmith trainer and Menyoo DX12. With one of those, pick
-another button for the menu.
+If another of your mods opens on R1 + D-pad up as well, pick another pair for this menu there. The separate Vice Rally
+does, and it has to be taken out anyway.
 
 ## The menu
 
 Up and down pick a row, left and right change it, Cross opens a page, Circle goes back to the row you came from. A
-line at the foot says what each row does.
+line at the foot says what each row does. While you hold R1, D-pad up doesn't reach the game, so the phone stays shut.
 
-- **ViceUnleashed (everything)**: off, the game is as it comes.
 - **Cars**: the key, gears, race mode, brakes and drifting.
 - **Bikes**: the kickstart, gears, wheelies, the hop.
 - **Rally**: stages, the championship, time attack, your own stages, and their settings.
-- **Camera**: the game's own, the drift camera or the in-car view. One at a time.
-- **Screen and rumble**: what is shown, and how strong the pad buzzes.
-- **Buttons**: press a row, then the new button or key.
-- **Reset all settings**: asks once more first.
+- **Camera**: the game's own, the drift camera or the in-car view. One at a time. While your phone is out, the game's
+  own camera shows.
+- **Screen**: what is shown, km/h or mph, and how strong the pad buzzes.
+- **Options**: the whole mod on or off, your own buttons and keys, and a reset that asks once more first.
 
 `scripts\viceunleashed\config.lua` has the starting values and the few things the menu doesn't: gears per model and the
 vehicle lists.
 
 ## Rally
 
-**Rally >**, then how you want to drive, then what, then **Start**. The menu puts you on the start line.
+**Rally**, then how you want to drive, then what, then **Start**. The menu puts you on the start line.
 
 - **Stage**: one run against eleven rival times.
 - **Championship**: the season (four rallies, with points) or one rally. You drive to each start, marked on the map.
@@ -136,7 +135,7 @@ to a start of the championship is not part of the stage, so everything works on 
 **The co-driver's voice** has to be made once, from a voice Windows has: right-click `make-voice.ps1` in
 `scripts\viceunleashed` and choose **Run with PowerShell**. Without it the notes are only shown.
 
-**Weather** is under **Conditions** before **Start**, and what was there before comes back after the stage.
+**Weather** is picked under **Start**, and what was there before comes back after the stage.
 
 A stage's pace notes, splits and width can be changed in its file. How is in `RALLY.md` beside this file.
 

@@ -136,7 +136,7 @@ test("the view (seat, hood, bumper), the presets and the follow speeds are kept 
   ok(w.label("View: Hood"), "a step right: the hood view")
   drive(w, 15, YES)
   eq(last().view, 1, "sent") eq(last().up, 0, "with the hood view's own height") eq(last().fwd, 0, "and forward")
-  key("RIGHT", 3)
+  key("RIGHT")
   ok(w.label("View: Bumper"), "then the bumper view, and no further")
   drive(w, 15, YES)
   eq(last().view, 2, "sent")
@@ -150,14 +150,14 @@ test("the view (seat, hood, bumper), the presets and the follow speeds are kept 
   m = last()
   eq(m.slide, 0.6, "Rally: slide amount") eq(m.sspeed, 1.5, "slide speed") eq(m.from, 0.75, "slide start")
   eq(m.far, 15, "track distance") eq(m.bumps, 1.5, "bumps") eq(m.view, 2, "the view is left alone")
-  key("RIGHT", 5)
-  ok(w.label("Preset: Drift, sharp"), "the last one, and no further")
+  for _ = 1, 5 do if not w.label("Preset: Drift, sharp") then key("RIGHT") end end
+  ok(w.label("Preset: Drift, sharp"), "the last one")
   drive(w, 15, YES)
   m = last()
   eq(m.slide, 1, "Drift, sharp: all of the slide") eq(m.sspeed, 4, "four times as fast") eq(m.from, 0, "from its start")
   eq(m.track, 0, "no track following") eq(m.steer, 1.2, "the steering instead") eq(m.stspeed, 2, "twice as fast")
-  key("LEFT", 9)
-  ok(w.label("Preset: Steady"), "the first one, and no further")
+  for _ = 1, 9 do if not w.label("Preset: Steady") then key("LEFT") end end
+  ok(w.label("Preset: Steady"), "the first one")
   drive(w, 15, YES)
   m = last()
   eq(m.slide, 0, "Steady: no look") eq(m.track, 0, "at all") eq(m.steer, 0, "of any kind")
@@ -238,8 +238,8 @@ function()
   ok(w.click("Back"), "back")
   w.step(2, 1)
   ok(w.click("Reset presets"), "pressed once")
-  w.step(60 * 4, 1)
-  ok(w.label("Reset presets") and w.label("Preset: Standard (yours)"), "four seconds on: not asked any more")
+  w.step(60 * 6, 1)
+  ok(w.label("Reset presets") and w.label("Preset: Standard (yours)"), "six seconds on: not asked any more")
   -- the main page's Reset to config.lua takes the presets' own values with the rest
   ok(w.home(), "the main page")
   w.step(2, 1)
@@ -355,6 +355,31 @@ test("race mode and a drift camera that is off don't matter to it; bikes are lef
   eq(#asked(), 0, "nor with the whole mod off")
 end)
 
+-- claus, Dec 24, on the hood and the bumper camera: "if the phone comes up, you can't see it"
+test("the phone out: whichever of the mod's cameras is on gives way to the game's own, and is back when it is away",
+  function()
+  for view = 1, 3 do
+    fake.reset()
+    local w = start({drift_cam = false, neck_view = view})
+    drive(w, 60, YES)
+    eq(last()["in"], 1, "view " .. view .. ": on")
+    fake.phone_open = true
+    w.step(1, 0.6)
+    eq(last()["in"], 0, "given back in the frame the phone comes out")
+    fake.event("viceunleashed:view", '{"ok":true,"first":false,"back":true}')
+    local n = #asked()
+    drive(w, 200)
+    eq(#asked(), n, "and not asked for while it is out")
+    ok(not w.camOn(), "nor is there another camera of the mod's")
+    fake.phone_open = false
+    w.step(1, 0.6)
+    eq(last()["in"], 1, "the phone away: asked for again at once")
+    eq(last().view, view - 1, "the same one")
+    drive(w, 60, YES)
+    ok(w.store():find("cam_inside", 1, true) == nil, "no setting was changed for it")
+  end
+end)
+
 test("the in-car view's page: NeckFX's options, in percent as NeckFX shows them, kept and sent on", function()
   local w = start()
   drive(w, 30, YES)
@@ -362,18 +387,18 @@ test("the in-car view's page: NeckFX's options, in percent as NeckFX shows them,
   w.step(2, 1)
   local before = w.store()
   ok(w.click("In-car view settings >"), "a row on the main page")
-  for _, l in ipairs({"IN-CAR VIEW", "View: Driver's seat", "Preset: Standard", "Following >", "Head and position >",
+  for _, l in ipairs({"In-car view", "View: Driver's seat", "Preset: Standard", "Following >", "Head and position >",
     "Back"}) do ok(w.label(l), "on the page: " .. l) end
-  ok(not w.has("Camera: "), "the switch itself is on the page before")
+  ok(not w.label("Camera"), "the switch itself is on the page before")
   -- (his word, Dec 23: "make the in-car view camera settings a sub menu within the sub menu, to fit stuff")
   ok(w.click("Following >"), "the settings have a page of their own inside it")
   w.step(2, 1)
-  for _, l in ipairs({"IN-CAR VIEW: FOLLOWING", "Slide following", "Slide amount %", "Slide speed %",
+  for _, l in ipairs({"Following", "Slide following", "Slide amount %", "Slide speed %",
     "Slide starts at %", "Track following", "Track amount %", "Track speed %", "Track distance", "Back"}) do
     ok(w.label(l), "on the page: " .. l)
   end
   ok(not w.label("Steering following"), "steering following only without track following, as in NeckFX")
-  ok(w.label("50") and w.label("70") and w.label("20"), "NeckFX's own values")
+  ok(w.label("Slide amount: 50 %") and w.label("Track amount: 70 %") and w.label("Track distance: 20 m"), "NeckFX's own values")
   eq(w.store(), before, "looking at the page changes nothing")
   local function right(n)
     for _ = 1, n do fake.key("RIGHT", true) w.step(1, 1) fake.key("RIGHT", false) w.step(1, 1) end

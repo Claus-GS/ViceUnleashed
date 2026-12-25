@@ -62,7 +62,7 @@ test("the game paused: the open menu leaves the screen, gives the pad back, and 
   eq(tonumber(lastState():match('"hide":(%d+)')), 0, "and the plugin is told to keep no button from the game's own menu")
   -- back in the game it is still shut: it was closed, not hidden
   w.step(30)
-  ok(not label("ViceUnleashed") and not label("ViceUnleashed (everything)"), "running again: the menu stays shut")
+  ok(not label("ViceUnleashed") and not w.menuUp(), "running again: the menu stays shut")
   fake.press("F12")
   w.step(3)
   ok(label("ViceUnleashed"), "until its key opens it again")
@@ -256,12 +256,8 @@ local THINGS = {
   note = function()
     local w = H.sim()
     w.step(10)
-    fake.press("F12")
-    w.step(3)
-    fake.key("RETURN", true) w.step(1) fake.key("RETURN", false) w.step(1)
-    fake.press("F12")
-    w.step(3)
-    ok(label("ViceUnleashed OFF: the game as it comes") and not label("ViceUnleashed (everything)"), "only a note is up")
+    w.power()
+    ok(label("ViceUnleashed OFF: the game as it comes") and not w.menuUp(), "only a note is up")
     return w
   end,
 }
@@ -274,7 +270,7 @@ for name, make in pairs(THINGS) do
       if name == "menu" and (b == "down" or b == "left" or b == "right") then
         w.hold(b, true)
         w.step(60)
-        ok(label("ViceUnleashed") and w.st.hide & (1 << 12) ~= 0,
+        ok(w.menuUp() and w.st.hide & (1 << 12) ~= 0,
           b .. " works the mod's own menu, and the game doesn't get it")
       else
         w.hold(b, true)

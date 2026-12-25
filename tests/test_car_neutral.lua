@@ -388,7 +388,7 @@ test("the menu: a row on the Gearing page, off as it comes, kept; unticked in N 
   fake.enter(w.car)
   w.step(60)
   local function click(label)
-    local b = w.label(label)
+    local b = w.seek(label)
     ok(b, "a row that says " .. label)
     fake.mouse_state = {x = b.x + 0.01, y = b.y + 0.005, left = false, inside = true}
     w.step(1)

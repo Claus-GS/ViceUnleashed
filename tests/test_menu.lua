@@ -11,17 +11,6 @@ local function has(s)
   for _, d in ipairs(fake.draws) do if type(d.text) == "string" and d.text:find(s, 1, true) then return true end end
   return false
 end
--- the rows of the page that is up, from the top (the texts at the window's left edge)
-local function page()
-  local t, left = {}, nil
-  for _, d in ipairs(fake.draws) do
-    if d.kind == "text" and (d.align or 0) == 0 and d.x < 0.2 then
-      left = left or d.x
-      if math.abs(d.x - left) < 0.02 then t[#t + 1] = d.text end
-    end
-  end
-  return t
-end
 local function open(config, more)
   local w = C.sim({config = config or C.CONFIG, store = more})
   fake.enter(w.car)
@@ -31,28 +20,27 @@ local function open(config, more)
   return w
 end
 -- every page, by the way to it, with everything on that opens one
-local ALL = {{}, {"Cars >"}, {"Cars >", "Gear settings >"}, {"Cars >", "Brakes and drifting >"}, {"Bikes >"},
+local ALL = {{}, {"Cars >"}, {"Cars >", "Gear settings >"}, {"Cars >", "Brakes and drift >"}, {"Bikes >"},
   {"Bikes >", "Wheelie help >"}, {"Camera >"}, {"Camera >", "In-car view settings >"},
   {"Camera >", "In-car view settings >", "Following >"}, {"Camera >", "In-car view settings >", "Head and position >"},
-  {"Screen and rumble >"}, {"Cars >", "Key settings >"}, {"Buttons >"}, {"Buttons >", "Keyboard >"}}
+  {"Screen >"}, {"Cars >", "Key settings >"}, {"Options >"}, {"Options >", "Buttons >"},
+  {"Options >", "Buttons >", "Keyboard >"}}
 
-test("the first page: what he is in, the places to go, and no more", function()
-  open()
-  local want = {"ViceUnleashed (everything)", "Car: banshee", "Cars >", "Bikes >", "Rally >", "Camera >",
-    "Screen and rumble >", "Buttons >",
-    "Reset all settings", "Close (Circle)"}
-  local got = page()
-  for i, s in ipairs(want) do eq(got[i], s, "row " .. i) end
-  ok(#got <= #want + 1, "and the line at the foot: " .. #got)
+test("the first page: what he is in, the places to go and how each stands, and no more", function()
+  local w = open()
+  local got = table.concat(w.rows(), "|")
+  ok(got:find("Car: banshee|Cars: Manual|Bikes: Manual|Rally: 8 stages|Camera: Game's own|Screen: km/h|Options|" ..
+    "The key, gears, brakes and drifting", 1, true), got)
+  eq(w.hot(), "Cars: Manual", "in a car the cursor is on Cars")
 end)
 
 test("what belongs to a car is only on the Cars page, what belongs to a bike only on the Bikes page", function()
   local w = open()
   w.go("Cars >")
-  for _, s in ipairs({"Turn the key to start", "Manual gears", "Race mode"}) do ok(label(s), "cars: " .. s) end
+  for _, s in ipairs({"Turn the key to start", "Gears", "Race mode"}) do ok(label(s), "cars: " .. s) end
   for _, s in ipairs({"Kick", "heelie", "hop", "Hop"}) do ok(not has(s), "cars: no " .. s) end
   w.go("Bikes >")
-  for _, s in ipairs({"Kick to start", "Manual gears", "Wheelies and stoppies", "Bunny hop"}) do
+  for _, s in ipairs({"Kick to start", "Gears", "Wheelies", "Bunny hop"}) do
     ok(label(s), "bikes: " .. s)
   end
   for _, s in ipairs({"key", "Race", "rift", "amera"}) do ok(not has(s), "bikes: no " .. s) end
@@ -65,7 +53,7 @@ test("the same switch on the two pages is two switches: a car's gears and a bike
   w.go("Bikes >")
   fake.mouse_state = nil
   w.key("DOWN")  -- (the cursor is on the first row)
-  w.key("RETURN")
+  w.key("RIGHT")
   ok(w.store():find('"manual_bikes":false', 1, true) and not w.store():find("manual_cars", 1, true), w.store())
   ok(w.store():find('"kickstart":false', 1, true) and not w.store():find("ignition", 1, true), "the key's is its own")
   fake.press("F12")
@@ -77,22 +65,21 @@ test("looking through every page changes nothing, every page fits the screen, an
   local w = open(C.with({cam_inside = true, clutch = true, ignition = true}))
   for _, way in ipairs(ALL) do
     ok(w.go(table.unpack(way)), "to " .. (way[#way] or "the first page"))
-    local low = 0
-    for _, d in ipairs(fake.draws) do
-      if d.kind == "rect" and d.x < 0.1 and d.w > 0.2 then low = math.max(low, d.y + d.h) end
-    end
-    ok(low > 0.1 and low <= 0.75, (way[#way] or "first") .. " ends at " .. low)
-    -- down through its rows with the keys: each one the cursor is on has a line at the foot
-    w.key("UP", 1)
-    local rows = page()
-    for i = 1, #rows do
+    -- down through its rows with the keys, once round: each one the cursor is on has a line at the foot
+    local first, n = w.hot(), 0
+    repeat
+      local foot = w.foot()
+      ok(foot and #foot >= 6, (way[#way] or "first") .. ", " .. tostring(w.hot()) .. ": " .. tostring(foot))
+      for _, d in ipairs(fake.draws) do
+        if d.kind == "text" and d.font >= 64 then
+          ok(d.y + d.size <= 0.85, (way[#way] or "first") .. ": too low: " .. d.text)
+          ok(not d.text:find("%.%.$"), (way[#way] or "first") .. ": cut short: " .. d.text)
+        end
+      end
       w.key("DOWN")
-      local t = page()
-      local foot = t[#t]
-      ok(foot and #foot >= 6 and foot ~= "Back" and foot ~= "Close (F12)", (way[#way] or "first") .. ", " .. i ..
-        " down: \"" .. tostring(foot) .. "\"")
-      ok(#foot <= 54, "short enough for the window: " .. foot)
-    end
+      n = n + 1
+    until w.hot() == first or n > 30
+    ok(n >= 2 and n <= 30, (way[#way] or "first") .. ": rows: " .. n)
   end
   eq(w.store(), "", "nothing kept")
 end)
@@ -100,35 +87,35 @@ end)
 test("Back, Escape and Circle's way out: the cursor is on the row that led there", function()
   local w = open()
   fake.mouse_state = nil
-  local function foot() local t = page() return t[#t] end
-  w.key("DOWN", 2)
-  eq(foot(), "The kickstart, gears, wheelies, the bunny hop", "on Bikes")
+  local foot = w.foot
+  w.key("DOWN")
+  eq(foot(), "The kick, gears, wheelies, the bunny hop", "on Bikes")
   w.key("RETURN")
   w.step(2, 1)
-  ok(label("BIKES"), "in")
+  ok(label("Bikes") and label("Kick to start"), "in")
   eq(foot(), "Hold the throttle: left stick up, then down", "the cursor on its first row")
   w.key("ESCAPE")
   w.step(3, 1)
-  eq(foot(), "The kickstart, gears, wheelies, the bunny hop", "out: on Bikes again")
+  eq(foot(), "The kick, gears, wheelies, the bunny hop", "out: on Bikes again")
   w.key("DOWN", 2)
-  eq(foot(), "The game's own, the drift camera or in-car", "and it goes on from there")
+  eq(foot(), "The game's own, drift or in-car", "and it goes on from there")
 end)
 
 test("the camera is one row: two of them can't be on at once", function()
   local w = open()
   w.go("Camera >")
-  ok(label("Camera: Game's own"), "as it comes")
+  ok(w.label("Camera: Game's own"), "as it comes")
   w.key("RIGHT")
-  ok(label("Camera: Drift camera") and label("Drift camera settings >"), "one step right, and its settings")
+  ok(w.label("Camera: Drift") and label("Drift camera settings"), "one step right, and its settings")
   w.step(60, 1)
   ok(w.camOn(), "it is there")
   w.key("RIGHT")
-  ok(label("Camera: In-car view") and label("In-car view settings >"), "the next")
+  ok(w.label("Camera: In-car") and label("In-car view settings"), "the next")
   ok(w.store():find('"drift_cam":false', 1, true) and w.store():find('"cam_inside":true', 1, true), w.store())
   w.key("RIGHT")
-  ok(label("Camera: In-car view"), "no further")
-  w.key("LEFT", 2)
-  ok(label("Camera: Game's own") and not has("settings >"), "and back")
+  ok(w.label("Camera: Game's own") and not has(" settings"), "and round")
+  w.key("LEFT")
+  ok(w.label("Camera: In-car"), "the other way")
 end)
 
 test("the line at the top says what the vehicle is taken for and why its engine is off", function()
@@ -179,9 +166,9 @@ test("the pad's buttons, held, open it and close it, and closing it so moves no 
   ok(w.menuUp(), "open")
   fake.pad_state.rb, fake.pad_state.right = false, false
   w.step(3, 1)
-  w.go("Screen and rumble >")
+  w.go("Screen >")
   w.step(3, 1)
-  ok(label("Gear panel: Sunset"), "the cursor on a slider")
+  ok(w.hot() == "Gear panel: Sunset", "the cursor on a choice")
   fake.pad_state.right = true
   w.step(2, 1)
   fake.pad_state.rb = true
@@ -189,7 +176,7 @@ test("the pad's buttons, held, open it and close it, and closing it so moves no 
   ok(not w.menuUp(), "shut")
   fake.pad_state.rb, fake.pad_state.right = false, false
   w.step(3, 1)
-  ok(not w.store():find('"panel_style":2', 1, true), "the slider is as it was: " .. w.store())
+  ok(not w.store():find('"panel_style":2', 1, true), "the choice is as it was: " .. w.store())
 end)
 
 test("the settings of the two old mods under their new names: each has its own", function()
@@ -222,4 +209,78 @@ test("config.lua has a line for every setting, and settings.lua the same startin
     end
   end
   ok(n > 90, "looked at " .. n)
+end)
+
+test("as it is shipped, R1 and the up arrow: the game gets no up while R1 is held, so its phone never opens", function()
+  local UP = 1 << 11
+  local w = C.sim({config = C.SHIPPED})
+  fake.pad_state = {}
+  fake.enter(w.car)
+  w.step(60, 0.5)
+  eq(w.st.hide & UP, 0, "up alone is the game's")
+  fake.pad_state.rb = true
+  w.step(3, 0.5)
+  ok(w.st.hide & UP ~= 0, "kept from it with R1 held, before the press")
+  fake.pad_state.up = true
+  for i = 1, 45 do
+    w.step(1, 0.5)
+    ok(w.st.hide & UP ~= 0, "held, frame " .. i)
+    ok(#fake.draws > 0, "nothing is hidden for it, frame " .. i)
+  end
+  ok(w.menuUp(), "open")
+  local on = w.hot()
+  fake.pad_state.rb = false  -- (R1 let go first)
+  w.step(5, 0.5)
+  ok(w.st.hide & UP ~= 0, "up still held: still kept")
+  fake.pad_state.up = false
+  w.step(5, 0.5)
+  eq(w.hot(), on, "and the cursor stayed where it was")
+  fake.pad_state.rb = true
+  w.step(3, 0.5)
+  fake.pad_state.up = true
+  w.step(45, 0.5)
+  ok(not w.menuUp(), "shut the same way")
+  fake.pad_state.up = false
+  fake.pad_state.rb = false
+  w.step(60, 0.5)
+  eq(w.st.hide & UP, 0, "the arrow is the game's again")
+end)
+
+test("the up arrow alone is the phone: with the phone out R1 opens no menu over it", function()
+  local w = C.sim({config = C.SHIPPED})
+  fake.pad_state = {}
+  fake.enter(w.car)
+  w.step(60, 0.5)
+  fake.pad_state.up = true
+  w.step(10, 0.5)
+  eq(w.st.hide & 1 << 11, 0, "the game has the arrow")
+  fake.phone_open = true
+  w.step(20, 0.5)
+  fake.pad_state.rb = true
+  for i = 1, 60 do
+    w.step(1, 0.5)
+    ok(not w.menuUp() and w.st.hide & 1 << 11 == 0, "the phone's, frame " .. i)
+  end
+end)
+
+test("without its fonts, its pictures or rounded boxes the menu is there all the same, and every row works", function()
+  local w = C.sim({config = C.CONFIG})
+  fake.mod_vh.font = function() error("no fonts") end
+  fake.mod_vh.texture = function() error("no pictures") end
+  fake.enter(w.car)
+  w.step(30, 1)
+  fake.press("F12")
+  w.step(3, 1)
+  local seen = {}
+  for _, d in ipairs(fake.draws) do
+    if d.kind == "text" then seen[d.text] = d.font end
+    ok(d.kind ~= "image", "no picture")
+  end
+  eq(seen.Cars, 1, "in the game's letters")
+  ok(seen.Close and seen["Car: banshee"], "whole")
+  w.key("DOWN", 3)
+  w.key("RETURN")
+  w.step(3, 1)
+  w.key("RIGHT")
+  ok(w.store():find('"drift_cam":true', 1, true), "worked: " .. w.store())
 end)

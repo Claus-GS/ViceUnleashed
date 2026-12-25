@@ -161,7 +161,7 @@ test("Escape: with the menu shut it clears the screen; in the menu it goes back 
   run(w, 3)
   fake.key("ESCAPE", true)
   run(w, 4)
-  ok(w.menuUp() and w.label("CARS"), "Escape on a page: the page before it")
+  ok(w.menuUp() and w.label("Cars") and w.label("Gears"), "Escape on a page: the page before it")
   run(w, 20)
   ok(w.menuUp() and w.gear(), "held on: the menu and the panel stay")
   fake.key("ESCAPE", false)
@@ -364,7 +364,7 @@ test("with the mod's menu open the arrows work it: it stays up and the game does
     fake.pad_state[arrow] = true
     for i = 1, 40 do
       run(w, 1)
-      if not w.has("Close (") then error(arrow .. ", frame " .. i .. ": the menu went") end
+      if not w.menuUp() then error(arrow .. ", frame " .. i .. ": the menu went") end
       if w.st.hide & ARROW[arrow] == 0 then error(arrow .. ", frame " .. i .. ": the game got the arrow") end
     end
     fake.pad_state[arrow] = false
@@ -375,7 +375,7 @@ test("with the mod's menu open the arrows work it: it stays up and the game does
   run(w, 3)
   fake.press("F12")
   run(w, 2)
-  ok(not w.has("Close ("), "closed with its key")
+  ok(not w.menuUp(), "closed with its key")
   for i = 1, 40 do
     run(w, 1)
     if w.st.hide & ARROW.down == 0 then error("closed, frame " .. i .. ": the game got the arrow held down") end

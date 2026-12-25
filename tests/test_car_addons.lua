@@ -709,12 +709,7 @@ test("the mod switched off and on again with a weapon out: it is tried afresh, b
   fake.natives["WEAPON::SET_CURRENT_PED_WEAPON"] = function() gun.sets = gun.sets + 1 end  -- (the game ignores it)
   w.step(60 * 6, 1)
   eq(gun.sets, 2, "tried three ways, then left alone")
-  local function toggle()  -- the menu's top row
-    openMenu(w)
-    fake.key("RETURN", true) w.step(1, 1) fake.key("RETURN", false) w.step(2, 1)
-    fake.press("F12")
-    w.step(2, 1)
-  end
+  local toggle = w.power
   toggle()
   ok(fake.noted("ViceUnleashed OFF"), "switched off")
   w.step(30, 1)
