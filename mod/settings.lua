@@ -5,7 +5,7 @@
 local M = {}
 
 local TAG = "ViceUnleashed"
-M.VERSION = "0.5.1"
+M.VERSION = "1.0.1"
 
 M.DEFAULTS = {
   -- the whole mod
@@ -53,6 +53,9 @@ M.DEFAULTS = {
   rally_repair_service = true, rally_repair_start = true, rally_restarts = false, rally_auto_menu = true,
   rally_place_lift = 0.35, rally_rival_pace = 1, rally_level = 2, rally_weather_attack = "keep",
   rally_weather_rally = "forecast",
+  -- the air camera (helicopters and planes): what is set here goes over flight.lua's own values, and what the menu
+  -- changes over both, under a key of its own in store.json
+  air = {},
   -- for reports
   record = false, debug = false, perf_log = false,
 }

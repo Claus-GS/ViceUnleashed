@@ -1,6 +1,6 @@
--- The one menu of the whole mod. A short first page (Cars, Bikes, Rally, Camera, Screen, Options), and a page for each
--- thing the player could be after. What belongs to a car is only on the Cars page and what belongs to a bike only on
--- the Bikes page, so no switch is ever a question of which it means.
+-- The one menu of the whole mod. A short first page (Cars, Bikes, Rally, Aircraft, Camera, Screen, Options), and a
+-- page for each thing the player could be after. What belongs to a car is only on the Cars page and what belongs to a
+-- bike only on the Bikes page, so no switch is ever a question of which it means.
 --
 -- Worked with the arrows, the D-pad or the mouse. Escape or Circle goes back a page, the cursor on the row that led
 -- there. The line at the foot says what the row under the cursor does. What is set once and left (positions, the finer
@@ -17,7 +17,7 @@ local cfg, HAS = SET.cfg, C.HAS
 local TAG = C.TAG
 local G, W  -- the cars' side and gears (gears.lua), the bikes' side (wheelie.lua): given by main.lua, nil if one failed
 
-local M = {extra = nil}  -- extra: the rally side with its pages (M.add)
+local M = {extras = {}}  -- extras: the rally side and the air camera with their pages (M.add), in their order
 
 local DIM, GOOD, WARN, BAD, SUN = 0xE8BFD4FF, 0x7DF5B0FF, 0xFFB000FF, 0xFF6B5BFF, 0xFFD45AFF
 local STYLES = {"Sunset", "Analog", "Rev arc", "Minimal", "Retro LCD", "Rally bar"}
@@ -135,6 +135,12 @@ local function status()
   if not v then return "On foot: get in a car or on a bike", DIM end
   local what = (NAMES[v.kind] or "Not a car or a bike") .. (v.name and ": " .. v.name or "")
   if v.skip then return what .. ", left alone (config.lua)", DIM end
+  for _, e in ipairs(M.extras) do
+    if e.status then
+      local says, color = e.status(v)
+      if says then return says, color end
+    end
+  end
   if v.kind == "other" then return what .. ", left alone", DIM end
   if not v.sure then return (v.name or "This") .. ": car or bike? Engine left to the game", WARN end
   if S.capRefused then return what .. ", its limiter can't be set", WARN end
@@ -407,6 +413,7 @@ PAGES.options = {title = "Options", status = function() if not cfg.mod_on then r
     SET.reset()
     if G then G.reset() end
     if W then W.reset() end
+    for _, e in ipairs(M.extras) do if e.reset then e.reset() end end
     keys.bind()
     C.note(TAG .. ": every setting is back at its default")
   end
@@ -427,8 +434,7 @@ end, draw = function()
   if not cfg.mod_on then return row.page("options", "Options", "Turn the mod back on here", "Mod is off", "options") end
   row.page("cars", "Cars", "The key, gears, brakes and drifting", SHIFTS[cfg.manual_cars and 1 or 2], "cars")
   row.page("bikes", "Bikes", "The kick, gears, wheelies, the bunny hop", SHIFTS[cfg.manual_bikes and 1 or 2], "bikes")
-  local e = M.extra
-  if e then row.page(e.name, e.label, e.tip, e.sum and e.sum(), "rally") end
+  for _, e in ipairs(M.extras) do row.page(e.name, e.label, e.tip, e.sum and e.sum(), e.name) end
   row.page("camera", "Camera", "The game's own, drift or in-car", CAMERAS[camera()], "camera")
   row.page("screen", "Screen", "Gear panel, dials, speed and rumble", cfg.units == "mph" and "mph" or "km/h", "screen")
   row.page("options", "Options", "Mod on or off, buttons, reset", nil, "options")
@@ -515,7 +521,7 @@ function M.draw()
   if p and p.foot then said, color = p.foot() end
   C.drew = true
   local left, top, right = panel.finish(said, color)
-  if M.extra and M.extra.beside then M.extra.beside(left, top, right) end
+  for _, e in ipairs(M.extras) do if e.beside then e.beside(left, top, right) end end
 end
 
 -- ---- opening and closing -------------------------------------------------------------------------------------------
@@ -526,14 +532,17 @@ function M.shut()
   if not C.menuOpen then return end
   buttons.stop(C.now)
   C.menuOpen, closing, page = false, false, nil
+  for _, e in ipairs(M.extras) do if e.shut then e.shut() end end
 end
 local function show(name)
   C.menuOpen, closing, page, from = true, false, name, {}
   panel.open()
-  -- (on a bike the first page opens with the cursor on Bikes)
+  -- (on a bike the first page opens with the cursor on Bikes, in an aircraft on Aircraft)
   local S = G and G.S
   local v = not name and S and S.car and C.nowOn(S.car)
-  panel.to(v and (C.isBike(v.kind) or v.kind == "bicycle") and cfg.mod_on and 2 or 1)
+  local at = v and (C.isBike(v.kind) or v.kind == "bicycle") and 2 or 1
+  for i, e in ipairs(M.extras) do if e.here and e.here() then at = 2 + i end end
+  panel.to(cfg.mod_on and at or 1)
 end
 
 function M.toggle()
@@ -542,7 +551,8 @@ function M.toggle()
   if C.menuOpen then return M.shut() end
   if C.paused or C.shy then return end  -- (not over the pause menu, the map or one of the game's hold menus)
   -- (with a stage on it opens on the rally side's page: that is what he is after; back from there is the first page)
-  local at = cfg.mod_on and M.extra and M.extra.first and M.extra.first()
+  local at
+  for _, e in ipairs(M.extras) do at = at or cfg.mod_on and e.first and e.first() end
   show(at and PAGES[at] and at or nil)
 end
 
@@ -588,17 +598,17 @@ function M.combo(now)
 end
 
 function M.use(gears, wheelies) G, W = gears, wheelies end
--- The rally side's pages: PAGES by name, NAME the first of them, its row between the bikes and the camera. MORE:
--- first says on which page the menu opens (nil: its own), sum what stands beside its name, and beside is told on every
--- frame where the open menu is.
+-- Another part's pages: PAGES by name, NAME the first of them (and its icon), its row between the bikes and the camera.
+-- MORE, each may be missing: first says on which page the menu opens (nil: its own), sum what stands beside its name,
+-- here whether the player is in what it is for, status the line at the top for a vehicle of its own, and beside is told
+-- on every frame where the open menu is; reset and shut are told of just that.
 function M.add(part, name, label, tip, pages, more)
-  M.extra = {part = part, name = name, label = label, tip = tip, first = more.first, sum = more.sum,
-    beside = more.beside}
+  M.extras[#M.extras + 1] = {part = part, name = name, label = label, tip = tip, first = more.first, sum = more.sum,
+    beside = more.beside, here = more.here, status = more.status, reset = more.reset, shut = more.shut}
   for k, p in pairs(pages or {}) do p.part = part PAGES[k] = p end
 end
 function M.drop(part)
-  if not (M.extra and M.extra.part == part) then return end
-  M.extra = nil
+  for i = #M.extras, 1, -1 do if M.extras[i].part == part then table.remove(M.extras, i) end end
   for k, p in pairs(PAGES) do if p.part == part then PAGES[k] = nil end end
   if page and not PAGES[page] then page = nil panel.to(1) end
 end

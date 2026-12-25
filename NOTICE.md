@@ -2,7 +2,7 @@
 
 ViceUnleashed's own code is MIT (`LICENSE`). The release zip holds that code, the menu's two fonts and the eight stage
 files below. It is made from [Vice Shift](https://github.com/Claus-GS/ViceShift), [Vice Wheelie](https://github.com/Claus-GS/ViceWheelie)
-and Vice Rally, all by Claus and MIT. The menu's pictures (`mod/banner*.png`, `mod/icon-*.png`) are its own too.
+Vice Rally and Vice Flight, all by Claus and MIT. The menu's pictures (`mod/banner*.png`, `mod/icon-*.png`) are its own too.
 
 The menu's letters are two fonts, unchanged, each with its licence beside it in `mod/` and in the zip:
 
@@ -31,6 +31,10 @@ uses it is our own:
 - [fp-drivecam](https://github.com/reqlay/fp-drivecam)
 - [FirstPersonRealism](https://github.com/watafoki/FirstPersonRealism)
 - [ViceHook](https://github.com/0x000NULL/vicehook)
+
+The air camera (`plugin/flight/`) also goes by facts found by Low Cam by honker (published without a licence) and
+first-person-mod by albert7971 (GPL-3.0): where the camera manager hands over the finished frame, and the gameplay
+director. Only those facts are used; none of their code is here.
 
 ## The stages' lines
 

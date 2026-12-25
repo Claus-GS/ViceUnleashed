@@ -1,7 +1,7 @@
 # ViceUnleashed
 
-**Manual gears** and an **ignition key** for cars, **balance wheelies** and a **kickstart** for bikes, and **rally
-stages** with pace notes, all in one mod for GTA VI story mode on PC, as a
+**Manual gears** and an **ignition key** for cars, **balance wheelies** and a **kickstart** for bikes, **rally
+stages** with pace notes, and a **better camera for helicopters and planes**, all in one mod for GTA VI story mode on PC, as a
 [ViceHook](https://github.com/0x000NULL/vicehook) mod.
 
 <!-- The ViceUnleashed video goes here, in place of the picture below. -->
@@ -19,9 +19,9 @@ stages** with pace notes, all in one mod for GTA VI story mode on PC, as a
 
 <p align="center"><sub>Filmed with Vice Shift and Vice Wheelie, the mods these parts come from. A video of ViceUnleashed itself is coming.</sub></p>
 
-It joins [Vice Shift](https://github.com/Claus-GS/ViceShift), [Vice Wheelie](https://github.com/Claus-GS/ViceWheelie) and
-Vice Rally on one base, with one menu and one plugin, and no part gets in another's way. A car has a key and never
-wheelies. A bike has a kickstart and never the key. While a stage runs, only the driving works.
+It joins [Vice Shift](https://github.com/Claus-GS/ViceShift), [Vice Wheelie](https://github.com/Claus-GS/ViceWheelie),
+Vice Rally and Vice Flight on one base, with one menu and one plugin, and no part gets in another's way. A car has a key
+and never wheelies. A bike has a kickstart and never the key. While a stage runs, only the driving works.
 
 **In a car**
 
@@ -44,12 +44,23 @@ wheelies. A bike has a kickstart and never the key. While a stage runs, only the
 - **A championship** of four rallies, **time attack** against your own best, and **stages you record yourself**.
 - **Pace notes** on the screen, and in a co-driver's voice you can make on your own PC.
 
+**In the air**
+
+- **A better camera** behind every helicopter and plane: the aircraft lower on the screen, a view of the ground as you
+  land, more speed when you are fast, and a level horizon.
+- **Four presets**, Close, Normal, Far and Cinematic, and settings of their own for helicopters and for planes.
+
 Controller or keyboard. What you change in the menu is kept.
 
 ## Versions
 
 | Version | Date | What's new |
 |---|---|---|
+| 1.0.1 | 25 December 2026 | The first release: the R1 buttons no longer come with the middle finger |
+| 1.0.0 | 25 December 2026 | The aircraft flight recorder is out |
+| 0.6.2 | 25 December 2026 | Less work for the gear panel, the drift camera and the key checks; nothing looks or plays differently |
+| 0.6.1 | 25 December 2026 | The camera goes round a loop with the plane, with no more flips |
+| 0.6.0 | 25 December 2026 | Vice Flight is built in: the camera for helicopters and planes, on a new Aircraft page |
 | 0.5.1 | 24 December 2026 | R1 and D-pad up pressed together open the menu too, not the phone |
 | 0.5.0 | 24 December 2026 | The new sunset menu, on R1 + D-pad up; the phone from every camera; R1 + R3 goes through all the cameras |
 | 0.4.2 | 24 December 2026 | The first version here: Vice Shift, Vice Wheelie 1.5.2 and Vice Rally 0.6.1 as one mod |
@@ -84,16 +95,18 @@ more cars, on more bikes and on more setups. **Testers and contributors are very
 
 Close the game first.
 
-**Coming from Vice Shift, Vice Wheelie or Vice Rally?** They are built in, so take them out first, from a command prompt
-in ViceHook's folder:
+**Coming from Vice Shift, Vice Wheelie, Vice Rally or Vice Flight?** They are built in, so take them out first, from a
+command prompt in ViceHook's folder:
 
 ```
 install.bat -RemoveMod vice-shift
 install.bat -RemoveMod vice-wheelie
 install.bat -RemoveMod vice-rally
+install.bat -RemoveMod vice-flight
 ```
 
-With Vice Shift or Vice Wheelie still there, ViceUnleashed does nothing and tells you which to take out. Settings, best
+With Vice Shift or Vice Wheelie still there, ViceUnleashed does nothing and tells you which to take out. With Vice Flight
+still there, only the air camera in here rests. Settings, best
 times and points from those mods aren't carried over. Stages you recorded can come along: copy the `stage-custom-*` files
 out of the old mod's folder first, and put them in `scripts\viceunleashed` after the install.
 
@@ -101,7 +114,7 @@ out of the old mod's folder first, and put them in `scripts\viceunleashed` after
 (see below), then:
 
 ```
-install.bat -Mod path\to\ViceUnleashed-0.5.1.zip
+install.bat -Mod path\to\ViceUnleashed-1.0.1.zip
 ```
 
 `install.bat -RemoveMod viceunleashed` takes it out again. An update keeps what you set in the menu; `config.lua` is
@@ -114,8 +127,8 @@ replaced, so copy any edits you made to it first.
 - the `scripts\viceunleashed` folder into that mods folder's `scripts` folder, so you end up with
   `mods\scripts\viceunleashed\main.lua`.
 
-Start the game. `ViceHook.log` in the mods folder should soon have a line that says `ViceUnleashed.asi: 0.5.1 loaded` and
-one that says `ViceUnleashed 0.5.1 loaded`.
+Start the game. `ViceHook.log` in the mods folder should soon have a line that says `ViceUnleashed.asi: 1.0.1 loaded` and
+one that says `ViceUnleashed 1.0.1 loaded`.
 
 ## What starts how
 
@@ -126,7 +139,8 @@ one that says `ViceUnleashed 0.5.1 loaded`.
 | A bicycle | none | none | yes | no |
 | An electric car | the game's | none | never | yes |
 | Something with no doors that could be a buggy or a bike | the game starts it | manual | not until it leans like a bike | yes |
-| Boats, aircraft, trains | the game's | none | never | no |
+| A helicopter or a plane | the game's | none | never | the air camera |
+| Boats, trains | the game's | none | never | no |
 
 The mod works out what you are on once, as you get in, and every part goes by that one answer. The top line of the
 menu says what it was taken for. If it is ever wrong, put the name from `ViceHook.log` under `car_models` or
@@ -160,16 +174,20 @@ does, and it has to be taken out anyway.
 
 ## The menu
 
-<p align="center"><img src="docs/media/menu.png" width="860" alt="The menu: a sunset with palms over the rows Cars, Bikes, Rally, Camera, Screen and Options; beside it the Bikes page, and the small orange menu of a running stage"></p>
+<p align="center"><img src="docs/media/menu.png" width="860" alt="The menu: a sunset with palms over the rows Cars, Bikes, Rally, Aircraft, Camera, Screen and Options; beside it the Bikes page, and the small orange menu of a running stage"></p>
 <p align="center"><em>The first page, the Bikes page, and the one short page there is while a stage runs.</em></p>
 
 Up and down pick a row, left and right change it, Cross opens a page, Circle goes back to the row you came from. A
 line at the foot says what each row does. Press the two together or R1 first: the game gets no D-pad up then, so the
 phone stays shut.
 
+With no weapon out, R1 at the wheel is the middle finger. As part of one of the mod's pairs the game doesn't get it. By
+itself it still does it: a tap as you let go, or held for 0.7 s.
+
 - **Cars**: the key, gears, race mode, brakes and drifting.
 - **Bikes**: the kickstart, gears, wheelies, the hop.
 - **Rally**: stages, the championship, time attack, your own stages, and their settings.
+- **Aircraft**: the camera for helicopters and planes. Four presets, and settings of their own for each of the two.
 - **Camera**: the game's own, the drift camera or the in-car view. One at a time. While your phone is out, the game's
   own camera shows.
 - **Screen**: what is shown, km/h or mph, and how strong the pad buzzes.
@@ -222,7 +240,8 @@ the mod's buttons from the game, and places the drift camera and the in-car view
 - **The drift camera and the in-car view are for cars**, and work in game build 1.0.2.1 only. The drift camera doesn't
   avoid walls, and you can't aim from the car while it is on.
 - **The kickstart asks every time you get on**, also on a bike you left running a moment ago.
-- **Don't run it beside** Vice Shift, Vice Wheelie or Vice Rally.
+- **Don't run it beside** Vice Shift, Vice Wheelie, Vice Rally or Vice Flight.
+- **The air camera** works in game build 1.0.2.1 only.
 
 ## If something's off
 

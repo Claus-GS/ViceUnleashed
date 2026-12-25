@@ -1,5 +1,6 @@
 -- ViceUnleashed: the gears, the key, the drift camera and the in-car view of Vice Shift, the wheelies, the bunny hop
--- and the kickstart of Vice Wheelie, and the stages of Vice Rally, as one mod for GTA VI story mode (MIT licence).
+-- and the kickstart of Vice Wheelie, the stages of Vice Rally and the air camera of Vice Flight, as one mod for GTA VI
+-- story mode (MIT licence).
 --
 -- How it is put together. Every part stands on core.lua and none knows of another:
 --   settings.lua  every setting, one table for all of them
@@ -8,6 +9,7 @@
 --   gears.lua     cars: all of it. Motorbikes and quads: the gears only
 --   wheelie.lua   motorbikes, quads and bicycles only
 --   rally.lua     anything he drives: the stages, their clock, notes and rivals (rally_*.lua, courses.lua, stage-*)
+--   air.lua       helicopters and planes: the air camera (flight.lua, Vice Flight's own file)
 --   menu.lua      the one menu (buttons.lua: its pages for the buttons and the keys)
 --   keys.lua      the keys and the buttons, bound and said in one place
 -- A part that fails is stopped, gives back what it held and is said to be off; the others go on.
@@ -23,7 +25,7 @@ local TAG = C.TAG
 -- The parts, in the order of a frame. The bikes' side first: it says whether an engine waits for its kick, and the
 -- gears go by that in the same frame.
 local PARTS = {{file = "wheelie", what = "the bike side"}, {file = "gears", what = "the car side and the gears"},
-  {file = "rally", what = "the rally side"}}
+  {file = "rally", what = "the rally side"}, {file = "air", what = "the air camera"}}
 
 local menu
 local function off(part, err)
@@ -43,9 +45,12 @@ local function tellMenu() menu.use(PARTS[2].mod, PARTS[1].mod) end
 tellMenu()
 keys.bind()
 do
-  local rally = PARTS[3].mod
+  local rally, air = PARTS[3].mod, PARTS[4].mod
   if rally then menu.add("rally", "rally", "Rally", rally.tip, rally.pages, rally) end
-  menu.failed = function(_, err) off(PARTS[3], err) end
+  if air then menu.add("air", "air", "Aircraft", air.tip, air.pages, air) end
+  menu.failed = function(name, err)
+    for _, part in ipairs(PARTS) do if part.file == name then off(part, err) end end
+  end
 end
 
 -- Switched off in its menu the mod does nothing at all. Once in a run it says so, the first time the player is then
@@ -123,7 +128,8 @@ vh.exports.state = function()
     bike = W and W.state(), menu = C.menuOpen, drew = C.drewLast == true, stopped = C.stopped,
     note = C.said and C.said.text, noteAt = C.said and C.said.at,
     gear = G and G.S.on and not G.S.skip and G.S.gear or nil, keyOff = G and G.S.engineCut == true,
-    rally = PARTS[3].mod and PARTS[3].mod.S and PARTS[3].mod.S.state, aside = C.rival}
+    rally = PARTS[3].mod and PARTS[3].mod.S and PARTS[3].mod.S.state, aside = C.rival,
+    air = PARTS[4].mod and PARTS[4].mod.flying() or nil}
 end
 
 vh.log(string.format("%s %s loaded: the key %s in cars, the kickstart %s on bikes, manual gears %s / %s, menu on %s",

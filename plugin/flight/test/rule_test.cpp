@@ -1,0 +1,412 @@
+// Tests the air camera's rule (airfx.h) with no game: made-up cameras stand in for the game's, near and far, flat and
+// steep, following the aircraft's nose and bank or not, and an aircraft is flown past them.
+//   g++ -std=c++17 plugin/test/rule_test.cpp -o build/rule_test && build/rule_test
+#include <cstdio>
+#include <functional>
+#include <vector>
+
+#include "../airfx.h"
+
+using namespace airfx;
+
+static int g_failed, g_passed;
+#define CHECK(c, ...)                                              \
+    do {                                                           \
+        const bool ok_ = (c);                                      \
+        (ok_ ? g_passed : g_failed)++;                             \
+        printf(ok_ ? "pass " : "FAIL "), printf(__VA_ARGS__);      \
+        if (!ok_) printf(" (line %d)", __LINE__);                 \
+        printf("\n");                                              \
+    } while (0)
+
+struct Axes {
+    Vec right, forward, up;
+};
+// (roll: left side down +)
+static Axes axes(float yaw, float pitch, float roll) {
+    Axes a;
+    a.forward = {std::cos(yaw) * std::cos(pitch), std::sin(yaw) * std::cos(pitch), std::sin(pitch)};
+    const Vec r{std::sin(yaw), -std::cos(yaw), 0}, u = cross(r, a.forward);
+    a.right = r * std::cos(roll) + u * std::sin(roll), a.up = u * std::cos(roll) - r * std::sin(roll);
+    return a;
+}
+
+// The game's camera as it isn't known: distance, height over the aircraft, resting pitch, how much of the nose's pitch
+// and of the bank it follows, whether its rig rolls with it, and its lag.
+struct Stock {
+    float dist = 10, height = 1.5f, rest = -5 * kDeg, nose = 0, bank = 0, lag = 0.25f;
+    bool rig = true;
+    float pitch = 0, roll = 0, yaw = 0;
+    bool begun = false;
+    Frame see(float yawB, float pitchB, float rollB, float lookUp, float lookSide, float dt) {
+        const float a = begun ? share(dt, lag) : 1.f;
+        begun = true;
+        pitch += (rest + nose * pitchB - pitch) * a, roll += (bank * rollB - roll) * a;
+        yaw += wrap(yawB - yaw) * a;
+        const Axes c = axes(yaw + lookSide, pitch + lookUp, roll), level = axes(yaw + lookSide, pitch + lookUp, 0);
+        Frame f;
+        f.right = c.right, f.forward = c.forward, f.up = c.up, f.lens = 49.6f;
+        f.to = c.forward * dist - (rig ? c.up : level.up) * height;
+        const Axes b = axes(yawB, pitchB, rollB);
+        f.aRight = b.right, f.aForward = b.forward;
+        return f;
+    }
+};
+
+struct Flying {  // the aircraft and the player at one moment
+    float speed = 45, climb = 0, yaw = 0, pitch = 0, bank = 0, height = 200, lookUp = 0, lookSide = 0;
+    bool looking = false, wanted = true;
+};
+struct Seen {
+    float t;
+    Picture game, ours;
+    Shot shot;
+    float weight, low, fast;
+};
+static std::vector<Seen> fly(Stock stock, const Settings& s, float seconds, const std::function<Flying(float)>& at,
+                             float fps = 60, Rule* keep = nullptr) {
+    Rule own, &rule = keep ? *keep : own;
+    std::vector<Seen> seen;
+    const float dt = 1 / fps;
+    for (int i = 0; i * dt < seconds; i++) {
+        const float t = i * dt;
+        const Flying a = at(t);
+        Frame f = stock.see(a.yaw, a.pitch, a.bank, a.lookUp, a.lookSide, dt);
+        f.moved = Vec{std::cos(a.yaw) * a.speed, std::sin(a.yaw) * a.speed, a.climb} * dt;
+        f.dt = dt, f.height = a.height, f.looking = a.looking, f.wanted = a.wanted;
+        const Shot o = rule.step(f, s);
+        seen.push_back({t, measure(f.right, f.forward, f.up, f.to), measure(o.right, o.forward, o.up, o.to), o,
+                        rule.weight(), rule.low(), rule.fast()});
+    }
+    return seen;
+}
+static const Seen& when(const std::vector<Seen>& v, float t) {
+    size_t i = 0;
+    while (i + 1 < v.size() && v[i].t < t) i++;
+    return v[i];
+}
+static bool near(float a, float b, float by) { return std::fabs(a - b) <= by; }  // (not a number is not near)
+static bool axesGood(const Shot& o) {
+    return near(dot(o.right, o.right), 1, 1e-3f) && near(dot(o.forward, o.forward), 1, 1e-3f) &&
+           near(dot(o.up, o.up), 1, 1e-3f) && near(dot(o.right, o.forward), 0, 1e-3f) &&
+           near(dot(cross(o.right, o.forward), o.up), 1, 1e-3f);
+}
+
+// Every made-up camera: 64 of them.
+static std::vector<Stock> stocks() {
+    std::vector<Stock> all;
+    for (float d : {8.f, 14.f})
+        for (float h : {0.5f, 2.5f})
+            for (float rest : {-3 * kDeg, -12 * kDeg})
+                for (float nose : {0.f, 1.f})
+                    for (float bank : {0.f, 1.f})
+                        for (bool rig : {true, false}) {
+                            Stock s;
+                            s.dist = d, s.height = h, s.rest = rest, s.nose = nose, s.bank = bank, s.rig = rig;
+                            all.push_back(s);
+                        }
+    return all;
+}
+
+int main() {
+    // ---- a steady cruise ends on the wanted picture, whatever the game's camera does
+    {
+        float worst = 0, worstDist = 0, worstBank = 0, worstSide = 0;
+        bool good = true;
+        for (const Stock& s : stocks()) {
+            Settings h = helicopter();
+            const auto v = fly(s, h, 30, [](float t) {
+                Flying a;
+                a.speed = 28;
+                a.pitch = t < 15 ? -6 * kDeg : -4 * kDeg;
+                if (t >= 20) a.bank = -20 * kDeg, a.yaw = 0.2f * (t - 20);  // a turn to the left
+                return a;
+            });
+            const Seen& c = when(v, 14);
+            worst = std::max({worst, std::fabs(c.ours.pitch + h.look), std::fabs(c.ours.below - h.below)});
+            worstDist = std::max(worstDist, std::fabs(c.ours.dist / c.game.dist - h.back));
+            const Seen& b = when(v, 27);
+            worstBank = std::max(worstBank, std::fabs(b.ours.roll)), worstSide = std::max(worstSide, std::fabs(b.ours.side));
+            for (const Seen& x : v) good = good && axesGood(x.shot);
+        }
+        CHECK(worst < 0.3f * kDeg, "64 stand-in cameras, a steady cruise: 9 down and 9 below the centre, %.2f off at most",
+              worst / kDeg);
+        CHECK(worstDist < 0.01f, "and 1.2 times the game's own distance (%.4f off)", worstDist);
+        CHECK(worstBank < 0.1f * kDeg, "a banked turn, the game's camera rolling or not: the horizon %.3f degrees off level",
+              worstBank / kDeg);
+        CHECK(worstSide < 1.f * kDeg, "and the aircraft in the middle, %.2f degrees aside at most", worstSide / kDeg);
+        CHECK(good, "the camera's axes stay a camera's on every frame");
+    }
+    // ---- a plane keeps 15 % of its bank, with the game's camera rolling or not
+    for (float follows : {0.f, 1.f}) {
+        Stock s;
+        s.bank = follows;
+        const auto v = fly(s, plane(), 20, [](float) {
+            Flying a;
+            a.speed = 60, a.bank = 40 * kDeg;
+            return a;
+        });
+        CHECK(near(when(v, 19).ours.roll, 6 * kDeg, 0.2f * kDeg), "a plane banked 40 degrees, the game's roll %s: %.1f kept",
+              follows > 0 ? "on" : "off", when(v, 19).ours.roll / kDeg);
+    }
+    {
+        Settings p = plane();
+        p.bank = 1;
+        Stock s;
+        s.bank = 1;
+        const auto v = fly(s, p, 10, [](float) {
+            Flying a;
+            a.bank = 40 * kDeg;
+            return a;
+        });
+        CHECK(near(when(v, 9).ours.roll, 40 * kDeg, 0.1f * kDeg), "the horizon left to the game: its own roll, %.1f",
+              when(v, 9).ours.roll / kDeg);
+    }
+    // ---- a landing, and speed
+    {
+        const Settings h = helicopter();
+        const auto v = fly(Stock(), h, 60, [](float t) {
+            Flying a;
+            a.height = std::max(2.f, 120 - 4 * t), a.speed = std::max(1.f, 30 - t), a.climb = t < 29 ? -4.f : 0.f;
+            return a;
+        });
+        CHECK(near(when(v, 58).ours.pitch, -20 * kDeg, 0.3f * kDeg) && near(when(v, 58).ours.below, 11 * kDeg, 0.3f * kDeg),
+              "a helicopter landing: looks down %.1f, %.1f below the centre", -when(v, 58).ours.pitch / kDeg,
+              when(v, 58).ours.below / kDeg);
+        float jump = 0;
+        for (size_t i = 120; i < v.size(); i++) jump = std::max(jump, std::fabs(v[i].ours.pitch - v[i - 1].ours.pitch) * 60);
+        CHECK(jump < 12 * kDeg, "and it comes in slowly: %.1f degrees a second at most", jump / kDeg);
+        const auto fast = fly(Stock(), plane(), 30, [](float) {
+            Flying a;
+            a.speed = 95;
+            return a;
+        });
+        const Seen& f = when(fast, 29);
+        CHECK(near(f.ours.dist / f.game.dist, 1.15f * 1.25f, 0.01f) && near(f.shot.lens, 57.6f, 0.05f),
+              "a plane at full speed: %.2f times the distance, the lens %.1f", f.ours.dist / f.game.dist, f.shot.lens);
+        const auto up = fly(Stock(), plane(), 30, [](float) {
+            Flying a;
+            a.speed = 60, a.climb = 60 * std::tan(20 * kDeg), a.pitch = 20 * kDeg;
+            return a;
+        });
+        CHECK(near(when(up, 29).ours.pitch, 11 * kDeg, 0.4f * kDeg), "a plane climbing 20 degrees: the view goes %.1f up",
+              when(up, 29).ours.pitch / kDeg);
+        const auto lift = fly(Stock(), helicopter(), 30, [](float) {
+            Flying a;
+            a.speed = 0, a.climb = 20;
+            return a;
+        });
+        CHECK(when(lift, 29).ours.pitch > -3 * kDeg && near(when(lift, 29).ours.below, 9 * kDeg, 0.3f * kDeg),
+              "a helicopter going straight up keeps the view: %.1f", when(lift, 29).ours.pitch / kDeg);
+    }
+    // ---- the player's own look goes through, and is let go of gently
+    {
+        const auto v = fly(Stock(), helicopter(), 40, [](float t) {
+            Flying a;
+            a.speed = 28;
+            const bool look = t >= 20 && t < 24;
+            a.looking = look, a.lookUp = look ? -25 * kDeg : 0.f, a.lookSide = look ? 60 * kDeg : 0.f;
+            return a;
+        });
+        const float before = when(v, 19.5f).ours.pitch, held = when(v, 23.9f).ours.pitch;
+        CHECK(near(before - held, 25 * kDeg, 0.5f * kDeg), "a look 25 down held 4 s: %.1f of it is there at the end",
+              (before - held) / kDeg);
+        CHECK(near(when(v, 38).ours.pitch, -9 * kDeg, 0.2f * kDeg), "and the wanted picture is back after it");
+        // a look let go of that the game's camera is slow to bring back: ours brings it back, but not at a snatch
+        const auto w = fly(Stock(), helicopter(), 40, [](float t) {
+            Flying a;
+            a.speed = 28, a.looking = t >= 20 && t < 22, a.lookUp = t >= 20 ? -20 * kDeg : 0.f;
+            return a;
+        });
+        float jump = 0;
+        for (size_t i = 1; i < w.size(); i++)
+            if (w[i].t > 22.1f) jump = std::max(jump, std::fabs(w[i].ours.pitch - w[i - 1].ours.pitch) * 60);
+        CHECK(jump < 40 * kDeg && near(when(w, 38).ours.pitch, -9 * kDeg, 0.3f * kDeg),
+              "a look the game leaves where it is comes back at %.0f degrees a second at most", jump / kDeg);
+        // (looking as the ride begins: the look stays a look)
+        const auto x = fly(Stock(), helicopter(), 8, [](float) {
+            Flying a;
+            a.looking = true, a.lookUp = -30 * kDeg;
+            return a;
+        });
+        CHECK(near(when(x, 7).ours.pitch, when(x, 7).game.pitch, 0.1f * kDeg), "looking round from the first frame: left alone");
+        // looking behind: no stick, but the view is off the nose
+        const auto b = fly(Stock(), helicopter(), 30, [](float t) {
+            Flying a;
+            a.speed = 28, a.pitch = -8 * kDeg, a.lookSide = t >= 20 && t < 23 ? kPi : 0.f;
+            return a;
+        });
+        CHECK(near(when(b, 22.9f).ours.pitch, when(b, 19.9f).ours.pitch, 0.5f * kDeg), "looking behind keeps the same tilt");
+    }
+    // ---- the same at any frame rate
+    {
+        std::vector<float> at;
+        for (float fps : {30.f, 60.f, 144.f}) {
+            Stock s;
+            s.nose = 1;
+            const auto v = fly(s, helicopter(), 12, [](float t) {
+                Flying a;
+                a.speed = 28, a.pitch = t > 8 ? -14 * kDeg : 0.f;
+                return a;
+            }, fps);
+            at.push_back(when(v, 8.6f).ours.pitch);
+        }
+        CHECK(near(at[0], at[1], 0.8f * kDeg) && near(at[2], at[1], 0.5f * kDeg),
+              "30, 60 and 144 fps in the middle of a quick move: %.2f, %.2f and %.2f", at[0] / kDeg, at[1] / kDeg, at[2] / kDeg);
+    }
+    // ---- the nose pushed down 14 degrees under a camera that follows it all the way: a dip, soon over
+    {
+        Stock s;
+        s.nose = 1;
+        const auto v = fly(s, helicopter(), 14, [](float t) {
+            Flying a;
+            a.speed = 28, a.pitch = t > 10 ? -14 * kDeg : 0.f;
+            return a;
+        });
+        float dip = 0, over = 0;
+        for (const Seen& x : v)
+            if (x.t > 10) {
+                const float off = std::fabs(x.ours.pitch + 9 * kDeg);
+                dip = std::max(dip, off), over += off > 2 * kDeg ? 1 / 60.f : 0;
+            }
+        CHECK(dip < 5.5f * kDeg && over < 0.9f, "the nose down 14 degrees: the view dips %.1f, over 2 for %.2f s", dip / kDeg, over);
+    }
+    // ---- coming and going, and an aircraft's own loops
+    {
+        const auto v = fly(Stock(), helicopter(), 20, [](float t) {
+            Flying a;
+            a.speed = 28, a.wanted = t < 10;
+            return a;
+        });
+        CHECK(!v[0].shot.changed || near(v[0].ours.pitch, v[0].game.pitch, 0.1f * kDeg), "it begins at the game's own picture");
+        CHECK(near(when(v, 9).weight, 1, 1e-4f) && !when(v, 12).shot.changed, "and gives it back when it isn't wanted");
+        float jump = 0;
+        for (size_t i = 1; i < v.size(); i++) jump = std::max(jump, length(v[i].shot.to - v[i - 1].shot.to));
+        CHECK(jump < 0.12f, "with no cut either way: %.3f m in a frame at most", jump);
+        Stock s;
+        s.nose = 1, s.bank = 1;
+        const auto l = fly(s, plane(), 24, [](float t) {  // a loop in eight seconds
+            Flying a;
+            const float round = t < 10 ? 0.f : std::min((t - 10) / 8, 1.f) * kTurn;
+            const Vec nose{std::cos(round), 0, std::sin(round)};
+            a.pitch = std::asin(nose.z), a.yaw = nose.x < 0 ? kPi : 0.f, a.bank = nose.x < 0 ? kPi : 0.f;
+            a.speed = 60 * std::fabs(nose.x), a.climb = 60 * nose.z;
+            return a;
+        });
+        bool good = true;
+        for (const Seen& x : l) good = good && axesGood(x.shot) && std::isfinite(x.shot.to.x) && x.ours.dist < 25;
+        CHECK(good, "a loop: a camera on every frame");
+        const Seen& top = when(l, 12);  // the nose straight up
+        CHECK(length(top.shot.forward - axes(0, 0, 0).forward) >= 0 && near(top.ours.pitch, top.game.pitch, 3 * kDeg),
+              "and with the nose straight up it is the game's own (%.1f, the game's %.1f)", top.ours.pitch / kDeg,
+              top.game.pitch / kDeg);
+    }
+    // ---- two loops on end, nine seconds each, the game's camera going round behind the aircraft as it does in the game:
+    // the wings stay level in the picture and nothing jumps, and after them the wanted picture is back
+    {
+        Rule rule;
+        const float dt = 1 / 120.f;
+        const Vec side{0, -1, 0};
+        float cam = 0, tilted = 0, jump = 0, was = 0;
+        Picture end;
+        for (int i = 0; i * dt < 36; i++) {
+            const float a = std::clamp((i * dt - 8) / 9, 0.f, 2.f) * kTurn;
+            cam += (a - cam) * share(dt, 0.25f);
+            const Vec nose{std::cos(a), 0, std::sin(a)};
+            Frame f;
+            f.right = f.aRight = side, f.aForward = nose, f.forward = {std::cos(cam), 0, std::sin(cam)};
+            f.up = cross(f.right, f.forward), f.to = f.forward * 16.3f - f.up * 2.2f, f.lens = 53;
+            f.dt = i ? dt : 0.f, f.moved = nose * (40 * dt), f.height = 300;
+            const Shot o = rule.step(f, plane());
+            const float d = dot(o.to, o.forward);
+            tilted = std::max(tilted, std::fabs(std::atan2(dot(side, o.up), dot(side, o.right))));
+            if (i * dt > 7) jump = std::max(jump, std::fabs(d - was));
+            was = d, end = measure(o.right, o.forward, o.up, o.to);
+        }
+        CHECK(tilted < 5 * kDeg, "two loops: the wings %.1f degrees off level in the picture at most", tilted / kDeg);
+        CHECK(jump < 0.1f, "with the distance steady: %.3f m in a frame at most", jump);
+        CHECK(near(end.pitch, 1 * kDeg, 0.5f * kDeg) && near(end.roll, 0, 0.5f * kDeg), "and the wanted picture after them");
+    }
+    // ---- a take-off isn't a landing: low and slow, but going up
+    {
+        const auto v = fly(Stock(), helicopter(), 12, [](float) {
+            Flying a;
+            a.speed = 5, a.climb = 5, a.height = 15;
+            return a;
+        });
+        const auto w = fly(Stock(), helicopter(), 12, [](float) {
+            Flying a;
+            a.speed = 5, a.climb = -2, a.height = 10;
+            return a;
+        });
+        CHECK(v.back().ours.pitch > -11 * kDeg && w.back().ours.pitch < -19 * kDeg,
+              "low and slow it looks %.1f down going up, %.1f coming down", -v.back().ours.pitch / kDeg, -w.back().ours.pitch / kDeg);
+    }
+    // ---- the tremble at speed
+    {
+        const auto fastest = [](float) {
+            Flying a;
+            a.speed = 120;
+            return a;
+        };
+        Settings still = plane(), on = plane();
+        on.shake = 1;
+        const auto a = fly(Stock(), still, 20, fastest), b = fly(Stock(), on, 20, fastest);
+        float most = 0, sum = 0;
+        bool good = true, place = true;
+        for (size_t i = a.size() / 2; i < a.size(); i++) {
+            const float by = length(a[i].shot.forward - b[i].shot.forward) / kDeg;
+            most = std::max(most, by), sum += by;
+            good = good && axesGood(b[i].shot);
+            place = place && length(a[i].shot.to - b[i].shot.to) < 1e-4f;
+        }
+        CHECK(most > 0.1f && most < 0.35f && good && place, "flat out the view trembles by %.2f degrees at most, in its place", most);
+        const auto c = fly(Stock(), on, 20, [](float) { return Flying(); });
+        const auto d = fly(Stock(), still, 20, [](float) { return Flying(); });
+        CHECK(length(c.back().shot.forward - d.back().shot.forward) < 1e-3f, "and not at a cruise");
+    }
+    // ---- walls, the ground, a pause
+    {
+        Stock s;
+        Rule rule;
+        fly(s, helicopter(), 10, [](float) { return Flying(); }, 60, &rule);
+        s.begun = false, s.dist = 3;  // a wall behind: the game's camera pulled in
+        const auto v = fly(s, helicopter(), 0.05f, [](float) { return Flying(); }, 60, &rule);
+        CHECK(v.back().ours.dist < 3.05f, "the game's camera pulled in to 3 m: ours is at %.2f", v.back().ours.dist);
+        const auto g = fly(Stock(), plane(), 12, [](float) {
+            Flying a;
+            a.speed = 60, a.climb = 60 * std::tan(28 * kDeg), a.height = 3;
+            return a;
+        });
+        CHECK(3 - g.back().shot.to.z >= 1.19f || g.back().shot.to.z <= g.back().ours.dist, "never under the ground");
+        Rule r;
+        Stock t;
+        fly(t, helicopter(), 5, [](float) { return Flying(); }, 60, &r);
+        Frame f = t.see(0, 0, 0, 0, 0, 0);
+        f.dt = 0, f.height = 200;
+        const Shot one = r.step(f, helicopter()), two = r.step(f, helicopter());
+        CHECK(length(one.to - two.to) < 1e-4f && one.changed, "paused, the picture stands still");
+    }
+    // ---- a game that took the camera back in as its own would run away: seen, and said
+    {
+        Rule rule;
+        Stock s;
+        Frame f = s.see(0, 0, 0, 0, 0, 1 / 60.f);
+        f.dt = 1 / 60.f, f.height = 200, f.moved = {0.5f, 0, 0};
+        int n = 0;
+        for (; n < 600 && !rule.fed(); n++) {
+            const Shot o = rule.step(f, helicopter());
+            f.right = o.right, f.forward = o.forward, f.up = o.up, f.to = o.to, f.lens = o.lens;
+        }
+        CHECK(rule.fed() && length(f.to) < 60, "fed its own camera it says so after %d frames, %.0f m away", n, length(f.to));
+        Rule fine;
+        fly(Stock(), plane(), 60, [](float t) {
+            Flying a;
+            a.speed = 50 + 40 * std::sin(t), a.yaw = 0.8f * t, a.bank = 0.7f * std::sin(2 * t), a.pitch = 0.3f * std::sin(t);
+            return a;
+        }, 60, &fine);
+        CHECK(!fine.fed() && !fine.lensFed(), "and a minute of hard flying isn't taken for that");
+    }
+    printf("%s: %d passed, %d failed\n", g_failed ? "FAIL" : "PASS", g_passed, g_failed);
+    return g_failed ? 1 : 0;
+}

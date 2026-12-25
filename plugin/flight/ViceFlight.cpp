@@ -1,0 +1,823 @@
+// ViceFlight.asi: the native half of the Vice Flight mod for GTA VI, for ViceHook 0.24.0 or newer (MIT licence).
+//
+// The Lua mod (scripts\vice-flight\main.lua) says when the player flies, what the picture is to be, and when he looks
+// round. This plugin does what a Lua mod can't: on every frame the game draws it takes the game's own finished
+// third-person camera and re-frames it (airfx.h), so nothing is a frame late and no second camera is drawn.
+//
+// Where: the game's camera manager hands its finished frame (place, axes, lens) to one function, which gives it to
+// everything that draws. The manager's own call to it is led through this plugin first; the function itself isn't
+// touched, so another mod's hook on it works as before, after this one. The frame is the manager's own copy, made afresh
+// on every drawn frame, so nothing adds up, and with nothing to change nothing is written. Only a frame that is the
+// gameplay camera's is changed: a cutscene, a cinematic camera, another mod's camera is left alone.
+//
+// What it costs: nothing is in the game until the player first flies. From then on the hook is one flag looked at per
+// call until he flies again. Flying, a few microseconds a frame; the log says how many after each flight.
+//
+// Nothing here is shared with ViceUnleashed, Vice Shift or Vice Wheelie: no code they patch, no button they filter, no
+// event they send but one that is only listened to: "viceunleashed:chase", or "viceshift:chase" from Vice Shift by
+// itself. While that mod places its drift camera, this one stands aside.
+//
+// Messages on ViceHook's event bus (angles in degrees, lengths in metres, times in seconds):
+//   Lua -> plugin  "viceflight:state"  {"kind": 1 a helicopter, 2 a plane, 0 not flying, "on": 1 = the camera wanted,
+//                                       "look": 1 = the player looks round, "high": over the ground (under 0: not
+//                                       known), "say": 1 = tell how it goes}, ten times a second
+//                                       while he flies. When it stops, the game's own camera is back within a second or so.
+//   Lua -> plugin  "viceflight:set"    {"kind": 1 or 2, the names in onSet below}: the picture for that kind.
+//   Lua -> plugin  "viceflight:hello"  {} : asks for the next message.
+//   plugin -> Lua  "viceflight:plugin" {"version": 1, "build": "0.1.6"}
+//   plugin -> Lua  "viceflight:flying" twice a second while "say" is on: {"ok": true, "frames", "placed", "share",
+//                                       "low", "fast", "speed", "us", "most", "why"} or {"ok": false, "why": "..."}
+//   plugin -> Lua  "viceflight:landed" the flight in numbers, once it is over
+//
+// Inside a bigger mod's plugin (ViceFlight.h) its build may name these two: the DLL, for the log, and what the messages
+// begin with, so that a separate Vice Flight that is still there isn't spoken to.
+#ifndef VF_PLUGIN
+#define VF_PLUGIN "ViceFlight.asi"
+#endif
+#ifndef VF_EVENTS
+#define VF_EVENTS "viceflight:"
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#ifdef _WIN32
+#include <psapi.h>  // (for the shape of PSAPI_WORKING_SET_EX_INFORMATION alone: nothing of psapi.dll is used)
+#endif
+
+#include <atomic>
+#include <cmath>
+#include <cstdarg>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <initializer_list>
+
+#include "ViceFlight.h"
+#include "airfx.h"
+#include "version.h"
+
+namespace {
+
+using airfx::kDeg;
+using airfx::Vec;
+
+#pragma pack(push, 1)
+struct Ent {  // a script entity: two 8-byte cells in GTA VI
+    uint64_t a, b;
+    bool valid() const { return a || b; }
+    bool operator==(const Ent& o) const { return a == o.a && b == o.b; }
+};
+#pragma pack(pop)
+static_assert(sizeof(Ent) == 16, "a script entity is 16 bytes");
+
+using ScriptRegisterFn = void (*)(HMODULE, void (*)());
+using ScriptUnregisterFn = void (*)(HMODULE);
+using ScriptWaitFn = void (*)(DWORD);
+using NativeInitFn = void (*)(uint64_t);
+using NativePushFn = void (*)(uint64_t);
+using NativeCallFn = uint64_t* (*)();
+using EventHandler = void (*)(const char*, const char*, void*);
+using EventSubscribeFn = int (*)(HMODULE, const char*, EventHandler, void*);
+using EventEmitFn = BOOL (*)(const char*, const char*);
+using LogLineFn = void (*)(const char*);
+using UnloadHandlerRegisterFn = void (*)(HMODULE, void (*)());
+using HookVersionFn = uint32_t (*)();
+using GameBaseFn = void* (*)();
+using MemReadFn = BOOL (*)(const void*, void*, size_t);
+using GameVersionFn = uint32_t (*)();
+using GameBuildNameFn = int (*)(char*, int);
+
+ScriptRegisterFn pScriptRegister;
+ScriptUnregisterFn pScriptUnregister;
+ScriptWaitFn pWait;
+NativeInitFn pInit;
+NativePushFn pPush;
+NativeCallFn pCall;
+EventSubscribeFn pSubscribe;
+EventEmitFn pEmit;
+LogLineFn pLog;
+UnloadHandlerRegisterFn pUnloadHandlerRegister;
+HookVersionFn pHookVersion;
+GameBaseFn pGameBase;
+MemReadFn pMemRead;
+GameVersionFn pGameVersion;
+GameBuildNameFn pGameBuildName;
+
+HMODULE g_module;
+constexpr int kProtocol = 1;  // the version in "viceflight:plugin"
+
+void log(const char* fmt, ...) {
+    if (!pLog) return;
+    char line[640] = VF_PLUGIN ": ";
+    const size_t n = strlen(line);
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(line + n, sizeof(line) - n, fmt, ap);
+    va_end(ap);
+    pLog(line);
+}
+
+// ---- the game's memory, read on every frame -------------------------------------------------------------------------
+// As Vice Shift does it, for the reason found there: ViceHook's guarded read asks Windows about the pages on every call,
+// which can take up to a millisecond where the game keeps its things. So Windows is asked the quick way first (are these
+// one or two pages in the working set and readable: K32QueryWorkingSetEx, under a microsecond), and the block is copied
+// as it is. No, or not known: ViceHook's guarded read, and its yes stands for that place and those pages for kPeekMs.
+constexpr ULONGLONG kPeekMs = 2000, kPeekApart = 170;
+struct Peek {  // one place in this code that reads; one thread at a time
+    uintptr_t first = 0, last = 0;  // the pages found readable
+    ULONGLONG at = 0;               // and when
+};
+
+inline int64_t perfNow() {
+    LARGE_INTEGER t;
+    QueryPerformanceCounter(&t);
+    return t.QuadPart;
+}
+double perfUs() {  // microseconds in a tick of that timer
+    static double us = 0;
+    LARGE_INTEGER f;
+    if (!(us > 0) && QueryPerformanceFrequency(&f) && f.QuadPart > 0) us = 1e6 / double(f.QuadPart);
+    return us;
+}
+
+using PagesFn = BOOL(WINAPI*)(HANDLE, PVOID, DWORD);  // from kernel32 by name (Windows 7 on)
+PagesFn pPages;
+constexpr DWORD kReadable = PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE |
+                            PAGE_EXECUTE_WRITECOPY;
+bool pagesThere(uintptr_t first, uintptr_t last) {
+    if (!pPages || last - first > 1) return false;
+    PSAPI_WORKING_SET_EX_INFORMATION ws[2];
+    memset(ws, 0, sizeof(ws));
+    const DWORD count = static_cast<DWORD>(last - first + 1);
+    for (DWORD i = 0; i < count; i++) ws[i].VirtualAddress = reinterpret_cast<void*>((first + i) << 12);
+    if (!pPages(GetCurrentProcess(), ws, count * static_cast<DWORD>(sizeof(ws[0])))) return false;
+    for (DWORD i = 0; i < count; i++) {
+        const auto& v = ws[i].VirtualAttributes;
+        const DWORD protection = static_cast<DWORD>(v.Win32Protection);
+        if (!v.Valid || v.LargePage || v.Bad || !(protection & kReadable) || (protection & (PAGE_GUARD | PAGE_NOACCESS)))
+            return false;
+    }
+    return true;
+}
+bool peek(Peek& k, const void* from, void* out, size_t n) {
+    const auto a = reinterpret_cast<uintptr_t>(from);
+    if (a < 0x10000 || !n || a + n < a) return false;
+    const uintptr_t first = a >> 12, last = (a + n - 1) >> 12;
+    const ULONGLONG now = GetTickCount64();
+    // (each place asks the long way at its own pace, so that no frame waits for several of them)
+    const ULONGLONG every = kPeekMs + kPeekApart * ((reinterpret_cast<uintptr_t>(&k) / sizeof(Peek)) % 8);
+    if ((first == k.first && last == k.last && now - k.at < every) || pagesThere(first, last)) {
+        memcpy(out, from, n);
+        return true;
+    }
+    const bool ok = pMemRead(from, out, n);
+    if (ok) k.first = first, k.last = last, k.at = now;
+    else k = Peek{};
+    return ok;
+}
+
+// ---- natives, by the ids in ViceHook's natives.h. Script thread only.
+
+Ent playerPed() {
+    pInit(0x6471F11FF69D8A77ull);  // PLAYER::PLAYER_PED_ID
+    const uint64_t* r = pCall();
+    return Ent{r[0], r[1]};
+}
+Ent vehicleOf(Ent ped) {
+    pInit(0xE5D157829F6B52FEull);  // PED::GET_VEHICLE_PED_IS_USING
+    pPush(ped.a), pPush(ped.b), pPush(0);
+    const uint64_t* r = pCall();
+    return Ent{r[0], r[1]};
+}
+Ent driverOf(Ent craft) {
+    pInit(0x8F49AC9944BF22DDull);  // VEHICLE::GET_PED_IN_VEHICLE_SEAT, seat -1
+    pPush(craft.a), pPush(craft.b), pPush(0xFFFFFFFFull);
+    const uint64_t* r = pCall();
+    return Ent{r[0], r[1]};
+}
+
+// ---- the game, build 1.0.2.1 ----------------------------------------------------------------------------------------
+// The facts (where the hand-off is, a frame's fields, the director) are Low Cam's by honker, albert7971's first-person
+// mod's, fp-drivecam's and ViceHook's own; the code here is ours. docs/HOW-IT-WORKS.md names what comes from where.
+constexpr uint32_t kBuildStamp = 1794606036u;  // the executable's PE timestamp: Xbox Series 1.0.2.1
+constexpr uintptr_t kImageSize = 0x0B06D000;
+constexpr uintptr_t kHandOff = 0x00F51CB0;     // the function the finished frame goes to, the frame in rcx
+const uint8_t kHandOffHead[9] = {0x56, 0x57, 0x48, 0x81, 0xEC, 0xF8, 0x00, 0x00, 0x00};
+constexpr uintptr_t kManagerCall = 0x00C6CB20;  // the camera manager's call to it, and what leads up to the call:
+const uint8_t kManagerLead[8] = {0x48, 0x8D, 0x8C, 0x24, 0xD0, 0x01, 0x00, 0x00};  // lea rcx, [rsp+1D0h]: its own copy
+constexpr uintptr_t kDirector = 0x099FECE8;    // a pointer to the gameplay director; the frame it made at +0x180
+constexpr size_t kDirectorFrame = 0x180;
+constexpr size_t kLens = 0x50;                 // in a frame, after the pose: the field of view, degrees
+constexpr size_t kBody = 0x40;                 // in a CVehicle: its pose
+constexpr uintptr_t kGuidToVehicle = 0x004372D0;
+constexpr uintptr_t kViewState = 0x05047900, kViewStateVtable = 0x065B7D70;
+constexpr size_t kViewMode = 0x98;             // int32: 0 third person, 2 first person
+constexpr uintptr_t kGameMs = 0x0ABBEF40, kGameStep = 0x0ABBEF4C;  // the game's timer, and this frame's length on it (s)
+
+#define VF_MS_ABI __attribute__((ms_abi))  // (the game's calling convention; the tests run this on Linux)
+using GuidToVehicleFn = void* (*)(const Ent*);
+
+struct Packed {  // a place as the game keeps it: metres inside a 32 m square, and which square
+    float x, y, z;
+    int16_t sx, sy;
+};
+struct Axis {
+    float x, y, z, pad;
+    Vec vec() const { return {x, y, z}; }
+    void set(Vec v) { x = v.x, y = v.y, z = v.z; }
+};
+struct Pose {  // the same in a frame (+0) and in a vehicle (+0x40)
+    Axis right, forward, up;
+    Packed at;
+};
+static_assert(sizeof(Pose) == 0x40, "three axes and a packed place");
+
+bool sound(const Pose& p) {
+    for (const Axis* a : {&p.right, &p.forward, &p.up}) {
+        const float n = airfx::dot(a->vec(), a->vec());
+        if (!(n > 0.8f && n < 1.2f)) return false;  // (not a number fails too)
+    }
+    return std::fabs(airfx::dot(p.right.vec(), p.forward.vec())) < 0.05f && std::isfinite(p.at.x) &&
+           std::isfinite(p.at.y) && std::isfinite(p.at.z);
+}
+// Moves a place by D metres. The square changes only when the place leaves it.
+Packed moved(Packed p, Vec d) {
+    const auto along = [](float& v, int16_t& square, float by) {
+        const bool inside = v >= 0;
+        v += by;
+        while (v >= 32) v -= 32, square++;
+        while (v < (inside ? 0 : -32)) v += 32, square--;
+    };
+    along(p.x, p.sx, d.x), along(p.y, p.sy, d.y);
+    p.z += d.z;
+    return p;
+}
+// From one place to another, metres.
+Vec between(const Packed& from, const Packed& to) {
+    return {to.x - from.x + 32.f * float(to.sx - from.sx), to.y - from.y + 32.f * float(to.sy - from.sy), to.z - from.z};
+}
+
+// ---- the mod's word: written on the script thread, read on the game's camera thread --------------------------------
+
+constexpr uint32_t kStaleMs = 500;  // of the game's time: a word older than this no longer counts
+struct Word {
+    int kind = 0;  // 1 a helicopter, 2 a plane
+    bool on = false, looking = false;
+    float height = -1;
+    uint32_t ms = 0, count = 0;  // the game's time when it came; which one it is
+    airfx::Settings set;
+};
+Word g_word;
+airfx::Settings g_set[2] = {airfx::helicopter(), airfx::plane()};  // (script thread)
+std::atomic_flag g_wordLock = ATOMIC_FLAG_INIT, g_busy = ATOMIC_FLAG_INIT;
+Word word() {
+    while (g_wordLock.test_and_set(std::memory_order_acquire)) {}
+    const Word w = g_word;
+    g_wordLock.clear(std::memory_order_release);
+    return w;
+}
+
+std::atomic<ULONGLONG> g_stateAt{0}, g_driftAt{0};  // when the mod last spoke; when a drift camera was last up
+std::atomic<uint8_t*> g_craft{nullptr};             // the CVehicle the player flies, from the script thread
+std::atomic<ULONGLONG> g_craftAt{0};                // when that was last looked up
+std::atomic<bool> g_first{false};                   // the game is in first person
+std::atomic<bool> g_fed{false};                     // our camera came back in as the game's own: not again this load
+constexpr ULONGLONG kVouchMs = 200;                 // looked up no longer ago than this: it is there
+
+// Why a frame was left as the game made it. The words are in kWhy; the numbers are the tally's.
+enum Why : int { PLACED, OFF, NO_CRAFT, NOT_SHOWN, FIRST_PERSON, BEHIND_IT_NOT, DRIFT_CAM, UNSOUND, FED, OTHER_CALL, WHYS };
+const char* const kWhy[WHYS] = {"placed", "camera off", "no aircraft", "another camera shows", "first person",
+                                "the camera isn't behind the aircraft", "the drift camera is on", "unreadable",
+                                "stood down", "another caller"};
+
+struct Tally {  // one flight in numbers
+    std::atomic<uint32_t> frames{0}, by[WHYS]{};
+    std::atomic<int64_t> ticks{0}, most{0};
+    std::atomic<uint32_t> slow{0};  // frames over 50 microseconds
+    void clear() {
+        frames = 0, ticks = 0, most = 0, slow = 0;
+        for (auto& b : by) b = 0;
+    }
+} g_tally;
+std::atomic<float> g_share{0.f}, g_low{0.f}, g_fast{0.f}, g_speed{0.f};  // for the menu
+std::atomic<int> g_lastWhy{OFF};
+
+// ---- on every drawn frame ------------------------------------------------------------------------------------------
+
+struct Flyer {  // the game's camera thread's own (g_busy)
+    airfx::Rule rule;
+    uint8_t* craft = nullptr;
+    Packed was{};
+    uint32_t ms = 0, wordCount = 0;
+    float gap = 0, ground = 0;
+    bool live = false, ground_ = false;
+    Peek atCraft, atDirector;
+    void stop() {
+        rule.reset(), craft = nullptr, live = ground_ = false;
+        g_share.store(0.f, std::memory_order_relaxed);
+    }
+} g_flyer;
+
+// FRAME is the camera manager's own copy of the finished frame, on its stack: there and writable for the whole call.
+Why placeCamera(uint8_t* frame, uintptr_t from) {
+    Flyer& k = g_flyer;
+    auto* base = static_cast<uint8_t*>(pGameBase());
+    // The manager's call alone. (A caller outside the game's image is another mod that led the same call through itself
+    // after us and passes the frame on; whether it is still the gameplay camera's is seen below.)
+    const uintptr_t at = from - reinterpret_cast<uintptr_t>(base);
+    if (at != kManagerCall + 5 && at < kImageSize) return OTHER_CALL;
+    uint8_t* const craft = g_craft.load(std::memory_order_acquire);
+    if (craft != k.craft) k.stop(), k.craft = craft, k.atCraft = Peek{};
+    const Word w = word();
+    uint32_t ms;
+    float step, lens;
+    memcpy(&ms, base + kGameMs, 4), memcpy(&step, base + kGameStep, 4);
+
+    Pose game, body, shown;
+    memcpy(&game, frame, sizeof(game)), memcpy(&lens, frame + kLens, 4);
+    if (GetTickCount64() - g_craftAt.load(std::memory_order_relaxed) > kVouchMs) k.atCraft = Peek{};
+    if (!sound(game) || !peek(k.atCraft, craft + kBody, &body, sizeof(body)) || !sound(body)) return k.stop(), UNSOUND;
+
+    // Is this the gameplay camera's frame? Then it is where the director's own is. Another camera coming in is a frame
+    // that leaves it bit by bit, and ours goes with it, eased; a cut is a jump, and ends ours at once.
+    uint64_t director = 0;
+    memcpy(&director, base + kDirector, 8);  // (a cell of the game's own image, read when the hook went in)
+    const bool there = peek(k.atDirector, reinterpret_cast<uint8_t*>(director) + kDirectorFrame, &shown, sizeof(shown));
+    const Vec gapV = there ? between(shown.at, game.at) : Vec{999, 0, 0};
+    const float gap = std::min(airfx::length(gapV), 9999.f);
+    const bool gameplay = gap < (k.live ? 0.5f : 0.25f);  // (a shake may be put on top of the director's own)
+    if (k.live && !(std::fabs(gap - k.gap) < 2)) k.stop(), k.craft = craft;  // a cut
+    k.gap = gap;
+
+    airfx::Frame f;
+    f.right = game.right.vec(), f.forward = game.forward.vec(), f.up = game.up.vec(), f.lens = lens;
+    f.to = between(game.at, body.at);
+    f.aRight = body.right.vec(), f.aForward = body.forward.vec();
+    const float dist = airfx::length(f.to), ahead = airfx::dot(f.to, f.forward);
+    const bool inside = !(ahead > 2.5f);                                  // (a cockpit's or a nose's camera, or one ahead)
+    const bool behind = !inside && dist < 250 && ahead > dist * 0.766f;  // (within 40 degrees of the middle)
+    const bool first = g_first.load(std::memory_order_relaxed);
+
+    Why why = PLACED;
+    if (g_fed.load(std::memory_order_relaxed)) why = FED;
+    else if (!w.on || ms - w.ms > kStaleMs) why = OFF;
+    else if (first) why = FIRST_PERSON;
+    else if (!gameplay) why = NOT_SHOWN;
+    else if (!behind) why = BEHIND_IT_NOT;
+    else if (GetTickCount64() - g_driftAt.load(std::memory_order_relaxed) < 1000) why = DRIFT_CAM;
+    if (k.live && (first || inside)) k.stop(), k.craft = craft;
+
+    // the time since the last frame: the game's own step, or its timer when a frame was missed in between
+    const uint32_t passed = k.live ? ms - k.ms : 0;
+    if (k.live && passed > 2000) k.stop(), k.craft = craft;
+    if (k.live && passed) {
+        f.dt = std::isfinite(step) && step >= 0.0005f && step <= 0.25f ? step : float(passed) * 0.001f;
+        if (float(passed) > f.dt * 1500.f + 1.5f) f.dt = float(passed) * 0.001f;
+        f.moved = between(k.was, body.at);
+    }
+    k.ms = ms, k.was = body.at, k.live = true;
+    // The height over the ground comes ten times a second: what is kept is the ground's own, so that it goes on
+    // between two of them.
+    if (w.count != k.wordCount) k.wordCount = w.count, k.ground_ = w.height >= 0, k.ground = body.at.z - w.height;
+    f.height = k.ground_ ? std::max(body.at.z - k.ground, 0.f) : -1.f;
+    f.looking = w.looking, f.wanted = why == PLACED;
+
+    const airfx::Shot o = k.rule.step(f, w.set);
+    if (k.rule.fed()) g_fed.store(true, std::memory_order_relaxed);
+    bool wrote = false;
+    if (o.changed) {
+        Pose out = game;
+        out.right.set(o.right), out.forward.set(o.forward), out.up.set(o.up);
+        out.at = moved(game.at, f.to - o.to);
+        if (sound(out) && std::isfinite(o.lens)) {
+            memcpy(frame, &out, sizeof(out));
+            if (o.lens != lens) memcpy(frame + kLens, &o.lens, 4);
+            wrote = true;
+        }
+    }
+    g_share.store(k.rule.weight(), std::memory_order_relaxed), g_low.store(k.rule.low(), std::memory_order_relaxed);
+    g_fast.store(k.rule.fast(), std::memory_order_relaxed), g_speed.store(k.rule.speed(), std::memory_order_relaxed);
+    return o.changed && !wrote ? UNSOUND : why;
+}
+
+std::atomic<int> g_inside{0};  // threads in onFrame now
+VF_MS_ABI void onFrame(uint8_t* frame, uintptr_t from) {
+    if (!g_craft.load(std::memory_order_relaxed)) return;  // not flying: that was all
+    g_inside.fetch_add(1);
+    if (frame && !g_busy.test_and_set(std::memory_order_acquire)) {
+        const int64_t t0 = perfNow();
+        // (looked at again: from here on onUnload waits for this thread)
+        const Why why = g_craft.load(std::memory_order_acquire) ? placeCamera(frame, from) : NO_CRAFT;
+        const int64_t took = perfNow() - t0;
+        g_tally.by[why].fetch_add(1, std::memory_order_relaxed);
+        if (why != OTHER_CALL && why != NO_CRAFT) {
+            g_tally.frames.fetch_add(1, std::memory_order_relaxed), g_tally.ticks.fetch_add(took, std::memory_order_relaxed);
+            if (took > g_tally.most.load(std::memory_order_relaxed)) g_tally.most.store(took, std::memory_order_relaxed);
+            if (double(took) * perfUs() > 50) g_tally.slow.fetch_add(1, std::memory_order_relaxed);
+            g_lastWhy.store(why, std::memory_order_relaxed);
+        }
+        g_busy.clear(std::memory_order_release);
+    }
+    g_inside.fetch_sub(1);
+}
+
+// ---- the hook ------------------------------------------------------------------------------------------------------
+// The manager's call (E8 and how far to go) is pointed at this thunk, and back when the plugin goes. The thunk keeps
+// every register the hand-off may read, hands the frame and the address the call returns to to onFrame, and jumps on to
+// where the call went before, with the manager's own return address still on the stack. So the hand-off itself never
+// runs from this module's code. The thunk's two pages (its code; and two cells, onFrame's address and the hand-off's)
+// stay for the life of the process: a thread may be on its way through.
+//
+// ViceHook's hookInstall on the hand-off itself was the way up to 0.1.2. On the first PC it was tried on, ViceHook 0.24.0
+// answered 0 and not why. This way needs nothing of ViceHook's but its guarded read.
+constexpr size_t kThunkPages = 8192, kCellAt = 4096, kRetAt = kCellAt - 1;
+void frameThunk(uint8_t* out) {
+    uint8_t* p = out;
+    const auto put = [&](std::initializer_list<uint8_t> bytes) { for (uint8_t b : bytes) *p++ = b; };
+    put({0x9C, 0x50, 0x51, 0x52, 0x41, 0x50, 0x41, 0x51, 0x41, 0x52, 0x41, 0x53});  // pushfq; push rax rcx rdx r8-r11
+    put({0x48, 0x81, 0xEC, 0x88, 0, 0, 0});                                         // sub rsp, 88h: the stack aligned
+    for (int x = 0; x < 6; x++) put({0xF3, 0x0F, 0x7F, uint8_t(0x44 | x << 3), 0x24, uint8_t(0x20 + 16 * x)});
+    put({0x48, 0x8B, 0x94, 0x24, 0xC8, 0, 0, 0});                                   // mov rdx, [rsp+C8h]: back to where
+    const auto cell = [&](size_t at) {  // [rip + how far the cell is]
+        const int32_t rel = static_cast<int32_t>(out + at - (p + 4));
+        memcpy(p, &rel, 4), p += 4;
+    };
+    put({0xFF, 0x15}), cell(kCellAt);                                               // call [onFrame]
+    for (int x = 0; x < 6; x++) put({0xF3, 0x0F, 0x6F, uint8_t(0x44 | x << 3), 0x24, uint8_t(0x20 + 16 * x)});
+    put({0x48, 0x81, 0xC4, 0x88, 0, 0, 0});
+    put({0x41, 0x5B, 0x41, 0x5A, 0x41, 0x59, 0x41, 0x58, 0x5A, 0x59, 0x58, 0x9D});
+    put({0xFF, 0x25}), cell(kCellAt + 8);                                           // jmp [the hand-off]
+    out[kRetAt] = 0xC3;  // ret: what the thunk calls once the plugin is gone
+}
+
+bool g_hookIn;
+const char* g_hookWhy;             // why it isn't in; tried once a load
+uint8_t* g_thunk;
+uint8_t g_callWas[8], g_callNow[8];  // the 8 bytes the manager's call begins, as they were and as we made them
+
+// Two pages of our own that a call at FROM can reach (2 GB either way). Null when none is free.
+uint8_t* pagesNear(const uint8_t* from) {
+    constexpr uintptr_t kGrain = 0x10000;  // Windows hands out addresses in steps of 64 KB
+    const uintptr_t mid = reinterpret_cast<uintptr_t>(from) & ~(kGrain - 1);
+    for (uintptr_t i = 1; i < 0x7000; i++)
+        for (const uintptr_t at : {mid - i * kGrain, mid + i * kGrain}) {
+            auto* p = static_cast<uint8_t*>(
+                VirtualAlloc(reinterpret_cast<void*>(at), kThunkPages, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
+            if (!p) continue;
+            const int64_t far_ = reinterpret_cast<int64_t>(p) - reinterpret_cast<int64_t>(from);
+            if (far_ > -0x7FFF0000ll && far_ < 0x7FFF0000ll) return p;
+            VirtualFree(p, 0, MEM_RELEASE);
+        }
+    return nullptr;
+}
+
+// The 8 bytes at AT from HAVE to WANT in one write, so a thread there runs the old call or the new one. AT is a multiple
+// of 8. False when they aren't HAVE (any more), or Windows won't have the code changed.
+static_assert(kManagerCall % 8 == 0, "the call lies in one 8-byte cell");
+bool swapCall(uint8_t* at, const uint8_t* have, const uint8_t* want) {
+    LONG64 from, to;
+    memcpy(&from, have, 8), memcpy(&to, want, 8);
+    DWORD was, tmp;
+    if (!VirtualProtect(at, 8, PAGE_EXECUTE_READWRITE, &was)) return false;
+    const LONG64 seen = InterlockedCompareExchange64(reinterpret_cast<volatile LONG64*>(at), to, from);
+    VirtualProtect(at, 8, was, &tmp);
+    FlushInstructionCache(GetCurrentProcess(), at, 8);
+    return seen == from;
+}
+
+bool knownBuild(char* said, size_t cap) {
+    const uint32_t stamp = pGameVersion ? pGameVersion() : 0;
+    char name[64] = "";
+    if (pGameBuildName) pGameBuildName(name, static_cast<int>(sizeof(name)) - 1);
+    name[sizeof(name) - 1] = 0;
+    snprintf(said, cap, "%s, timestamp %u", name[0] ? name : "a build ViceHook has no name for",
+             static_cast<unsigned>(stamp));
+    return stamp == kBuildStamp || strstr(name, "1.0.2.1") != nullptr;
+}
+
+// NULL when the hook is in, else why not (plain words, no quotes: it goes into a JSON string).
+const char* hookFrame() {
+    if (g_hookIn) return nullptr;
+    if (g_hookWhy) return g_hookWhy;
+    if (!pGameBase || !pMemRead || !(pGameVersion || pGameBuildName))
+        return g_hookWhy = "ViceHook is too old for the air camera";
+    char said[128];
+    if (!knownBuild(said, sizeof(said))) {
+        log("the air camera is known in game build 1.0.2.1 only; ViceHook says this one is %s", said);
+        return g_hookWhy = "this game build isn't 1.0.2.1, the one the air camera is known in";
+    }
+    auto* base = static_cast<uint8_t*>(pGameBase());
+    uint8_t head[9], lead[16];
+    uint64_t director;
+    if (!base || !pMemRead(base + kHandOff, head, sizeof(head)) || !pMemRead(base + kDirector, &director, 8) ||
+        !pMemRead(base + kManagerCall - 8, lead, sizeof(lead)))
+        return g_hookWhy = "the game's camera can't be read";
+    if (memcmp(lead, kManagerLead, 8) != 0 || lead[8] != 0xE8) {
+        log("the air camera can't be used: the camera manager isn't as game build 1.0.2.1 has it (%02X %02X .. %02X)",
+            lead[0], lead[1], lead[8]);
+        return g_hookWhy = "the game's camera manager isn't as build 1.0.2.1 has it";
+    }
+    for (const uintptr_t rva : {kViewState, kGuidToVehicle}) {
+        uint8_t b = 0;
+        if (!pMemRead(base + rva, &b, 1) || b == 0xCC || b == 0x00) {
+            log("the air camera can't be used: no function at +0x%llX", static_cast<unsigned long long>(rva));
+            return g_hookWhy = "a function the air camera needs isn't where build 1.0.2.1 has it";
+        }
+    }
+    uint8_t* const call = base + kManagerCall;
+    int32_t rel;
+    memcpy(&rel, lead + 9, 4);
+    uint8_t* const to = call + 5 + rel;
+    const uintptr_t toRva = reinterpret_cast<uintptr_t>(to) - reinterpret_cast<uintptr_t>(base);
+    // Another camera mod may be there already, with a jump at the hand-off's start (Low Cam, BBC First Person) or with
+    // this same call led through itself. Ours goes before it and passes the frame on, so both work.
+    const bool led = toRva >= kImageSize, jump = head[0] == 0xE9 || (head[0] == 0xFF && head[1] == 0x25);
+    if (!led && toRva != kHandOff) {
+        log("the air camera can't be used: the camera manager's call goes to +0x%llX, not to the hand-off",
+            static_cast<unsigned long long>(toRva));
+        return g_hookWhy = "the game's camera manager isn't as build 1.0.2.1 has it";
+    }
+    if (!jump && memcmp(head, kHandOffHead, sizeof(head)) != 0) {
+        log("the air camera can't be used: the game's hand-off isn't as build 1.0.2.1 has it (%02X %02X %02X %02X %02X)",
+            head[0], head[1], head[2], head[3], head[4]);
+        return g_hookWhy = "the game's camera hand-off isn't as build 1.0.2.1 has it";
+    }
+    if (!g_thunk) {
+        uint8_t* const pages = pagesNear(call);
+        if (!pages) {
+            log("the air camera can't be used: no free memory within 2 GB of the game's camera manager");
+            return g_hookWhy = "no memory near the game for the air camera";
+        }
+        frameThunk(pages);
+        DWORD was;
+        if (!VirtualProtect(pages, kCellAt, PAGE_EXECUTE_READ, &was)) {
+            VirtualFree(pages, 0, MEM_RELEASE);
+            log("the air camera can't be used: Windows won't let its code run");
+            return g_hookWhy = "Windows won't let the air camera's code run";
+        }
+        FlushInstructionCache(GetCurrentProcess(), pages, kCellAt);
+        g_thunk = pages;
+    }
+    void* const cells[2] = {reinterpret_cast<void*>(&onFrame), to};
+    memcpy(g_thunk + kCellAt, cells, sizeof(cells));
+    memcpy(g_callWas, lead + 8, 8), memcpy(g_callNow, g_callWas, 8);
+    rel = static_cast<int32_t>(g_thunk - (call + 5));
+    memcpy(g_callNow + 1, &rel, 4);
+    if (!swapCall(call, g_callWas, g_callNow)) {
+        log("the air camera can't be used: the camera manager's call can't be changed");
+        return g_hookWhy = "the game's code can't be changed";
+    }
+    g_hookIn = true;
+    log("the air camera is ready (%s)%s", said,
+        led || jump ? "; another mod's hook on the game's camera goes on after it" : "");
+    return nullptr;
+}
+
+// ---- events (script thread) ----------------------------------------------------------------------------------------
+
+double field(const char* json, const char* key, double fallback) {
+    char k[32];
+    snprintf(k, sizeof(k), "\"%s\":", key);
+    const char* p = strstr(json, k);
+    if (!p) return fallback;
+    char* end = nullptr;
+    const double v = strtod(p + strlen(k), &end);
+    return end != p + strlen(k) && std::isfinite(v) ? v : fallback;
+}
+
+std::atomic<bool> g_say{false};
+std::atomic<int> g_kind{0};
+
+void sayHello() {
+    char json[96];
+    snprintf(json, sizeof(json), "{\"version\":%d,\"build\":\"%s\"}", kProtocol, MG_VERSION_STR);
+    pEmit(VF_EVENTS "plugin", json);
+}
+void onHello(const char*, const char*, void*) { sayHello(); }
+
+void onState(const char*, const char* json, void*) {
+    if (!json) return;
+    Word w;
+    const int kind = static_cast<int>(field(json, "kind", 0));
+    w.kind = kind == 1 || kind == 2 ? kind : 0;
+    w.on = w.kind && field(json, "on", 0) > 0, w.looking = field(json, "look", 0) > 0;
+    w.height = static_cast<float>(std::clamp(field(json, "high", -1), -1.0, 5000.0));
+    if (pGameBase) memcpy(&w.ms, static_cast<uint8_t*>(pGameBase()) + kGameMs, 4);
+    if (w.kind) w.set = g_set[w.kind - 1];
+    while (g_wordLock.test_and_set(std::memory_order_acquire)) {}
+    w.count = g_word.count + 1;
+    if (!w.kind) w.set = g_word.set;  // (on the way out the picture stays the one it was)
+    g_word = w;
+    g_wordLock.clear(std::memory_order_release);
+    g_kind = w.kind, g_say = field(json, "say", 0) > 0;
+    g_stateAt.store(GetTickCount64(), std::memory_order_relaxed);
+}
+
+// The picture for one kind of aircraft; what isn't named stays at its starting value. Each is held to what makes sense.
+void onSet(const char*, const char* json, void*) {
+    if (!json) return;
+    const int kind = static_cast<int>(field(json, "kind", 0));
+    if (kind != 1 && kind != 2) return;
+    airfx::Settings s = kind == 1 ? airfx::helicopter() : airfx::plane();
+    const auto number = [json](float& v, const char* name, float low, float high, float unit = 1) {
+        v = std::clamp(static_cast<float>(field(json, name, double(v / unit))), low, high) * unit;
+    };
+    number(s.look, "look", -10, 40, kDeg), number(s.below, "below", -10, 25, kDeg), number(s.back, "back", 0.5f, 3);
+    number(s.lowLook, "low_look", -10, 60, kDeg), number(s.lowBelow, "low_below", -10, 25, kDeg);
+    number(s.lowHigh, "low_high", 1, 300), number(s.lowFull, "low_full", 0, 300);
+    number(s.lowFast, "low_fast", 1, 200), number(s.lowSlow, "low_slow", 0, 200);
+    number(s.fastLook, "fast_look", -10, 40, kDeg), number(s.fastBack, "fast_back", 0.5f, 2.5f);
+    number(s.fastLens, "fast_lens", 0, 25);
+    number(s.fastFrom, "fast_from", 0, 300), number(s.fastFull, "fast_full", 1, 400);
+    number(s.climb, "climb", 0, 1), number(s.climbMost, "climb_most", 0, 30, kDeg);
+    number(s.bank, "bank", 0, 1);
+    number(s.shake, "shake", 0, 1);
+    number(s.tiltTime, "tilt_time", 0.05f, 3), number(s.placeTime, "place_time", 0.1f, 5);
+    g_set[kind - 1] = s;
+    while (g_wordLock.test_and_set(std::memory_order_acquire)) {}
+    if (g_word.kind == kind) g_word.set = s;
+    g_wordLock.clear(std::memory_order_release);
+}
+
+// ViceUnleashed, and Vice Shift by itself, say where their drift camera is to be ("on": 1) while they have it up: then
+// that is the camera. (An aircraft that isn't on their lists is a car to them.)
+void onDriftCam(const char*, const char* json, void*) {
+    if (json && strstr(json, "\"on\":1")) g_driftAt.store(GetTickCount64(), std::memory_order_relaxed);
+}
+
+// ---- the script ----------------------------------------------------------------------------------------------------
+
+// The view: true in first person. False when it can't be told, as while the game loads.
+bool firstPerson() {
+    auto* base = static_cast<uint8_t*>(pGameBase());
+    auto* view = reinterpret_cast<uint8_t* (*)()>(base + kViewState)();
+    static Peek atKind, atMode;
+    uint64_t vtable = 0;
+    int32_t mode = 0;
+    return view && peek(atKind, view, &vtable, 8) && vtable == reinterpret_cast<uint64_t>(base + kViewStateVtable) &&
+           peek(atMode, view + kViewMode, &mode, 4) && mode == 2;
+}
+
+struct Flight {  // (script thread)
+    bool on = false;
+    ULONGLONG saidAt = 0;
+    bool saidFed = false;
+} g_flight;
+
+// The flight is over: its numbers, for the log and for the mod.
+void land() {
+    if (!g_flight.on) return;
+    g_craft.store(nullptr, std::memory_order_release);
+    g_flight.on = false;
+    const uint32_t frames = g_tally.frames.load(), placed = g_tally.by[PLACED].load();
+    if (!frames) return;
+    const double us = double(g_tally.ticks.load()) * perfUs() / frames, most = double(g_tally.most.load()) * perfUs();
+    char rest[256] = "";
+    size_t n = 0;
+    for (int i = PLACED + 1; i < WHYS && n + 48 < sizeof(rest); i++)
+        if (const uint32_t c = g_tally.by[i].load())
+            n += static_cast<size_t>(snprintf(rest + n, sizeof(rest) - n, "%s%s %u", n ? ", " : "", kWhy[i],
+                                              static_cast<unsigned>(c)));
+    log("a flight of %u frames: the camera placed on %u of them, %.2f us a frame (the most %.1f, over 50 us: %u)%s%s%s",
+        static_cast<unsigned>(frames), static_cast<unsigned>(placed), us, most,
+        static_cast<unsigned>(g_tally.slow.load()), rest[0] ? "; not: " : "", rest, "");
+    char json[480];
+    snprintf(json, sizeof(json), "{\"frames\":%u,\"placed\":%u,\"us\":%.2f,\"most\":%.1f,\"slow\":%u,\"rest\":\"%s\"}",
+             static_cast<unsigned>(frames), static_cast<unsigned>(placed), us, most,
+             static_cast<unsigned>(g_tally.slow.load()), rest);
+    pEmit(VF_EVENTS "landed", json);
+}
+
+void flyTick(ULONGLONG now) {
+    const char* why = hookFrame();
+    uint8_t* body = nullptr;
+    if (!why) {
+        const Ent me = playerPed();
+        const Ent craft = me.valid() ? vehicleOf(me) : Ent{};
+        if (craft.valid() && driverOf(craft) == me) {
+            auto find = reinterpret_cast<GuidToVehicleFn>(static_cast<uint8_t*>(pGameBase()) + kGuidToVehicle);
+            body = static_cast<uint8_t*>(find(&craft));
+        }
+        g_first.store(body && firstPerson(), std::memory_order_relaxed);
+    }
+    if (body && !g_flight.on) g_tally.clear(), g_flight.on = true;
+    if (!body) land();
+    g_craftAt.store(now, std::memory_order_relaxed);
+    g_craft.store(body, std::memory_order_release);
+    if (g_fed.load(std::memory_order_relaxed) && !g_flight.saidFed) {
+        g_flight.saidFed = true;
+        log("the game took the air camera's place as its own: stood down until the game is started again (tell the "
+            "author: this build works differently from what is known)");
+    }
+    if (!g_say.load() || now - g_flight.saidAt < 500) return;
+    g_flight.saidAt = now;
+    char json[256];
+    if (why) {
+        snprintf(json, sizeof(json), "{\"ok\":false,\"why\":\"%s\"}", why);
+    } else {
+        const uint32_t frames = g_tally.frames.load();
+        const int last = body ? g_lastWhy.load() : int(NO_CRAFT);
+        snprintf(json, sizeof(json),
+                 "{\"ok\":true,\"frames\":%u,\"placed\":%u,\"share\":%.2f,\"low\":%.2f,\"fast\":%.2f,\"speed\":%.1f,"
+                 "\"us\":%.2f,\"most\":%.1f,\"why\":\"%s\"}", static_cast<unsigned>(frames),
+                 static_cast<unsigned>(g_tally.by[PLACED].load()), double(g_share.load()), double(g_low.load()),
+                 double(g_fast.load()), double(g_speed.load()),
+                 frames ? double(g_tally.ticks.load()) * perfUs() / frames : 0.0, double(g_tally.most.load()) * perfUs(),
+                 kWhy[last]);
+    }
+    pEmit(VF_EVENTS "flying", json);
+}
+
+// The hook out, and no thread of the game's left in this module's code. (The thunk stays, and jumps on.)
+void unhook() {
+    g_craft.store(nullptr, std::memory_order_release);
+    if (!g_hookIn) return;
+    g_hookIn = false;
+    // Another mod may have led the call through itself since: then its way goes on through the thunk, and the call isn't
+    // ours to put back. So the thunk itself lets go of this module too.
+    if (!swapCall(static_cast<uint8_t*>(pGameBase()) + kManagerCall, g_callNow, g_callWas))
+        log("another mod has the camera manager's call now: left as it is, and out of its way");
+    __atomic_store_n(reinterpret_cast<uint8_t**>(g_thunk + kCellAt), g_thunk + kRetAt, __ATOMIC_SEQ_CST);
+    for (int i = 0; i < 200 && g_inside.load() > 0; i++) Sleep(1);
+    Sleep(30);
+}
+// Runs on the script thread just before a plugin reload unloads this module.
+void onUnload() { unhook(); }
+
+// One look at things; how long to wait for the next. The pause menu and the map hold the game's scripts, this one and the
+// mod's: after a gap the mod gets a second to speak again before the flight counts as over, or the picture would jump to
+// the game's and back each time.
+DWORD scriptTick(ULONGLONG now) {
+    static ULONGLONG was;
+    static bool listening;
+    if (g_flight.on && now - was > 400) g_stateAt.store(now, std::memory_order_relaxed);
+    was = now;
+    if (g_kind.load() && now - g_stateAt.load(std::memory_order_relaxed) < 1000) {
+        if (!listening) {
+            listening = true;
+            for (const char* e : {"viceunleashed:chase", "viceshift:chase"}) pSubscribe(g_module, e, onDriftCam, nullptr);
+        }
+        flyTick(now);
+        return 50;
+    }
+    land();
+    return 100;  // not flying: ten looks a second at one number
+}
+
+void scriptMain() {
+    pSubscribe(g_module, VF_EVENTS "state", onState, nullptr);
+    pSubscribe(g_module, VF_EVENTS "set", onSet, nullptr);
+    pSubscribe(g_module, VF_EVENTS "hello", onHello, nullptr);
+    if (pUnloadHandlerRegister) pUnloadHandlerRegister(g_module, onUnload);
+    const uint32_t hv = pHookVersion ? pHookVersion() : 0;
+    log("the air camera is loaded (%s, under ViceHook %u.%u.%u)", MG_VERSION_STR, static_cast<unsigned>((hv >> 16) & 0xFF),
+        static_cast<unsigned>((hv >> 8) & 0xFF), static_cast<unsigned>(hv & 0xFF));
+    sayHello();
+    for (;;) pWait(scriptTick(GetTickCount64()));
+}
+
+bool resolve() {
+    HMODULE vh = GetModuleHandleW(L"ViceHook.dll");
+    if (!vh) return false;
+    auto get = [&](const char* n) { return reinterpret_cast<void*>(GetProcAddress(vh, n)); };
+    pLog = reinterpret_cast<LogLineFn>(get("logLine"));
+    // (this module has a script already, the cars' and bikes': ViceHook has a call of its own for one more)
+    pScriptRegister = reinterpret_cast<ScriptRegisterFn>(get("scriptRegisterAdditionalThread"));
+    if (!pScriptRegister) pScriptRegister = reinterpret_cast<ScriptRegisterFn>(get("scriptRegister"));
+    pScriptUnregister = reinterpret_cast<ScriptUnregisterFn>(get("scriptUnregister"));
+    pWait = reinterpret_cast<ScriptWaitFn>(get("scriptWait"));
+    pInit = reinterpret_cast<NativeInitFn>(get("nativeInit"));
+    pPush = reinterpret_cast<NativePushFn>(get("nativePush64"));
+    pCall = reinterpret_cast<NativeCallFn>(get("nativeCall"));
+    pSubscribe = reinterpret_cast<EventSubscribeFn>(get("eventSubscribe"));
+    pEmit = reinterpret_cast<EventEmitFn>(get("eventEmit"));
+    pUnloadHandlerRegister = reinterpret_cast<UnloadHandlerRegisterFn>(get("unloadHandlerRegister"));
+    pHookVersion = reinterpret_cast<HookVersionFn>(get("getHookVersion"));
+    pGameBase = reinterpret_cast<GameBaseFn>(get("getGameBase"));
+    pMemRead = reinterpret_cast<MemReadFn>(get("memRead"));
+    pGameVersion = reinterpret_cast<GameVersionFn>(get("getGameVersion"));
+    pGameBuildName = reinterpret_cast<GameBuildNameFn>(get("getGameBuildName"));
+    if (HMODULE k32 = GetModuleHandleW(L"kernel32.dll"))
+        pPages = reinterpret_cast<PagesFn>(reinterpret_cast<void*>(GetProcAddress(k32, "K32QueryWorkingSetEx")));
+    if (!pScriptRegister || !pWait || !pInit || !pPush || !pCall || !pSubscribe || !pEmit) {
+        log("this ViceHook.dll lacks what the plugin needs (0.24.0 or newer): not started");
+        return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+bool viceFlightAttach(HMODULE module) {
+    g_module = module;
+    if (!resolve()) return false;
+    pScriptRegister(module, scriptMain);
+    return true;
+}
+
+void viceFlightDetach() {
+    unhook();  // in case the unload handler didn't run (an older ViceHook)
+    if (pScriptUnregister) pScriptUnregister(g_module);
+}

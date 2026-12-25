@@ -68,7 +68,7 @@ end
 H.tops = tops
 H.T = tops(68.6, 6)  -- every car gets the same gears: 6th to 247 km/h
 
-H.PLUGIN = '{"version":2,"build":"0.1.0","hooked":true,"chase":true,"rule":true,"looks":true}'
+H.PLUGIN = '{"version":2,"build":"0.1.0","hooked":true,"chase":true,"rule":true,"looks":true,"brief":true}'
 H.PLACED = '{"ok":true,"frames":30,"calls":60,"first":false,"lens":true,"far":0}'
 
 function H.sim(opts)
@@ -298,10 +298,20 @@ function H.sim(opts)
         st.hide = tonumber(e.json:match('"hide":(%d+)')) or 0
         st.wait = tonumber(e.json:match('"wait":(%d+)')) or 0
         st.with = tonumber(e.json:match('"with":(%d+)')) or 0
+        st.lead = tonumber(e.json:match('"lead":(%d+)')) or 0
+        st.mates = tonumber(e.json:match('"mates":(%d+)')) or 0
         st.states = st.states + 1
       elseif e.name == "viceunleashed:chase" then
         word = {}
         for k, n in e.json:gmatch('"(%w+)":(%-?[%d%.]+e?[%+%-]?%d*)') do word[k] = tonumber(n) end
+        if word.part == 1 then  -- (only what moves: the rest is as the last whole word had it, as in the plugin)
+          local whole = {}
+          for k, n in pairs(st.chaseWhole or {}) do whole[k] = n end
+          for k, n in pairs(word) do if k ~= "part" then whole[k] = n end end
+          word = whole
+        else
+          st.chaseWhole = word
+        end
         st.chaseWords = st.chaseWords + 1
       elseif e.name == "viceunleashed:hello" and st.plugin and i > loaded then
         again = true  -- (the mod asks who is there, as it does after a reload: the plugin says hello again)

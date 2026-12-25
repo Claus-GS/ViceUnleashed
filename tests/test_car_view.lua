@@ -10,7 +10,7 @@
 -- the phone and the game's hold menus on it. The pair the mod comes with has its own tests at the end (stock).
 local H = dofile("tests/support/carsim.lua")
 local PLUGIN = '{"version":2,"build":"1.6.0","hooked":true,"native":true,"inside":true,"back":true,"chase":true,' ..
-  '"rule":true,"looks":true}'
+  '"rule":true,"looks":true,"brief":true}'
 local UP, LEFT, RS = 1 << 11, 1 << 13, 1 << 8
 
 local function run(w, n, throttle)

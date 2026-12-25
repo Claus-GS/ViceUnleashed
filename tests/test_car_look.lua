@@ -7,7 +7,7 @@
 -- while that word is under 0.4 s old. (How the plugin does that, and the swing itself: plugin/test/hook_test.cpp.)
 local H = dofile("tests/support/carsim.lua")
 local PLUGIN = '{"version":2,"build":"1.6.0","hooked":true,"native":true,"inside":true,"back":true,"chase":true,' ..
-  '"rule":true,"looks":true}'
+  '"rule":true,"looks":true,"brief":true}'
 local RS, FIRST = 1 << 8, '{"ok":true,"first":true}'
 
 local seen  -- frames in which the game got R3 down
@@ -331,7 +331,7 @@ test("R3 pressed in the very frame the gears go to automatic is the mod's all th
   ok(behind(w), "and looks behind")
 end)
 
-test("R1 squeezed over a look behind already held is the handbrake, no switch of the view", function()
+test("R1 pressed over a look behind already held is no switch of the view", function()
   for _, first in ipairs({"R3 alone", "R1 let go as R3 went down"}) do
     local w = drive()
     fake.pad_state.rb = first ~= "R3 alone"
@@ -342,7 +342,7 @@ test("R1 squeezed over a look behind already held is the handbrake, no switch of
     ok(behind(w), first .. ": the look behind")
     fake.pad_state.rb = true
     run(w, 20)
-    ok(behind(w), first .. ": it goes on under the handbrake")
+    ok(behind(w), first .. ": it goes on")
     eq(w.count("the in-car view was switched"), 0, first .. ": no switch")
     eq(seen, 0, first .. ": and the game never got R3")
   end

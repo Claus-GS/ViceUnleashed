@@ -1,6 +1,6 @@
 # How it works
 
-ViceUnleashed is three mods on one base. How each part does its own work is written down where it was first made:
+ViceUnleashed is four mods on one base. How each part does its own work is written down where it was first made:
 [Vice Shift](https://github.com/Claus-GS/ViceShift/blob/main/docs/HOW-IT-WORKS.md) for the gears, the limiter and the
 cameras, [Vice Wheelie](https://github.com/Claus-GS/ViceWheelie/blob/main/docs/HOW-IT-WORKS.md) for the wheelies, the hop
 and the kickstart. The pace notes and the stage files are in [RALLY.md](RALLY.md). This page is about what is new here:
@@ -25,11 +25,22 @@ Each part says which buttons it wants kept from the game in this frame, and `cor
 all of them and the car's speed cap. If the messages stop, because the game is paused or the mod failed, the plugin gives
 everything back after 0.4 s.
 
+R1 is special. At the wheel with no weapon out it is the driver's middle finger, and the mod's pairs begin with it. So
+the plugin holds a fresh press of R1 back until another button of a pair comes (then the game never gets it), or until it
+is let go or 0.7 s are over (then it is the game's). With a weapon out it is never held back.
+
 ## A running stage
 
 From the start line to the finish only the driving works: shifting, the clutch, the handbrake, starting the engine, and on
 a bike the wheelies and the hop. The menu has one short page for the stage and no way to another. The start lights wait
 until the engine runs.
+
+## Helicopters and planes
+
+`flight.lua` and `plugin/flight/` are Vice Flight's own files, taken over as they are; `air.lua` is what joins them to this
+mod: its settings, its notes, its menu pages. The cars' and the bikes' side leave every aircraft alone, and the air camera
+leaves everything else alone. In the plugin it is a script of its own, with messages of its own (`viceunleashed:air_...`).
+It changes one place in the game's code, the camera manager's call at `+0x00C6CB20`, which none of the other parts use.
 
 ## When a part fails
 

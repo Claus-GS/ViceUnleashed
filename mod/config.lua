@@ -283,6 +283,15 @@ return {
                              -- mixed fog heavyfog rain thunder lightning tropical hurricane
   rally_weather_rally = "forecast", -- a rally: "forecast" (each stage its own), "keep", or one of those
 
+  -- ==== HELICOPTERS AND PLANES ======================================================================================
+  -- The air camera: the game's own camera behind an aircraft, better placed. The menu's Aircraft page has its settings.
+  air = {
+    -- camera = false,       -- the game's own camera
+    -- helicopter = {look = 9, below = 9, distance = 1.2},   -- degrees down, degrees the aircraft is under the middle,
+    -- plane = {look = -1, below = 7, distance = 1.15},       -- times as far back as the game's own
+    -- extra_helicopters = {"name"}, extra_planes = {"name"},  -- aircraft from other mods (ViceHook.log names them)
+  },
+
   -- ==== FOR REPORTS =================================================================================================
   record = false,            -- true: each wheelie and hop goes to bikelog-<model>.csv beside this file
   debug = false,             -- true: what the bike side sees, each tenth of a second, in ViceHook.log

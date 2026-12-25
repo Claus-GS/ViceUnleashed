@@ -4,7 +4,7 @@
 -- What the game gets of the pad is the plugin's mask (w.st.hide): a button's bit set there is kept from the game.
 local H = dofile("tests/support/carsim.lua")
 local PLUGIN = '{"version":2,"build":"1.6.0","hooked":true,"native":true,"inside":true,"back":true,"chase":true,' ..
-  '"rule":true,"looks":true}'
+  '"rule":true,"looks":true,"brief":true}'
 local BIT = {a = 1 << 0, b = 1 << 1, x = 1 << 2, y = 1 << 3, ls = 1 << 7, rs = 1 << 8, lb = 1 << 9, rb = 1 << 10,
   up = 1 << 11, down = 1 << 12, left = 1 << 13, right = 1 << 14}
 
@@ -210,7 +210,7 @@ test("with the pad alone: Cross on the row, then Circle and Square turned round 
   local w = drive()
   -- L1 with the arrows isn't used: down to the Buttons row with the D-pad, Cross
   menu(w)
-  for _ = 1, 5 do tap(w, "down", 1) end
+  for _ = 1, 6 do tap(w, "down", 1) end
   tap(w, "a", 2)
   tap(w, "down", 1)
   tap(w, "a", 2)
@@ -820,4 +820,60 @@ test("pad_toggle in config.lua: none, another pair, and what it can't be; key_to
   fake.press("T")
   run(w, 3)
   ok(w.logged("the gears were switched to automatic with its key"), "the key")
+end)
+
+-- ---- R1 at the wheel is the middle finger, with no weapon out ---------------------------------------------------------
+
+-- What the game says of the weapon in his hand: OUT, one is out
+local function hands(gun)
+  fake.natives["WEAPON::_GET_DEFAULT_UNARMED_WEAPON_HASH"] = function() return 0xAAAA end
+  fake.natives["WEAPON::_GET_PED_CURRENT_HELD_WEAPON"] = function() return gun.out and 0x1234 or 0 end
+  fake.natives["WEAPON::_IS_PED_CURRENT_WEAPON_HOLSTERED"] = function() return false end
+  fake.natives["WEAPON::GET_CURRENT_PED_WEAPON_ENTITY_INDEX"] = function() return gun.out and 77 or 0 end
+  fake.natives["PLAYER::GET_PLAYER_INDEX"] = function() return 0 end
+  fake.natives["PLAYER::IS_PLAYER_FREE_AIMING"] = function() return gun.aims == true end
+end
+
+test("R1 with no weapon out is held back for the mod's pairs; with one out, or when the game doesn't say, never", function()
+  local w = drive()
+  local R1, MATES = 1 << 10, BIT.lb | BIT.rs | BIT.right  -- (the menu is on R1 + right in these tests)
+  local gun = {}
+  hands(gun)
+  local says = fake.natives["WEAPON::_IS_PED_CURRENT_WEAPON_HOLSTERED"]
+  fake.natives["WEAPON::_IS_PED_CURRENT_WEAPON_HOLSTERED"] = function() return nil end
+  run(w, 20)
+  eq(w.st.lead, 0, "the game says nothing of his hands: R1 is the game's")
+  fake.natives["WEAPON::_IS_PED_CURRENT_WEAPON_HOLSTERED"] = says
+  run(w, 20)
+  eq(w.st.lead, R1, "bare hands: held back") eq(w.st.mates, MATES, "for L1, R3 and the menu's arrow")
+  fake.pad_state.rb = true
+  gun.aims = true  -- (what the game may say while R1 is down)
+  run(w, 60)
+  eq(w.st.lead, R1, "a press is seen through as it began")
+  fake.pad_state.rb, gun.aims = nil, nil
+  run(w, 20)
+  gun.out = true
+  run(w, 20)
+  eq(w.st.lead, 0, "a weapon out: a shot doesn't wait")
+  gun.out, gun.aims = nil, true
+  run(w, 20)
+  eq(w.st.lead, 0, "aiming: nor then")
+  gun.aims = nil
+  run(w, 20)
+  eq(w.st.lead, R1, "put away")
+  fake.pad_state.down = true
+  run(w, 3)
+  eq(w.st.lead, 0, "an arrow's menu up: Quick Navigation has R1")
+  fake.pad_state.down = nil
+  run(w, 3)
+  eq(w.st.lead, R1, "gone")
+  fake.phone_open = true
+  run(w, 3)
+  eq(w.st.lead, 0, "the phone out")
+  fake.phone_open = false
+  run(w, 3)
+  eq(w.st.lead, R1, "put away")
+  fake.enter(nil)
+  run(w, 5)
+  eq(w.st.lead, 0, "on foot R1 is the game's")
 end)

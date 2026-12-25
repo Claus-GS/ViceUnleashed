@@ -24,12 +24,13 @@ local ALL = {{}, {"Cars >"}, {"Cars >", "Gear settings >"}, {"Cars >", "Brakes a
   {"Bikes >", "Wheelie help >"}, {"Camera >"}, {"Camera >", "In-car view settings >"},
   {"Camera >", "In-car view settings >", "Following >"}, {"Camera >", "In-car view settings >", "Head and position >"},
   {"Screen >"}, {"Cars >", "Key settings >"}, {"Options >"}, {"Options >", "Buttons >"},
-  {"Options >", "Buttons >", "Keyboard >"}}
+  {"Options >", "Buttons >", "Keyboard >"}, {"Aircraft >"}, {"Aircraft >", "Cruise >"},
+  {"Aircraft >", "Landing and speed >"}, {"Aircraft >", "Movement >"}}
 
 test("the first page: what he is in, the places to go and how each stands, and no more", function()
   local w = open()
   local got = table.concat(w.rows(), "|")
-  ok(got:find("Car: banshee|Cars: Manual|Bikes: Manual|Rally: 8 stages|Camera: Game's own|Screen: km/h|Options|" ..
+  ok(got:find("Car: banshee|Cars: Manual|Bikes: Manual|Rally: 8 stages|Aircraft: Air camera|Camera: Game's own|Screen: km/h|Options|" ..
     "The key, gears, brakes and drifting", 1, true), got)
   eq(w.hot(), "Cars: Manual", "in a car the cursor is on Cars")
 end)
@@ -97,7 +98,7 @@ test("Back, Escape and Circle's way out: the cursor is on the row that led there
   w.key("ESCAPE")
   w.step(3, 1)
   eq(foot(), "The kick, gears, wheelies, the bunny hop", "out: on Bikes again")
-  w.key("DOWN", 2)
+  w.key("DOWN", 3)
   eq(foot(), "The game's own, drift or in-car", "and it goes on from there")
 end)
 
@@ -309,7 +310,7 @@ test("without its fonts, its pictures or rounded boxes the menu is there all the
   end
   eq(seen.Cars, 1, "in the game's letters")
   ok(seen.Close and seen["Car: banshee"], "whole")
-  w.key("DOWN", 3)
+  w.key("DOWN", 4)
   w.key("RETURN")
   w.step(3, 1)
   w.key("RIGHT")

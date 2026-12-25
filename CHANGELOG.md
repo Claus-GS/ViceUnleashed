@@ -1,5 +1,42 @@
 # Changelog
 
+## 1.0.1
+
+- **The first release.**
+- **No more middle finger with the mod's R1 buttons.** At the wheel or on a bike with no weapon out, R1 is that gesture in
+  the game, and the menu, the cameras, automatic/manual and a stage's R1 + L3 all begin with R1. The game no longer gets
+  R1 when it is one of those.
+- R1 by itself still does it: a tap as you let go, or held for 0.7 s. With a weapon out R1 fires at once, as ever.
+
+## 1.0.0
+
+- **The flight recorder is out**, with its switch on the Aircraft page: it was there to tune the air camera. A
+  `flight-log.csv` it wrote stays where it is. The recorder for your own rally stages is as it was.
+- The Aircraft page says only what you fly and how fast.
+
+## 0.6.2
+
+- **Less work on every frame.** The gear panel draws its numbers anew only when they change, the drift camera sends its
+  settings to the plugin only when one changes and twice a second, and the key names are read once per setting. It should
+  look and play exactly as before. In a simulated drive the scripts had less to do; what that is worth in the game hasn't
+  been measured.
+- The scripts and `ViceUnleashed.asi` go in together, as always.
+
+## 0.6.1
+
+- **The camera goes round a loop with the plane.** The view used to spin half a turn, twice in each loop, as it put the
+  horizon level again. Now it goes over the top with the plane, and the level horizon is back once the plane is the
+  right way up. A roll in level flight keeps its level horizon.
+
+## 0.6.0
+
+- **Helicopters and planes.** Vice Flight is built in: the game's own camera behind an aircraft, set lower on the screen
+  and further back, with a landing view, a speed view and a level horizon. It works only while you fly.
+- **A new page in the menu, Aircraft**, with settings of their own for helicopters and for planes, and four **presets**:
+  Close, Normal, Far and Cinematic. A slight **shake** at full speed is off until you turn it up.
+- With your phone out the camera is the game's own, as in a car.
+- Take the separate Vice Flight out. While it is there, the one in here rests and says so.
+
 ## 0.5.1
 
 - **The menu's buttons can be pressed together.** With D-pad up a hair before R1 the game got the arrow, the phone came

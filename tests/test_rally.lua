@@ -301,6 +301,7 @@ test("in a stage only the shift buttons, the clutch and the game's own handbrake
   ok(sees("CLUTCH"), "L1: the clutch")
   fake.pad_state.lb = false
   eq(w.st.hide & (1 << 10), 0, "R1 is the game's")
+  eq(w.st.mates & (1 << 7 | 1 << 8 | 1 << 9), 1 << 7, "and held back for L3 alone, a stage's button, not for R3 or L1")
   -- the stage left: all of it is back
   fake.press("F12")
   w.step(3, 0)

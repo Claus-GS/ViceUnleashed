@@ -80,6 +80,7 @@ local HAND = {}
 -- game's gearbox is only looked at. So a car whose count isn't known yet is asked about for a moment as the player
 -- sits down in it (ask, from setUp), the answer is kept by the model's name for the run (known: a number, or false
 -- for a car with no gearbox to read), and the mod's gears are spread again over that many (HAND.ownGears).
+HAND.driveWord = {}
 HAND.OWN = {known = {}, WAIT = 3000}  -- ms: an answer is waited for this long (it comes within a few frames)
 
 -- What the plugin is to do in this frame: the speed cap, the gear to hold in the game's own gearbox, the buttons to
@@ -90,7 +91,9 @@ local function sendState(now, cap, hide)
     A.till = A.till or now + HAND.OWN.WAIT
     if now > A.till or A.car ~= S.car then A, HAND.OWN.ask = nil, nil end
   end
-  C.drive = {cap = cap or 0, gear = S.holdGear or 0, native = (cfg.native_gears or A) and 1 or 0}
+  local D = HAND.driveWord  -- (one table, filled anew on every frame)
+  D.cap, D.gear, D.native = cap or 0, S.holdGear or 0, (cfg.native_gears or A) and 1 or 0
+  C.drive = D
   C.hide.gears = hide
 end
 
@@ -583,7 +586,10 @@ end
 -- (A time in which this side wasn't run is no silence of the plugin's: the pause menu, the map, the game out of
 -- front. It heard nothing then and said nothing. After a gap of HAND.ONE.GAP the answer is waited for anew; 400 ms
 -- is where the plugin lets go of the camera for want of a word from here.)
-HAND.ONE = {WAIT = 2000, GAP = 400}
+HAND.ONE = {WAIT = 2000, GAP = 400,
+  -- what of the word to the plugin stays as it is from frame to frame
+  STAY = {"looks", "dist", "height", "aim", "fov", "swing", "lag", "ease", "far", "dead", "din", "still", "quiet",
+    "turn", "dslide", "straight", "doff"}}
 function HAND.oneOk() return C.pluginInfo ~= nil and C.pluginInfo.rule == true end
 -- Why the drift camera isn't placed: in a few words for the menu, and in full for the log. Nothing when it is
 -- placed, or when nothing is known against it yet.
@@ -624,7 +630,7 @@ function HAND.one(now, sw, snap)
   if sw ~= O.sw then O.sw, O.anew = sw, (O.anew or 0) % 1000 + 1 end  -- (this side's swing begun anew)
   local m = O.word  -- (one table, filled anew on every frame)
   if not m then
-    m = {on = 1, rule = 1}
+    m, O.moves, O.sent = {on = 1, rule = 1}, {on = 1, part = 1}, {}
     O.word = m
   end
   m.yaw, m.rate, m.look, m.anew = wrap(sw.y + (snap or 0)), sw.v, snap or 0, O.anew
@@ -635,7 +641,24 @@ function HAND.one(now, sw, snap)
   m.swing, m.lag, m.ease, m.far = cfg.cam_swing, cfg.cam_lag, HAND.EASE_AIM, HAND.FAR
   m.dead, m.din, m.still, m.quiet = HAND.DEAD, HAND.DEAD_IN, HAND.DEAD_STILL, HAND.DEAD_QUIET
   m.turn, m.dslide, m.straight, m.doff = HAND.DEAD_TURN, HAND.DEAD_SLIDE, HAND.DEAD_STRAIGHT, HAND.DEAD_OFF
-  vh.emit(C.EV .. "chase", m)
+  -- Most of these are settings that stay as they are from frame to frame. The whole word goes out when one of them has
+  -- changed, as the camera comes on, and twice a second; on the frames between only what moves (the plugin keeps the
+  -- rest). A plugin that doesn't say it can do that ("brief") gets the whole word on every frame.
+  local info = C.pluginInfo
+  local whole = not (info and info.brief) or O.since == now or now - (O.wholeAt or -1e9) >= 500 or info ~= O.toldTo
+  local was = O.sent
+  for i = 1, #O.STAY do
+    local k = O.STAY[i]
+    if was[k] ~= m[k] then was[k], whole = m[k], true end
+  end
+  if whole then
+    O.wholeAt, O.toldTo = now, info
+    vh.emit(C.EV .. "chase", m)
+  else
+    local q = O.moves
+    q.yaw, q.rate, q.look, q.anew, q.gx, q.gy, q.tvx, q.tvy = m.yaw, m.rate, m.look, m.anew, m.gx, m.gy, m.tvx, m.tvy
+    vh.emit(C.EV .. "chase", q)
+  end
   -- Not placed? The plugin's own word that it can't (the game's code isn't the build it knows) ends it until a
   -- plugin says hello again. Else it is said once, with why, and tried on.
   if O.why then
@@ -1077,7 +1100,7 @@ end
 -- under them is tinted the same, faintly, so the amber and the red are in sight before the needle gets there. At the
 -- shift point the whole bar blinks yellow, red and white (not in the top gear: there is nothing to shift to).
 
-local P = {sig = nil, under = nil, over = nil}
+local P = {sig = nil, under = nil, over = nil, live = {}, next = {}}
 local SEGS = 24
 local AMBER, RED = 17 / SEGS, 21 / SEGS  -- on segment edges
 local POP_MS = 160  -- after a shift the gear's number swells a little and settles
@@ -1201,25 +1224,13 @@ local function drawOver(g)  -- the gaps between the bar's segments, leaning forw
   end
 end
 
-function HAND.UI.sunset(now, g)
-  local U = HAND.UI
-  if HAS.layers then
-    if g.sig ~= P.sig or P.style ~= 1 then
-      P.under = vh.layer_begin(P.under) drawUnder(g) vh.layer_end()
-      P.over = vh.layer_begin(P.over) drawOver(g) vh.layer_end()
-      P.sig, P.style = g.sig, 1
-    end
-    vh.draw.layer(P.under, 0, 0)
-  else
-    drawUnder(g)
-  end
-  local r = clamp(S.rpm, 0, 1)
-  local lit = math.floor(r * SEGS + 0.5) / SEGS
-  local blink = r >= 0.96 and (S.gear < S.n or S.limiting) and not S.reversing and (now // 70) % 2 == 0
+-- What moves on it, in the picture W says (HAND.UI.sunset): the bar, under the gaps between its segments,
+local function drawBar(g, W)
+  local U, lit = HAND.UI, W.lit
   local function span(a, b, c)
     if b > a then vh.draw.rect(g.X(12 + 276 * a), g.Y(12), g.W(276 * (b - a)), g.H(14), c) end
   end
-  if blink then
+  if W.blink then
     -- shift lights: the whole bar, yellow at the ends, red inside them, white in the middle (on segment edges)
     span(0, 5 / SEGS, U.YELLOW) span(5 / SEGS, 9 / SEGS, U.RED)
     span(9 / SEGS, 15 / SEGS, U.WHITE)
@@ -1233,42 +1244,91 @@ function HAND.UI.sunset(now, g)
     span(AMBER, math.min(lit, RED), U.AMBER)
     span(RED, lit, U.RED)
   end
-  if HAS.layers then vh.draw.layer(P.over, 0, 0) else drawOver(g) end
+end
+-- and over them the rim, the gear, the word and the speed
+local function drawLive(g, W)
+  local U, lit = HAND.UI, W.lit
   if HAS.gradient and lit > 0.25 then
     local a = math.floor(230 * lit * lit)
     vh.draw.gradient(g.X(0), g.Y(0), g.W(300), g.H(104), 0xFF4FA300 + a, 0xFF9A3C00 + a, true, g.H(10), g.H(2))
   end
+  -- the number swells about its middle (it is 0.54 of its height wide, a digit of this font)
+  local grow = W.size - 60
+  U.text(g, W.gear, 16 - grow * 0.27 * #W.gear, 27 - grow * 0.6, W.size, W.gc, 0, W.fade or nil)
+  if W.count then
+    vh.draw.text("/" .. W.count, g.X(W.ten and 98 or 58), g.Y(72), g.H(18), U.DIM, 0, 1)
+  end
+  -- the status word: centred under the sun, between the gear count and the unit (clear of both with ten gears too)
+  if W.word then U.text(g, W.word, W.wide and 178 or 164, 78, 15, W.wc, 1) end
+  local v, x = W.v, 277
+  repeat
+    U.text(g, U.DIGITS[v % 10], x, 28, 40, U.WHITE, 1, U.BLUSH)
+    v, x = math.floor(v / 10), x - 22
+  until v <= 0
+end
+local LIVE = {"lit", "v", "gear", "size", "gc", "fade", "word", "wc", "count", "ten", "wide"}
+
+function HAND.UI.sunset(now, g)
+  local U = HAND.UI
+  if HAS.layers then
+    if g.sig ~= P.sig or P.style ~= 1 then
+      P.under = vh.layer_begin(P.under) drawUnder(g) vh.layer_end()
+      P.over = vh.layer_begin(P.over) drawOver(g) vh.layer_end()
+      P.sig, P.style = g.sig, 1
+    end
+    vh.draw.layer(P.under, 0, 0)
+  else
+    drawUnder(g)
+  end
+  -- What moves is put together first. The bar is a call or two and drawn on every frame; the rest only when it isn't
+  -- the picture of the frame before: that one is kept in a layer, and most frames show it again with one call. (Only
+  -- plain drawing goes into a layer, never another layer: what ViceHook makes of that isn't known.)
+  local W, N = P.live, P.next
+  local r = clamp(S.rpm, 0, 1)
+  N.lit = math.floor(r * SEGS + 0.5) / SEGS
+  N.blink = r >= 0.96 and (S.gear < S.n or S.limiting) and not S.reversing and (now // 70) % 2 == 0
   local gc, fade, size = U.SUN, U.PINK, 60
   if now < S.flashUntil then
-    fade = nil
+    fade = false
     gc = S.flash == "up" and U.GOOD or (S.flash == "down" and U.AMBER or U.RED)
     local since = now - (S.flashAt or now)
     if (S.flash == "up" or S.flash == "down") and since < POP_MS then
       size = since < POP_MS * 0.3 and 68 or (since < POP_MS * 0.6 and 64 or 62)  -- (whole sizes: each is a style)
     end
   end
-  -- the number swells about its middle (it is 0.54 of its height wide, a digit of this font)
+  N.gc, N.fade, N.size = gc, fade, size
   local gear, counts = HAND.gearSays()
-  local grow = size - 60
-  U.text(g, gear, 16 - grow * 0.27 * #gear, 27 - grow * 0.6, size, gc, 0, fade)
-  if counts then
-    vh.draw.text("/" .. S.n, g.X(S.gear >= 10 and 98 or 58), g.Y(72), g.H(18), U.DIM, 0, 1)
-  end
-  -- the status word: centred under the sun, between the gear count and the unit (clear of both with ten gears too)
-  local word, wc
+  N.gear, N.count, N.ten = gear, counts and S.n or false, S.gear >= 10
+  N.wide = S.gear >= 10 and not S.reversing
+  local word, wc = false, false
   if now < S.flashUntil and S.flash == "rev" then word, wc = "REV LIMIT", U.RED
   elseif S.stalled or S.kicking then word, wc = HAND.offWord(), U.RED
   elseif S.launching then word, wc = "LAUNCH", U.GOOD
   elseif S.lfb then word, wc = "LEFT FOOT", U.AMBER
   elseif S.limiting then word, wc = "LIMITER", U.RED
   elseif S.clutchIn and not S.neutral then word, wc = "CLUTCH", U.WHITE end
-  if word then U.text(g, word, S.gear >= 10 and not S.reversing and 178 or 164, 78, 15, wc, 1) end
-  local v, x = toUnits(S.speed) + 0.5, 277
-  v = (v >= 0 and v < 10000) and math.floor(v) or (v >= 10000 and 9999 or 0)  -- (a NaN or below 0 is 0)
-  repeat
-    U.text(g, U.DIGITS[v % 10], x, 28, 40, U.WHITE, 1, U.BLUSH)
-    v, x = math.floor(v / 10), x - 22
-  until v <= 0
+  N.word, N.wc = word, wc
+  local v = toUnits(S.speed) + 0.5
+  N.v = (v >= 0 and v < 10000) and math.floor(v) or (v >= 10000 and 9999 or 0)  -- (a NaN or below 0 is 0)
+  drawBar(g, N)
+  if not HAS.layers then drawOver(g) return drawLive(g, N) end
+  vh.draw.layer(P.over, 0, 0)
+  local same = P.liveSig == g.sig
+  if same then
+    for i = 1, #LIVE do
+      local k = LIVE[i]
+      if W[k] ~= N[k] then same = false break end
+    end
+  end
+  if not same then
+    P.live, P.next, P.liveSig = N, W, g.sig
+    local layer = vh.layer_begin(P.shown)
+    if not layer then P.liveSig = nil return drawLive(g, N) end
+    P.shown = layer
+    drawLive(g, N)
+    vh.layer_end()
+  end
+  vh.draw.layer(P.shown, 0, 0)
 end
 
 -- ---- the other gear indicators (his pick, Dec 21 7:27 PM: all six of the previews, chosen in the menu) ------------
@@ -2807,19 +2867,7 @@ function HAND.gun(me, now, pad)
   if now - (S.gunLook or -10000) < 200 then return end
   S.gunLook = now
   if S.gunCar ~= S.car then S.gunCar, S.gunAt, S.gunTries, S.gunSaid, S.gunHeldAt = S.car, nil, 0, nil, nil end
-  local function hash(h) return math.type(h) == "integer" and h & 0xFFFFFFFF or 0 end
-  local bare = hash(try("WEAPON::_GET_DEFAULT_UNARMED_WEAPON_HASH", me))
-  if bare == 0 then bare = hash(vh.joaat("WEAPON_UNARMED")) end
-  -- the weapon in the hand, as the game says it three ways (at the wheel it may say only one of them): its name,
-  -- whether it is holstered, and whether there is a weapon object in the hand
-  local held = hash(try("WEAPON::_GET_PED_CURRENT_HELD_WEAPON", me))
-  local holstered = try("WEAPON::_IS_PED_CURRENT_WEAPON_HOLSTERED", me)
-  local thing = try("WEAPON::GET_CURRENT_PED_WEAPON_ENTITY_INDEX", me, 0)
-  thing = thing ~= nil and thing ~= 0 and thing ~= false
-  -- (a weapon object in the hand is a weapon out, whatever "holstered" says: at the wheel the game says "holstered"
-  -- of a pistol held out in plain view, recorded Dec 20)
-  local named = held ~= 0 and held ~= bare
-  local out = (named and (thing or holstered ~= true) and held) or (thing and holstered == false and 1) or nil
+  local out, held, bare, holstered, thing = C.weapon(me)
   local said = string.format("%08X %s %s", held, tostring(holstered), tostring(thing))
   if said ~= S.gunSaid then  -- (what the game says, in each car and each time it changes: for the log)
     S.gunSaid = said

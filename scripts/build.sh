@@ -44,12 +44,19 @@ echo "== plugin hook test"
 mkdir -p build
 g++ -std=c++17 -O2 -Wall -Wextra -Wno-unused-function -I plugin/test plugin/test/hook_test.cpp -o build/hook_test
 build/hook_test | tail -n 1
+echo "== the air camera's tests"
+AIR=(-DVF_PLUGIN='"ViceUnleashed.asi"' -DVF_EVENTS='"viceunleashed:air_"')
+g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror plugin/flight/test/rule_test.cpp -o build/rule_test
+build/rule_test | tail -n 1
+g++ -std=c++17 -O2 -Wall -Wextra -Wno-unused-function -I plugin/flight/test -I plugin \
+  plugin/flight/test/hook_test.cpp -o build/flight_test
+build/flight_test | tail -n 1
 
 # ---- the plugin
 echo "== ViceUnleashed.asi"
 "$WINDRES" -I plugin plugin/ViceUnleashed.rc -O coff -o build/ViceUnleashed.res.o
 "$CXX" -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -shared -static -static-libgcc -static-libstdc++ -s \
-  -o build/ViceUnleashed.asi plugin/ViceUnleashed.cpp build/ViceUnleashed.res.o \
+  "${AIR[@]}" -I plugin -o build/ViceUnleashed.asi plugin/ViceUnleashed.cpp plugin/flight/ViceFlight.cpp build/ViceUnleashed.res.o \
   -Wl,--no-insert-timestamp,--exclude-all-symbols
 imports=$(x86_64-w64-mingw32-objdump -p build/ViceUnleashed.asi | sed -n 's/^\tDLL Name: //p' | sort | tr '\n' ' ')
 [ "$imports" = "KERNEL32.dll msvcrt.dll " ] || { echo "unexpected imports: $imports" >&2; exit 1; }
@@ -73,7 +80,7 @@ cp build/ViceUnleashed.asi "$STAGE/asi/"
 cp mod/config.lua mod/manifest.ini mod/make-voice.ps1 mod/README.md LICENSE NOTICE.md docs/RALLY.md "$STAGE/scripts/viceunleashed/"
 STAGES=$(cd mod && ls stage-ac-*.lua | sed 's/\.lua$//')
 [ "$(wc -w <<< "$STAGES")" = 8 ] || { echo "there should be eight stages" >&2; exit 1; }
-for f in main core settings keys buttons letters panel gears wheelie menu rally rally_geom rally_notes rally_stage rally_sums rally_hud courses $STAGES; do
+for f in main core settings keys buttons letters panel gears wheelie menu rally rally_geom rally_notes rally_stage rally_sums rally_hud courses air flight $STAGES; do
   cp "mod/$f.lua" "$STAGE/scripts/viceunleashed/"
   "$LUA" -e "assert(loadfile('$STAGE/scripts/viceunleashed/$f.lua'))" < /dev/null
 done

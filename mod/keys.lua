@@ -77,10 +77,19 @@ function K.bind()
 end
 
 -- Is this key one of the mod's own?
+-- (Asked for several keys on every frame: each setting's text is taken apart once, and again only when it has changed.)
+local names = {}  -- by setting: {text = as it was, [key's name] = true}
 function K.mine(name)
-  for _, a in ipairs(acts) do
+  for i = 1, #acts do
+    local a = acts[i]
     if not a.pad then
-      for n in cfg[a.setting]:gmatch("[^,%s]+") do if n:upper() == name then return true end end
+      local text, known = cfg[a.setting], names[a.setting]
+      if not known or known.text ~= text then
+        known = {text = text, has = {}}
+        for n in text:gmatch("[^,%s]+") do known.has[n:upper()] = true end
+        names[a.setting] = known
+      end
+      if known.has[name] then return true end
     end
   end
   return false

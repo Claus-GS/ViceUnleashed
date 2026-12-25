@@ -538,6 +538,43 @@ test("no ViceUnleashed.asi: the game's own camera, never a script camera", funct
   eq(w.count("no drift camera (ViceUnleashed.asi is missing): the game's own camera shows"), 1, "said once it is sure")
 end)
 
+-- the words between carry only what moves, for a plugin that says it keeps the rest
+test("a plugin that keeps the settings: whole words twice a second, only what moves between them", function()
+  local w = start(nil, (CHASE:gsub("}$", ',"brief":true}')))
+  drive(w, 120, PLACED)
+  local t = said()
+  ok(#t >= 110, "still said on every frame of driving: " .. #t)
+  eq(t[1].part, nil, "the camera comes on with a whole word") eq(t[1].dist, 5.5, "the settings in it")
+  local wholes, between = 0, nil
+  for _, v in ipairs(t) do
+    if v.part == 1 then
+      between = v
+      eq(v.on, 1, "on") eq(v.dist, nil, "no settings between")
+      ok(v.yaw and v.rate and v.look and v.anew and v.gx and v.gy and v.tvx and v.tvy, "all of what moves")
+    else
+      wholes = wholes + 1
+      eq(v.rule, 1, "a whole word")
+    end
+  end
+  ok(between and wholes >= 4 and wholes <= 6, "two whole words a second: " .. wholes)
+  -- backing up from a stop the view swings at another pace, one of the settings: a whole word on that very frame
+  fake.reset()
+  w = start(nil, (CHASE:gsub("}$", ',"brief":true}')))
+  w.step(35, 0)
+  local looks, fresh = said()[1].looks, nil
+  for _ = 1, 50 do w.st.speed = -4 w.step(1, 0, 1) end
+  for _, v in ipairs(said()) do
+    if v.look ~= 0 and not fresh then fresh = v end
+  end
+  ok(fresh, "the view behind")
+  eq(fresh.part, nil, "whole") ok(fresh.looks and fresh.looks ~= looks, "with the new pace")
+end)
+test("a plugin that doesn't say it keeps the settings gets the whole word on every frame", function()
+  local w = start()
+  drive(w, 60, PLACED)
+  for _, v in ipairs(said()) do eq(v.part, nil, "whole") eq(v.dist, 5.5, "its distance") end
+end)
+
 -- ---- the Developer page
 
 -- ---- the developer's own tools (not in the release: tests/test_release.lua)

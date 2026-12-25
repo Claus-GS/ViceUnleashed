@@ -169,6 +169,12 @@ local CARS = {}
 for list, names in pairs({[MOTORBIKES] = cfg.bike_models, [QUADS] = cfg.quad_models, [CARS] = cfg.car_models}) do
   for _, n in ipairs(names) do if type(n) == "string" then list[n:lower()] = true end end
 end
+-- (an aircraft the air camera is told of is no car either)
+for _, list in ipairs({"extra_helicopters", "extra_planes"}) do
+  for _, n in ipairs(type(cfg.air[list]) == "table" and cfg.air[list] or {}) do
+    if type(n) == "string" then OTHER[n:lower()] = true end
+  end
+end
 local SKIP = {}
 for _, n in ipairs(cfg.skip_models) do if type(n) == "string" then SKIP[n:lower()] = true end end
 
@@ -305,6 +311,7 @@ end
 
 -- ---- the plugin ----------------------------------------------------------------------------------------------------
 
+C.lead, C.leadWith = 0, 0  -- (R1 at the wheel: leadTick)
 local MENU_HIDE = 0
 local MENU_BUTTONS = {"up", "down", "left", "right", "a", "b", "x", "y"}
 for _, b in ipairs(MENU_BUTTONS) do
@@ -330,12 +337,84 @@ local function hello(now)
   end
 end
 
+-- R1 at the wheel fires the weapon that is out, and with none out the driver raises his middle finger, at the press.
+-- The mod's pairs begin with R1, so each of them came with the finger (claus, Dec 25). So with no weapon out the
+-- plugin holds a fresh press of R1 back ("lead": its bit). With another button of one of the pairs ("mates") it is the
+-- pair's, and the game never gets it. Let go by itself, or held on, it is the game's after all: the finger, a moment
+-- later. With a weapon out, or when the game doesn't say, R1 is the game's at once: a shot mustn't wait. So it is on
+-- foot, as a passenger, in a boat and in an aircraft, and with an arrow of the game's hold menus down (Quick Navigation
+-- uses R1).
+local LEAD = {at = -1e9, armed = true, BUTTON = "rb", LOOK_MS = 200}
+-- The weapon in his hand as the game says it three ways (at the wheel it may say only one of them): its name, the bare
+-- hands' name, whether it is holstered, whether there is a weapon object in the hand; and OUT, the weapon that is out
+-- (nil: none). A weapon object in the hand is a weapon out, whatever "holstered" says: at the wheel the game says
+-- "holstered" of a pistol held out in plain view (recorded Dec 20).
+function C.weapon(me)
+  local function hash(h) return math.type(h) == "integer" and h & 0xFFFFFFFF or 0 end
+  local bare = hash(try("WEAPON::_GET_DEFAULT_UNARMED_WEAPON_HASH", me))
+  if bare == 0 then bare = hash(vh.joaat("WEAPON_UNARMED")) end
+  local held = hash(try("WEAPON::_GET_PED_CURRENT_HELD_WEAPON", me))
+  local holstered = try("WEAPON::_IS_PED_CURRENT_WEAPON_HOLSTERED", me)
+  local thing = try("WEAPON::GET_CURRENT_PED_WEAPON_ENTITY_INDEX", me, 0)
+  thing = thing ~= nil and thing ~= 0 and thing ~= false
+  local named = held ~= 0 and held ~= bare
+  local out = (named and (thing or holstered ~= true) and held) or (thing and holstered == false and 1) or nil
+  return out, held, bare, holstered, thing
+end
+-- the other buttons of the pairs that have R1 in them and work now, as bits
+local function leadMates()
+  local bits = 0
+  local function add(combo)
+    local has, rest = false, 0
+    for _, b in ipairs(combo or {}) do
+      if b == LEAD.BUTTON then has = true else rest = rest | C.bit(b) end
+    end
+    if has then bits = bits | rest end
+  end
+  add(cfg.menu_combo)
+  if C.locked then
+    if LEAD.text ~= cfg.rally_pad_reset then
+      LEAD.text, LEAD.reset = cfg.rally_pad_reset, {}
+      for b in LEAD.text:gmatch("[^+%s]+") do LEAD.reset[#LEAD.reset + 1] = b end
+    end
+    add(LEAD.reset)
+  else
+    add(cfg.view_combo)
+    add(cfg.toggle_combo)
+  end
+  return bits
+end
+local function leadTick(now)
+  local pad = C.plugin == true and cfg.mod_on and not (C.rival or C.paused) and C.pad() or nil
+  local me, car, driving
+  if pad then me, car, driving = C.seat() end
+  local on = driving and C.nowOn(car)
+  if not on or on.kind == "other" then
+    C.lead, C.leadWith, LEAD.at = 0, 0, -1e9
+    return
+  end
+  -- (R1 down: as it was at the press, so that a press once held back is seen through)
+  if pad[LEAD.BUTTON] == true then return end
+  if now - LEAD.at >= LEAD.LOOK_MS then
+    LEAD.at = now
+    local out, _, _, holstered = C.weapon(me)
+    local player = try("PLAYER::GET_PLAYER_INDEX")
+    LEAD.armed = out ~= nil or holstered == nil or
+      (player ~= nil and try("PLAYER::IS_PLAYER_FREE_AIMING", player) == true)
+  end
+  C.lead, C.leadWith = 0, 0
+  if LEAD.armed or C.nav or C.elsewhere() then return end
+  local mates = leadMates()
+  if mates ~= 0 then C.lead, C.leadWith = C.bit(LEAD.BUTTON), mates end
+end
+
 -- Once a frame, after both halves: every button either of them wants kept from the game, the open menu's and an
 -- arrow of the mod's, with the cars' speed cap, in one message. At every change and five times a second; when it
 -- stops (the game paused, the mod off or failed) the plugin gives everything back after 0.4 s.
-local sent = {cap = 0, hide = 0, gear = 0, native = 0, wait = 0, with = 0, at = 0}
+local sent = {cap = 0, hide = 0, gear = 0, native = 0, wait = 0, with = 0, lead = 0, mates = 0, at = 0}
 local function tell(now)
   if C.plugin == false then return end
+  leadTick(now)
   local d = not C.paused and C.drive or nil
   local hide = 0
   if not C.paused then
@@ -349,11 +428,13 @@ local function tell(now)
   local wait = not C.paused and C.arrowWait or 0
   local with = wait ~= 0 and C.arrowWith or 0
   local same = math.abs(cap - sent.cap) <= 0.01 and hide == sent.hide and gear == sent.gear and
-    native == sent.native and wait == sent.wait and with == sent.with
-  if not same or ((d or hide ~= 0 or wait ~= 0) and now - sent.at >= 200) then
-    vh.emit(C.EV .. "state", {cap = cap + 0.0, hide = hide, gear = gear, native = native, wait = wait, with = with})
+    native == sent.native and wait == sent.wait and with == sent.with and
+    C.lead == sent.lead and C.leadWith == sent.mates
+  if not same or ((d or hide ~= 0 or wait ~= 0 or C.lead ~= 0) and now - sent.at >= 200) then
+    vh.emit(C.EV .. "state", {cap = cap + 0.0, hide = hide, gear = gear, native = native, wait = wait, with = with,
+      lead = C.lead, mates = C.leadWith})
     sent.cap, sent.hide, sent.gear, sent.native, sent.at = cap, hide, gear, native, now
-    sent.wait, sent.with = wait, with
+    sent.wait, sent.with, sent.lead, sent.mates = wait, with, C.lead, C.leadWith
     C.sentHide = hide
   end
 end
@@ -765,6 +846,17 @@ for _, word in ipairs({"state", "menu"}) do
     C.rallyTwice = true
     vh.log(TAG .. ": Vice Rally is installed too. It is built in here: take it out (install.bat -RemoveMod vice-rally)")
     C.note("Vice Rally is built into " .. TAG .. ": take the separate one out")
+  end)
+end
+
+-- The same for a separate Vice Flight: with two of them the camera would be re-framed twice, so the one in here rests.
+for _, word in ipairs({"hello", "state"}) do
+  vh.on("viceflight:" .. word, function()
+    if C.flightTwice then return end
+    C.flightTwice = true
+    vh.log(TAG .. ": Vice Flight is installed too. It is built in here, and rests until the other is taken out " ..
+      "(install.bat -RemoveMod vice-flight) and the game is started again")
+    C.note("Vice Flight is built into " .. TAG .. ": take the separate one out")
   end)
 end
 

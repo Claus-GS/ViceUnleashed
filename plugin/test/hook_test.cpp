@@ -11,6 +11,10 @@
 #include <cwchar>
 #include "../ViceUnleashed.cpp"
 
+// (the air camera has tests of its own: plugin/flight/test)
+bool viceFlightAttach(HMODULE) { return true; }
+void viceFlightDetach() {}
+
 HMODULE g_testSdl;
 void* g_testButtonFn;
 const wchar_t* g_testPlugin;
@@ -1495,6 +1499,20 @@ static void chaseTests() {
         CHECK(g_chaseView.rule && g_chaseView.set.lag == 40 && g_chaseView.set.swing == 1.5f && g_chaseView.set.dead == 0 &&
               g_chaseView.set.deadIn == 0.05f && std::fabs(g_chaseView.set.farthest - 3.1416f) < 1e-6f && g_chaseView.tvx == 200 &&
               g_chaseView.anew == 0, "its values out of range are held to it");
+        // a word with "part" changes what moves and nothing else
+        chase("{\"on\":1,\"yaw\":0.5,\"rule\":1,\"dist\":7,\"height\":2,\"fov\":70,\"looks\":0.3,\"lag\":6}");
+        chase("{\"on\":1,\"part\":1,\"yaw\":0.25,\"rate\":1,\"look\":0.1,\"anew\":3,\"gx\":0,\"gy\":0,\"tvx\":4,\"tvy\":5}");
+        CHECK(g_chaseView.on && g_chaseView.rule && g_chaseView.dist == 7 && g_chaseView.height == 2 &&
+              g_chaseView.lens == 70 && g_chaseView.looks == 0.3f && g_chaseView.set.lag == 6 &&
+              g_chaseView.yaw == 0.25f && g_chaseView.rate == 1 && g_chaseView.look == 0.1f && g_chaseView.anew == 3 &&
+              g_chaseView.tvx == 4 && g_chaseView.tvy == 5, "a word with part: what moves is new, the rest is kept");
+        chase("{\"on\":1,\"part\":1,\"yaw\":nan}");
+        CHECK(!g_chaseView.on, "a part whose yaw is no number: off for that word");
+        chase("{\"on\":1,\"part\":1,\"yaw\":0.5}");
+        CHECK(g_chaseView.on && g_chaseView.yaw == 0.5f && g_chaseView.dist == 7, "and on again with the next");
+        chase("{\"on\":0}");
+        chase("{\"on\":1,\"part\":1,\"yaw\":0.25}");
+        CHECK(!g_chaseView.on, "part of a word with no whole one before it: left alone");
         chase("{\"on\":1,\"yaw\":0,\"rule\":1}");
         const chasefx::Settings built;
         CHECK(g_chaseView.set.swing == built.swing && g_chaseView.set.lag == built.lag && g_chaseView.set.dead == built.dead &&
@@ -1930,6 +1948,117 @@ static void pairTests(bool (*button)(void*, int)) {
     unhook();
 }
 
+// ---- R1 at the wheel with no weapon out: held back until it is known whether it is one of the mod's pairs
+
+static void leadTests(bool (*button)(void*, int)) {
+    constexpr int kR1 = 10, kL1 = 9, kR3 = 8, kUp = 11;
+    // (mates: L1, R3 and D-pad up)
+    const char* const armed = "{\"cap\":0,\"hide\":0,\"wait\":0,\"with\":0,\"lead\":1024,\"mates\":2816}";
+    const char* const off = "{\"cap\":0,\"hide\":0,\"wait\":0,\"with\":0,\"lead\":0,\"mates\":0}";
+    const auto down = [](int b) { g_padUp &= ~(1u << b); };
+    const auto up = [](int b) { g_padUp |= 1u << b; };
+    const auto wait = [&](int ms) { g_testNow += ms, state(armed); };
+    const auto r1 = [&] { return button(nullptr, kR1); };
+    CHECK(tryHook() == HOOK_DONE, "hooked for R1");
+    g_padUp = ~0u;
+
+    // a weapon out, on foot: the game's at once, and not taken away when that changes, mate or not
+    state(off);
+    CHECK(!r1(), "R1 up");
+    down(kR1);
+    CHECK(r1(), "not asked for: R1 is the game's at once");
+    state(armed), down(kR3);
+    CHECK(r1(), "and stays so");
+    up(kR3), up(kR1);
+    CHECK(!r1(), "let go");
+
+    // each pair, the second button early or late: the game never gets R1
+    for (int mate : {kL1, kR3, kUp})
+        for (int late : {0, 40, 300, 690}) {
+            wait(20), down(kR1);
+            CHECK(!r1(), "a fresh press is held back");
+            for (int t = 0; t < late; t += 10) {
+                wait(10);
+                CHECK(!r1(), "still");
+            }
+            down(mate);
+            for (int t = 0; t < 1500; t += 50) {
+                wait(50);
+                CHECK(!r1(), "a pair: the mod's, however long it is held");
+            }
+            up(mate), wait(20);
+            CHECK(!r1(), "until R1 itself is let go");
+            up(kR1);
+            CHECK(!r1(), "let go");
+            wait(20);
+            CHECK(!r1(), "and no tap after it");
+        }
+    // the mate read only as R1 is let go in the same moment
+    down(kR1);
+    CHECK(!r1(), "held back");
+    down(kR3), wait(10);
+    CHECK(!r1(), "R3 there");
+    up(kR3), up(kR1);
+    CHECK(!r1(), "both let go: nothing");
+
+    // R3 a moment before R1 counts; L1 held before it doesn't, until it is pressed again
+    down(kR3), wait(20), down(kR1);
+    CHECK(!r1(), "R3 first");
+    wait(1000);
+    CHECK(!r1(), "a pair all the same");
+    up(kR3), up(kR1);
+    CHECK(!r1(), "let go");
+    down(kL1), wait(20), down(kR1);
+    CHECK(!r1(), "L1 held before: held back");
+    wait(710);
+    CHECK(r1(), "but no pair: the game's in the end");
+    up(kL1), wait(10);
+    CHECK(r1(), "still");
+    down(kL1), wait(10);
+    CHECK(!r1(), "L1 pressed again: a pair now");
+    up(kL1), up(kR1);
+    CHECK(!r1(), "let go");
+
+    // R1 by itself
+    wait(20), down(kR1);
+    CHECK(!r1(), "alone, tapped: held back");
+    wait(120), up(kR1);
+    CHECK(r1(), "the game gets a tap as it is let go");
+    wait(60);
+    CHECK(r1(), "long enough to be seen");
+    wait(50);
+    CHECK(!r1() && !r1(), "and once");
+    down(kR1);
+    CHECK(!r1(), "alone, held");
+    wait(690);
+    CHECK(!r1(), "held back for 0.7 s");
+    wait(20);
+    CHECK(r1(), "then the game's");
+    wait(500);
+    CHECK(r1(), "and stays so");
+    down(kUp);
+    CHECK(!r1(), "a pair after all: taken back");
+    up(kUp), up(kR1);
+    CHECK(!r1(), "let go");
+
+    // the mod silent (the pause menu, a failure): the game's, also one that is being held back
+    down(kR1);
+    CHECK(!r1(), "held back");
+    g_testNow += 450;
+    CHECK(r1(), "the mod went silent: given to the game");
+    up(kR1);
+    CHECK(!r1(), "let go");
+    down(kR1);
+    CHECK(r1(), "silent still: at once");
+    up(kR1);
+    CHECK(!r1(), "let go");
+    gateTick();
+    CHECK(g_leadMine.load() > 12 && g_leadGiven.load() >= 4, "counted for the log");
+    state(off);
+    g_padUp = 0;
+    unhook();
+}
+
 int main() {
     uint8_t* page = sdlNear(reinterpret_cast<void*>(&viceHookDetour));
     if (!page) return printf("FAIL no memory near the code\n"), 1;
@@ -2070,6 +2199,7 @@ int main() {
     unhook();
     gateTests(button);
     pairTests(button);
+    leadTests(button);
     gearboxTests();
     inCarTests();
     chaseTests();

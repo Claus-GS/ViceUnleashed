@@ -4,7 +4,7 @@
 local H = dofile("tests/support/carsim.lua")
 local YES, WAIT, NO = '{"ok":true,"first":true}', '{"ok":true,"first":false}', '{"ok":false,"why":"another mod has it"}'
 local PLUGIN = '{"version":2,"build":"1.6.0","hooked":true,"native":true,"inside":true,"back":true,"chase":true,' ..
-  '"rule":true,"looks":true}'
+  '"rule":true,"looks":true,"brief":true}'
 
 -- the "viceunleashed:neck" events since the test began
 local function asked()
@@ -230,7 +230,9 @@ function()
   ok(w.label("Reset presets"), "the button as it was")
   ok(not w.store():find('"own"', 1, true), "nothing of his kept: " .. w.store())
   drive(w, 15, YES)
-  eq(last().lean, 1, "NeckFX's own lean again")
+  -- (the stand-in runs the mod from before the reload on beside the new one, and it still sends his: either may be last)
+  local all = asked()
+  ok(all[#all].lean == 1 or all[#all - 1].lean == 1, "NeckFX's own lean again")
   -- one press alone, left: nothing happens
   ok(w.click("Head and position >"), "the head's page")
   w.step(2, 1)

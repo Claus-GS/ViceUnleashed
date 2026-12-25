@@ -1,10 +1,11 @@
 # ViceUnleashed
 
-**One mod for cars, bikes and rally** in GTA VI story mode on PC: the manual gears, the ignition key, the drift camera
-and the in-car view of Vice Shift, the wheelies, the bunny hop and the kickstart of Vice Wheelie, and the stages, the
-championship and the pace notes of Vice Rally. One menu, one plugin, and no part gets in another's way.
+**One mod for cars, bikes, rally and aircraft** in GTA VI story mode on PC: the manual gears, the ignition key, the drift
+camera and the in-car view of Vice Shift, the wheelies, the bunny hop and the kickstart of Vice Wheelie, and the stages, the
+championship and the pace notes of Vice Rally, and the air camera of Vice Flight. One menu, one plugin, and no part gets
+in another's way.
 
-This is version 0.5.1. It passes its offline tests and has had its first drives in the game.
+This is version 1.0.1. It passes its offline tests and has had its first drives in the game.
 
 ## What you need
 
@@ -29,7 +30,8 @@ This is version 0.5.1. It passes its offline tests and has had its first drives 
 | A bicycle | none | none | yes | no |
 | An electric car | the game's | none | never | yes |
 | Something with no doors that could be a buggy or a bike | the game starts it | manual | not until it leans like a bike | yes |
-| Boats, aircraft, trains | the game's | none | never | no |
+| A helicopter or a plane | the game's | none | never | the air camera |
+| Boats, trains | the game's | none | never | no |
 
 The mod works out what you are on once, as you get in, and every part goes by that one answer. The top line of the
 menu says what it was taken for. If it is ever wrong, put the name from `ViceHook.log` under `car_models` or
@@ -39,18 +41,20 @@ menu says what it was taken for. If it is ever wrong, put the name from `ViceHoo
 
 Check **What you need** above, then close the game.
 
-1. Take the three separate mods out, and Vice Throttle if you had it: that was this mod's name in its first test
+1. Take the four separate mods out, and Vice Throttle if you had it: that was this mod's name in its first test
    versions. From a command prompt in ViceHook's folder:
 
    ```
    install.bat -RemoveMod vice-shift
    install.bat -RemoveMod vice-wheelie
    install.bat -RemoveMod vice-rally
+   install.bat -RemoveMod vice-flight
    install.bat -RemoveMod vice-throttle
    ```
 
    If Vice Shift, Vice Wheelie or Vice Throttle is still there, ViceUnleashed does nothing and tells you which to
-   take out. With Vice Rally still there you would have two rally menus and two clocks.
+   take out. With Vice Rally still there you would have two rally menus and two clocks. With Vice
+   Flight still there, only the air camera in here rests.
 
    Settings, best times and championship points from those mods aren't carried over. Stages you recorded can come
    along: copy the `stage-custom-*` files out of the old mod's folder before you remove it, and put them in the
@@ -58,7 +62,7 @@ Check **What you need** above, then close the game.
 2. Put this one in:
 
    ```
-   install.bat -Mod path\to\ViceUnleashed-0.5.1.zip
+   install.bat -Mod path\to\ViceUnleashed-1.0.1.zip
    ```
 
 By hand: copy `asi\ViceUnleashed.asi` into the mods folder (the one with `ViceHook.dll`), and the folder
@@ -101,9 +105,14 @@ Up and down pick a row, left and right change it, Cross opens a page, Circle goe
 line at the foot says what each row does. Press the two together or R1 first: the game gets no D-pad up then, so the
 phone stays shut.
 
+With no weapon out, R1 at the wheel is the middle finger. As part of one of the mod's pairs the game doesn't get it. By
+itself it still does it: a tap as you let go, or held for 0.7 s.
+
 - **Cars**: the key, gears, race mode, brakes and drifting.
 - **Bikes**: the kickstart, gears, wheelies, the hop.
 - **Rally**: stages, the championship, time attack, your own stages, and their settings.
+- **Aircraft**: the air camera for helicopters and planes, on or off, its presets, and how it sits for each of
+  the two.
 - **Camera**: the game's own, the drift camera or the in-car view. One at a time. While your phone is out, the game's
   own camera shows.
 - **Screen**: what is shown, km/h or mph, and how strong the pad buzzes.
