@@ -8,6 +8,8 @@ stages** with pace notes, and a **better camera for helicopters and planes**, al
 > **Already using my older mods? Take Vice Shift, Vice Wheelie, Vice Rally and Vice Flight out before you install this
 > one.** All four are built in here, so you don't need them any more, and an old copy left in keeps ViceUnleashed or its
 > air camera switched off. The steps are under [Take my old mods out first](#take-my-old-mods-out-first).
+>
+> **PlayStation controller under VODKA? SDL3 is required.** How to set it up is under [Requirements](#requirements).
 
 <p align="center"><img src="docs/media/drift.webp" width="800" alt="Gameplay: a long drift down a country road, the camera swinging out with the car, the gear panel and a climbing drift score in the corner"></p>
 <p align="center"><em><b>Cars.</b> Manual gears and one long drift, with a camera that swings out with the slide and a score that climbs past 4,000.</em></p>
