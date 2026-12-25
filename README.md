@@ -1,8 +1,15 @@
 # ViceUnleashed
 
-**Manual gears** and an **ignition key** for cars, **balance wheelies** and a **kickstart** for bikes, **rally
-stages** with pace notes, and a **better camera for helicopters and planes**, all in one mod for GTA VI story mode on PC, as a
-[ViceHook](https://github.com/0x000NULL/vicehook) mod.
+ViceUnleashed is my mod for driving, riding and flying in GTA VI. You get **manual gears**, **wheelies you balance
+yourself**, a **full rally mode** and **better cameras**, all in one mod with one menu. It's for story mode on PC and runs on
+[ViceHook](https://github.com/0x000NULL/vicehook).
+
+It has everything from [Vice Shift](https://github.com/Claus-GS/ViceShift) and
+[Vice Wheelie](https://github.com/Claus-GS/ViceWheelie), plus two new things: **rally stages**, and a **camera for planes and
+helicopters**.
+
+I put a lot of work into this one, and for me it's the best way to play GTA VI right now. It's free, so give it a try and
+tell me what you think.
 
 > [!IMPORTANT]
 > **Already using Vice Shift or Vice Wheelie? Take them out before you install this one.** Both are built in here, so you
@@ -11,72 +18,81 @@ stages** with pace notes, and a **better camera for helicopters and planes**, al
 >
 > **PlayStation controller under VODKA? SDL3 is required.** How to set it up is under [Requirements](#requirements).
 
-<p align="center"><img src="docs/media/drift.webp" width="800" alt="Gameplay: a long drift down a country road, the camera swinging out with the car, the gear panel and a climbing drift score in the corner"></p>
-<p align="center"><em><b>Cars.</b> Manual gears and one long drift, with a camera that swings out with the slide and a score that climbs past 4,000.</em></p>
+## Rally (new)
 
-<p align="center">
-<img src="docs/media/bike.webp" width="49%" alt="Gameplay: Lucia kicks a dirt bike over, rides off and holds a wheelie, with the balance dial beside the rider">
-<img src="docs/media/rally.webp" width="49%" alt="Gameplay: the start lights of a rally stage go from red to green and the car sets off, with the stage clock and pace notes on the screen">
-</p>
-<p align="center"><em><b>Bikes.</b> Kick it over, pull the front wheel up and balance it yourself. &nbsp; <b>Rally.</b> Five red lights, then flat out by the pace notes.</em></p>
+<p align="center"><img src="docs/media/rally.webp" width="800" alt="Gameplay: the start lights of a rally stage go from red to green and the car sets off, with the stage clock and pace notes on the screen"></p>
+
+This is where everything else in the mod comes together. You wait for the lights, floor it when they go green, and then
+you're shifting your own gears down a dirt road and reading pace notes for corners you can't see yet.
+
+The cameras make a big difference too. Pick one before you start, and the same stage feels like a different drive:
+
+- **Drift camera:** swings out with the slide, so you see where you're going while you're sideways.
+- **Driver's seat:** your head leans and looks into the corner. You can't see over the crests, so you really need the
+  notes.
+- **Hood or bumper:** low and close to the road, and it feels a lot faster.
+
+What's in it:
+
+- **Eight stages** on the tracks of the game's own Animal Crackers off-road races, in both directions
+- **Pace notes on the screen.** You can also make a co-driver's voice on your own PC
+- **A championship** with four rallies and points. You choose how tough the rivals are
+- **Time attack** against your own best time
+- **Record your own stages.** Drive any road once and it becomes a rally stage
+- **Pick the weather**, and drive it in a car or on a bike
+
+## Wheelies
+
+<p align="center"><img src="docs/media/bike.webp" width="800" alt="Gameplay: Lucia kicks a dirt bike over, rides off and holds a wheelie, with the balance dial beside the rider"></p>
+
+Normally a wheelie in GTA is over in a second and you don't think about it. Here it's more like a mini game. You keep a
+needle on a green spot with the throttle, the brake and the stick, and it gets harder the longer you hold it. When you come
+down you see how far you got, and then you want to beat it.
+
+- **Your best distance is saved**
+- **You set the difficulty**
+- **Stoppies** work the same way, on the front wheel
+- **Kickstart:** hold the throttle, stick up, then flick it down
+- **Bunny hops**, on bicycles too, and manual gears on motorbikes and quads
+
+## Cars
+
+<p align="center"><img src="docs/media/drift.webp" width="800" alt="Gameplay: a long drift down a country road, the camera swinging out with the car, the gear panel and a climbing drift score in the corner"></p>
+
+You turn the key, hear the starter and shift for yourself. The gears and the drift camera work really well together: hold
+second through a long corner and the camera swings out with the car while the score goes up.
+
+- **Manual gears** with a rev limiter you feel in the controller, launch control, rev-matched downshifts and an optional
+  clutch
+- **Drift camera** and an **in-car view** from the driver's seat, hood or bumper
+- **Drift mode** with a score and combos up to x9, or **race mode** for grip driving
+- **Spawn point:** set it at a corner you like and jump back for another run
+
+## Planes and helicopters (new)
 
 <p align="center">
 <img src="docs/media/plane.webp" width="49%" alt="Gameplay: a yellow biplane flies a loop and the camera goes over the top with it">
 <img src="docs/media/helicopter.webp" width="49%" alt="Gameplay: a Sea Sparrow helicopter climbs from the water and over a bridge, with the skyline ahead">
 </p>
-<p align="center"><em><b>Planes.</b> A full loop, and the camera goes over the top with you. &nbsp; <b>Helicopters.</b> Lower on the screen, so you see where you are flying.</em></p>
 
-It joins my two released mods, [Vice Shift](https://github.com/Claus-GS/ViceShift) and
-[Vice Wheelie](https://github.com/Claus-GS/ViceWheelie), with two new parts that come out here for the first time: **rally
-stages** and the **camera for helicopters and planes**. The mod sees what you get into and gives you only the controls for
-that.
+The plane sits lower on the screen, so you can see where you're flying. Do a loop and the camera goes over the top with
+you. Helicopters have their own settings and a view that shows you the ground when you land.
+
+- **Loops and rolls stay smooth**, and the view opens up as you go faster
+- **Four presets:** Close, Normal, Far and Cinematic, plus sliders
 
 ## Why it's all one mod
 
-Vice Shift and Vice Wheelie came out as separate mods, and rally and the air camera would have made it four: four menus,
-four sets of buttons and parts that don't know about each other. So I rebuilt it all on one base.
+The parts are better together. Manual gears make the rally stages more fun, and so do the cameras. Making it one mod also
+fixed the annoying stuff:
 
-- **Fewer buttons to remember.** One menu instead of four, on R1 + D-pad up or F12. One shortcut goes through all the car
-  cameras.
-- **One answer to what you're driving.** Separate mods each decide for themselves, so a bike could ask for the car key and
-  the kickstart at once. Now a car gets the key, a bike gets the kick and an aircraft gets the air camera.
-- **Rally works with everything else.** The start lights wait until your engine runs, so the clock never starts with the
-  engine off.
-- **No accidents in a stage.** Going back to your spawn point would end the run. It is locked from the start line to the
-  finish, and the menu shows only what you need there.
-- **One install, one update**, and one place for your settings.
-- **If one part has a problem, the rest keeps going.**
-
-## What's in it
-
-**In a car**
-
-- **A manual gearbox.** Circle shifts up, Square shifts down, and L1 can be a clutch. Each gear has a real rev limiter.
-- **Turn the key.** The left stick round half a circle starts the engine, and you hear the starter.
-- **Drift mode or race mode**, launch control, left-foot braking, rev-matched downshifts, stalls and a drift score.
-- **A drift camera** that swings out with the slide, and **an in-car view** where your head leans and looks into it.
-- **A spawn point** you set yourself and go back to.
-
-**On a bike**
-
-- **Balance wheelies and stoppies.** A dial shows a needle and a green spot; the throttle, the brake and the stick keep
-  the one on the other.
-- **A kickstart.** Hold the throttle, take the left stick up and flick it down.
-- **A bunny hop** on a flick of the stick, and manual gears on motorbikes and quads.
-
-**Rally, with either**
-
-- **Eight stages** on the tracks of the game's own Animal Crackers off-road races, both ways, against rival times.
-- **A championship** of four rallies, **time attack** against your own best, and **stages you record yourself**.
-- **Pace notes** on the screen, and in a co-driver's voice you can make on your own PC.
-
-**In the air**
-
-- **A better camera** behind every helicopter and plane: the aircraft lower on the screen, a view of the ground as you
-  land, more speed when you are fast, and a level horizon.
-- **Four presets**, Close, Normal, Far and Cinematic, and settings of their own for helicopters and for planes.
-
-Controller or keyboard. What you change in the menu is kept.
+- **Fewer buttons to remember.** One menu, and one shortcut that goes through all the car cameras.
+- **It knows what you're driving.** A car gets the key, a bike gets the kickstart and an aircraft gets the air camera.
+  Separate mods could ask for two of them at once.
+- **Rally works with the rest.** The start lights wait until your engine runs, and the spawn point is locked during a stage,
+  so you can't end your run by accident.
+- **One install and one place for your settings.**
+- **If one part has a problem, the rest keeps working.**
 
 ## Versions
 
@@ -226,7 +242,7 @@ itself it still does it: a tap as you let go, or held for 0.7 s.
 `scripts\viceunleashed\config.lua` has the starting values and the few things the menu doesn't: gears per model and the
 vehicle lists.
 
-## Rally
+## Driving a stage
 
 **Rally**, then how you want to drive, then what, then **Start**. The menu puts you on the start line.
 
