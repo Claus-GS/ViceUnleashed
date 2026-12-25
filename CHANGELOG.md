@@ -2,10 +2,10 @@
 
 ## 1.0.1
 
-- **The first release**: manual gears and an ignition key for cars, wheelies and a kickstart for bikes, rally stages with
-  pace notes, and a camera for helicopters and planes, in one mod with one menu.
-- **Take my older mods out first**: Vice Shift, Vice Wheelie, Vice Rally and Vice Flight are all built in. Copy your own
-  recorded stages (`stage-custom-*`) out of `scripts\vice-rally` before you do.
+- **The first release**: Vice Shift's manual gears and ignition key, Vice Wheelie's wheelies and kickstart, and two new
+  parts, rally stages with pace notes and a camera for helicopters and planes, in one mod with one menu.
+- **Take Vice Shift and Vice Wheelie out first.** Both are built in, and ViceUnleashed stays off while either is there.
+  (If you built Vice Rally or Vice Flight from GitHub yourself, take those out too.)
 - **SDL3 is required for a PlayStation controller under VODKA**: install it in the launcher under *System > Runtimes*, then
   set *Controls > Controller > PlayStation controller input* to **SDL**.
 - **No more middle finger with the mod's R1 buttons.** At the wheel or on a bike with no weapon out, R1 is that gesture in

@@ -5,9 +5,9 @@ stages** with pace notes, and a **better camera for helicopters and planes**, al
 [ViceHook](https://github.com/0x000NULL/vicehook) mod.
 
 > [!IMPORTANT]
-> **Already using my older mods? Take Vice Shift, Vice Wheelie, Vice Rally and Vice Flight out before you install this
-> one.** All four are built in here, so you don't need them any more, and an old copy left in keeps ViceUnleashed or its
-> air camera switched off. The steps are under [Take my old mods out first](#take-my-old-mods-out-first).
+> **Already using Vice Shift or Vice Wheelie? Take them out before you install this one.** Both are built in here, so you
+> don't need them any more, and ViceUnleashed stays off while either is still there. The steps are under
+> [Take Vice Shift and Vice Wheelie out first](#take-vice-shift-and-vice-wheelie-out-first).
 >
 > **PlayStation controller under VODKA? SDL3 is required.** How to set it up is under [Requirements](#requirements).
 
@@ -26,22 +26,25 @@ stages** with pace notes, and a **better camera for helicopters and planes**, al
 </p>
 <p align="center"><em><b>Planes.</b> A full loop, and the camera goes over the top with you. &nbsp; <b>Helicopters.</b> Lower on the screen, so you see where you are flying.</em></p>
 
-It joins [Vice Shift](https://github.com/Claus-GS/ViceShift), [Vice Wheelie](https://github.com/Claus-GS/ViceWheelie),
-Vice Rally and Vice Flight on one base. The mod sees what you get into and gives you only the controls for that.
+It joins my two released mods, [Vice Shift](https://github.com/Claus-GS/ViceShift) and
+[Vice Wheelie](https://github.com/Claus-GS/ViceWheelie), with two new parts that come out here for the first time: **rally
+stages** and the **camera for helicopters and planes**. The mod sees what you get into and gives you only the controls for
+that.
 
-## Why four mods became one
+## Why it's all one mod
 
-I made these as separate mods first. Each was fun alone, but together they meant four menus, four sets of buttons and
-parts that didn't know about each other. So I rebuilt them on one base.
+Vice Shift and Vice Wheelie came out as separate mods. Rally and the air camera were going to be two more. Each was fun
+alone, but together they meant four menus, four sets of buttons and parts that didn't know about each other. So I rebuilt
+them on one base.
 
-- **Fewer buttons to remember.** Four menus on four shortcuts became one menu, on R1 + D-pad up or F12. One shortcut goes
-  through all the car cameras.
-- **One answer to what you're driving.** Before, each mod decided for itself, so a bike could ask for the car key and the
-  kickstart at once. Now a car gets the key, a bike gets the kick and an aircraft gets the air camera.
-- **Rally works with everything else.** The start lights wait until your engine runs. With the separate mods the clock
-  could start with the engine off.
-- **No accidents in a stage.** Going back to your spawn point used to end the run with one wrong press. It is locked from
-  the start line to the finish, and the menu shows only what you need there.
+- **Fewer buttons to remember.** One menu instead of four, on R1 + D-pad up or F12. One shortcut goes through all the car
+  cameras.
+- **One answer to what you're driving.** Separate mods each decide for themselves, so a bike could ask for the car key and
+  the kickstart at once. Now a car gets the key, a bike gets the kick and an aircraft gets the air camera.
+- **Rally works with everything else.** The start lights wait until your engine runs, so the clock never starts with the
+  engine off.
+- **No accidents in a stage.** Going back to your spawn point would end the run. It is locked from the start line to the
+  finish, and the menu shows only what you need there.
 - **One install, one update**, and one place for your settings.
 - **If one part has a problem, the rest keeps going.**
 
@@ -84,10 +87,10 @@ Controller or keyboard. What you change in the menu is kept.
 | 1.0.0 | 25 December 2026 | The aircraft flight recorder is out |
 | 0.6.2 | 25 December 2026 | Less work for the gear panel, the drift camera and the key checks; nothing looks or plays differently |
 | 0.6.1 | 25 December 2026 | The camera goes round a loop with the plane, with no more flips |
-| 0.6.0 | 25 December 2026 | Vice Flight is built in: the camera for helicopters and planes, on a new Aircraft page |
+| 0.6.0 | 25 December 2026 | New: the camera for helicopters and planes, on an Aircraft page |
 | 0.5.1 | 24 December 2026 | R1 and D-pad up pressed together open the menu too, not the phone |
 | 0.5.0 | 24 December 2026 | The new sunset menu, on R1 + D-pad up; the phone from every camera; R1 + R3 goes through all the cameras |
-| 0.4.2 | 24 December 2026 | The first version here: Vice Shift, Vice Wheelie 1.5.2 and Vice Rally 0.6.1 as one mod |
+| 0.4.2 | 24 December 2026 | The first version here: Vice Shift, Vice Wheelie 1.5.2 and the rally stages as one mod |
 
 The full history is in [CHANGELOG.md](CHANGELOG.md).
 
@@ -119,27 +122,24 @@ more cars, on more bikes and on more setups. **Testers and contributors are very
 
 Close the game first.
 
-### Take my old mods out first
+### Take Vice Shift and Vice Wheelie out first
 
-Skip this if you never had Vice Shift, Vice Wheelie, Vice Rally or Vice Flight.
+Skip this if you never had them. From a command prompt in ViceHook's folder:
 
-1. If you recorded your own rally stages, copy the `stage-custom-*` files out of `mods\scripts\vice-rally` and keep them
-   somewhere safe.
-2. Take out the ones you have, from a command prompt in ViceHook's folder:
+```
+install.bat -RemoveMod vice-shift
+install.bat -RemoveMod vice-wheelie
+```
 
-   ```
-   install.bat -RemoveMod vice-shift
-   install.bat -RemoveMod vice-wheelie
-   install.bat -RemoveMod vice-rally
-   install.bat -RemoveMod vice-flight
-   ```
+Or by hand: delete `ViceShift.asi` and `ViceWheelie.asi` from the mods folder, and `vice-shift` and `vice-wheelie` from its
+`scripts` folder.
 
-   Or by hand: delete `ViceShift.asi`, `ViceWheelie.asi` and `ViceFlight.asi` from the mods folder, and `vice-shift`,
-   `vice-wheelie`, `vice-rally` and `vice-flight` from its `scripts` folder.
-3. After you install ViceUnleashed, put your saved stage files in `mods\scripts\viceunleashed`.
+With either still there, ViceUnleashed does nothing and tells you which to take out. Settings and best
+scores from them aren't carried over.
 
-With Vice Shift or Vice Wheelie still there, ViceUnleashed does nothing and tells you which to take out. With Vice Flight
-still there, only the air camera in here rests. Settings, best times and points from the old mods aren't carried over.
+<sub>Built Vice Rally or Vice Flight from GitHub yourself? They never had a release, but take them out as well (`vice-rally`,
+`vice-flight`). Copy stages you recorded, the `stage-custom-*` files, out of `scripts\vice-rally` first, and put them in
+`scripts\viceunleashed` after the install.</sub>
 
 ### Install ViceUnleashed
 
@@ -202,8 +202,7 @@ menu says what it was taken for. If it is ever wrong, put the name from `ViceHoo
 The keys in `this type` have none until you give them one. Buttons and keys are changed in the menu, under
 **Options > Buttons**, or in `config.lua`.
 
-If another of your mods opens on R1 + D-pad up as well, pick another pair for this menu there. The separate Vice Rally
-does, and it has to be taken out anyway.
+If another of your mods opens on R1 + D-pad up as well, pick another pair for this menu there.
 
 ## The menu
 
@@ -276,7 +275,7 @@ the mod's buttons from the game, and places the drift camera and the in-car view
 - **The drift camera and the in-car view are for cars**, and work in game build 1.0.2.1 only. The drift camera doesn't
   avoid walls, and you can't aim from the car while it is on.
 - **The kickstart asks every time you get on**, also on a bike you left running a moment ago.
-- **Don't run it beside** Vice Shift, Vice Wheelie, Vice Rally or Vice Flight.
+- **Don't run it beside** Vice Shift or Vice Wheelie, or a Vice Rally or Vice Flight you built yourself.
 - **The air camera** works in game build 1.0.2.1 only.
 
 ## If something's off
