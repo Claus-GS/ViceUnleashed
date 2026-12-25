@@ -8,8 +8,8 @@ It has everything from [Vice Shift](https://github.com/Claus-GS/ViceShift) and
 [Vice Wheelie](https://github.com/Claus-GS/ViceWheelie), plus two new things: **rally stages**, and a **camera for planes and
 helicopters**.
 
-I put a lot of work into this one, and for me it's the best way to play GTA VI right now. It's free, so give it a try and
-tell me what you think.
+I put a lot of work into this one, and for me it's the best way to play GTA VI right now. Give it a try and tell me what
+you think.
 
 > [!IMPORTANT]
 > **Already using Vice Shift or Vice Wheelie? Take them out before you install this one.** Both are built in here, so you
@@ -75,11 +75,12 @@ second through a long corner and the camera swings out with the car while the sc
 <img src="docs/media/helicopter.webp" width="49%" alt="Gameplay: a Sea Sparrow helicopter climbs from the water and over a bridge, with the skyline ahead">
 </p>
 
-The plane sits lower on the screen, so you can see where you're flying. Do a loop and the camera goes over the top with
-you. Helicopters have their own settings and a view that shows you the ground when you land.
+I didn't really like the game's own camera for these, and I wanted to be able to adjust it. So I made one you can set up the
+way you like.
 
-- **Loops and rolls stay smooth**, and the view opens up as you go faster
-- **Four presets:** Close, Normal, Far and Cinematic, plus sliders
+It's on when you install the mod. If you prefer the game's camera, turn off **Air camera** on the **Aircraft** page of the
+menu. Planes and helicopters have separate settings, and there are four presets if you don't want to go through the
+sliders.
 
 ## Why it's all one mod
 
