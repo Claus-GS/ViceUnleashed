@@ -5,7 +5,7 @@
 local M = {}
 
 local TAG = "ViceUnleashed"
-M.VERSION = "1.0.1"
+M.VERSION = "1.1.0"
 
 M.DEFAULTS = {
   -- the whole mod

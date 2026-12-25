@@ -5,7 +5,7 @@ camera and the in-car view of Vice Shift, the wheelies, the bunny hop and the ki
 championship and the pace notes of Vice Rally, and the air camera of Vice Flight. One menu, one plugin, and no part gets
 in another's way.
 
-This is version 1.0.1. It passes its offline tests and has had its first drives in the game.
+This is version 1.1.0. It passes its offline tests and has had its first drives in the game.
 
 ## What you need
 
@@ -62,7 +62,7 @@ Check **What you need** above, then close the game.
 2. Put this one in:
 
    ```
-   install.bat -Mod path\to\ViceUnleashed-1.0.1.zip
+   install.bat -Mod path\to\ViceUnleashed-1.1.0.zip
    ```
 
 By hand: copy `asi\ViceUnleashed.asi` into the mods folder (the one with `ViceHook.dll`), and the folder
@@ -142,8 +142,9 @@ on a bike the wheelies and the hop. The spawn point, the quick buttons and switc
 until the stage is over. The menu button opens one short page: back on the road, start again, leave or retire. Driving
 to a start of the championship is not part of the stage, so everything works on the way.
 
-**The co-driver's voice** has to be made once, from a voice Windows has: right-click `make-voice.ps1` in
-`scripts\viceunleashed` and choose **Run with PowerShell**. Without it the notes are only shown.
+**The co-driver's voice** is a real recording and comes with the mod. Its switch is in the menu under **Rally**. There
+is nothing to make or run. For a Windows voice in its place, run `make-voice.ps1 -Replace` in PowerShell in
+`scripts\viceunleashed`. That writes over the recorded clips; installing the mod again brings them back.
 
 **Weather** is picked under **Start**, and what was there before comes back after the stage.
 

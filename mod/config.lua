@@ -266,7 +266,7 @@ return {
   rally_notes = true,        -- pace notes
   rally_call_lead = 3,       -- how early a note is called: 1 (2.4 s ahead) to 5 (5.6 s ahead)
   rally_call_order = "number", -- "number": 6 right. "direction": right 6
-  rally_voice = true,        -- the co-driver's voice, once make-voice.ps1 has made it (see the README)
+  rally_voice = true,        -- the co-driver's voice
   rally_voice_volume = 0.9,
   rally_map_dots = true,     -- the next two checkpoints as dots on the minimap
   rally_drive_rally = true,  -- you drive to each start of a rally yourself; false: the car is put there
