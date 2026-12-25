@@ -1,0 +1,156 @@
+# ViceUnleashed
+
+**One mod for cars, bikes and rally** in GTA VI story mode on PC: the manual gears, the ignition key, the drift camera
+and the in-car view of Vice Shift, the wheelies, the bunny hop and the kickstart of Vice Wheelie, and the stages, the
+championship and the pace notes of Vice Rally. One menu, one plugin, and no part gets in another's way.
+
+This is version 0.4.2. It passes its offline tests and has had its first drives in the game.
+
+## What you need
+
+- **GTA VI** build 1.0.2.1.
+- **[ViceHook](https://github.com/0x000NULL/vicehook/releases)** 0.24.0 or newer.
+- **SDL3, if you play with a PlayStation controller under VODKA. This is required.**
+  1. In VODKA's launcher, install **SDL3** under *System > Runtimes*.
+  2. Set *Controls > Controller > PlayStation controller input* to **SDL**.
+  3. Start the game again.
+
+  Without it the mod can't keep your shift buttons from the game: every shift with Circle or Square also does what
+  that button normally does. If the mod notices this while you drive, it tells you on the screen.
+
+  You can skip this if you play on a keyboard.
+
+## What starts how
+
+| You get in or on | Engine | Gears | Wheelies, hop | Drift camera, in-car view |
+|---|---|---|---|---|
+| A car | **Turn the key**: left stick round half a circle | manual | never | yes |
+| A motorbike or a quad | **Kick it**: hold the throttle, left stick up, then flick it down | manual | yes | no |
+| A bicycle | none | none | yes | no |
+| An electric car | the game's | none | never | yes |
+| Something with no doors that could be a buggy or a bike | the game starts it | manual | not until it leans like a bike | yes |
+| Boats, aircraft, trains | the game's | none | never | no |
+
+The mod works out what you are on once, as you get in, and every part goes by that one answer. The top line of the
+menu says what it was taken for. If it is ever wrong, put the name from `ViceHook.log` under `car_models` or
+`bike_models` in `config.lua`.
+
+## Install
+
+Check **What you need** above, then close the game.
+
+1. Take the three separate mods out, and Vice Throttle if you had it: that was this mod's name in its first test
+   versions. From a command prompt in ViceHook's folder:
+
+   ```
+   install.bat -RemoveMod vice-shift
+   install.bat -RemoveMod vice-wheelie
+   install.bat -RemoveMod vice-rally
+   install.bat -RemoveMod vice-throttle
+   ```
+
+   If Vice Shift, Vice Wheelie or Vice Throttle is still there, ViceUnleashed does nothing and tells you which to
+   take out. With Vice Rally still there you would have two rally menus and two clocks.
+
+   Settings, best times and championship points from those mods aren't carried over. Stages you recorded can come
+   along: copy the `stage-custom-*` files out of the old mod's folder before you remove it, and put them in the
+   `viceunleashed` folder after step 2.
+2. Put this one in:
+
+   ```
+   install.bat -Mod path\to\ViceUnleashed-0.4.2.zip
+   ```
+
+By hand: copy `asi\ViceUnleashed.asi` into the mods folder (the one with `ViceHook.dll`), and the folder
+`scripts\viceunleashed` into that folder's `scripts`.
+
+To go back: `install.bat -RemoveMod viceunleashed`, then install the separate zips again.
+
+**Hotkeys of your own in ViceMenu:** its guide suggests Page Up and Page Down. Those are this mod's shift keys, so
+pick others.
+
+## Controls
+
+| Pad | Keyboard | |
+|---|---|---|
+| R1 + D-pad down, held half a second | F12 | The menu |
+| Circle / Square | Page Up / Page Down | Shift up / down |
+| **In a car:** left stick round half a circle | `key_ignition` | Turn the key |
+| L1, held (when it is on) | `key_clutch` | Clutch |
+| Standing, pedals out: left stick round a full circle | `key_ignition` | Switch the engine off |
+| R1 held, then R3 | `key_view` | In-car view, on and off |
+| R3, right stick | | Look behind, look to a side (drift camera) |
+| L1 + D-pad down / up, held | | Set a spawn point / go back to it |
+| **On a bike:** throttle held, left stick up, then flicked down | throttle held, T, then Z | Kick it over |
+| Before the kick: brake, held | brake, held | Walk the bike backwards |
+| Throttle + left stick back | throttle + Z | Wheelie |
+| Brake + left stick forward | brake + T | Stoppie |
+| Left stick flicked from bottom to top | B | Bunny hop |
+| **In both:** R1 held, then L1 | `key_toggle` | Automatic or manual |
+| **In a stage:** R1 + L3, held half a second | the menu | Back on the road (+10 s); in time attack, start again; in a recording, save it |
+
+The keys in `this type` have none until you give them one. Buttons and keys are changed in the menu, under
+**Buttons >**, or in `config.lua`.
+
+Other mods that also use R1 + D-pad down: ViceCircuit, the worldsmith trainer and Menyoo DX12. With one of those, pick
+another button for the menu.
+
+## The menu
+
+Up and down pick a row, left and right change it, Cross opens a page, Circle goes back to the row you came from. A
+line at the foot says what each row does.
+
+- **ViceUnleashed (everything)**: off, the game is as it comes.
+- **Cars**: the key, gears, race mode, brakes and drifting.
+- **Bikes**: the kickstart, gears, wheelies, the hop.
+- **Rally**: stages, the championship, time attack, your own stages, and their settings.
+- **Camera**: the game's own, the drift camera or the in-car view. One at a time.
+- **Screen and rumble**: what is shown, and how strong the pad buzzes.
+- **Buttons**: press a row, then the new button or key.
+- **Reset all settings**: asks once more first.
+
+`scripts\viceunleashed\config.lua` has the starting values and the few things the menu doesn't: gears per model and the
+vehicle lists.
+
+## Rally
+
+**Rally >**, then how you want to drive, then what, then **Start**. The menu puts you on the start line.
+
+- **Stage**: one run against eleven rival times.
+- **Championship**: the season (four rallies, with points) or one rally. You drive to each start, marked on the map.
+- **Time attack**: you against your own best.
+- **Record your own stage**: stop on the start line, pick a slot, drive the road once, then R1 + L3.
+
+The eight stages are the tracks of the game's own Animal Crackers off-road races, and run both ways. You can drive them
+with a car or a bike.
+
+1. Start the engine: turn the key, or kick the bike over. The start lights wait for it.
+2. Moving before **GO** costs 10 seconds.
+3. The clock is at the top left, the corners ahead at the top centre, the next two checkpoints on the minimap.
+
+**While a stage runs, only the driving works.** That is shifting, the clutch, the handbrake and starting the engine, and
+on a bike the wheelies and the hop. The spawn point, the quick buttons and switching the engine off by hand do nothing
+until the stage is over. The menu button opens one short page: back on the road, start again, leave or retire. Driving
+to a start of the championship is not part of the stage, so everything works on the way.
+
+**The co-driver's voice** has to be made once, from a voice Windows has: right-click `make-voice.ps1` in
+`scripts\viceunleashed` and choose **Run with PowerShell**. Without it the notes are only shown.
+
+**Weather** is under **Conditions** before **Start**, and what was there before comes back after the stage.
+
+A stage's pace notes, splits and width can be changed in its file. How is in `RALLY.md` beside this file.
+
+## If something's off
+
+**Shifting also does something else in the game:** see SDL3 under **What you need**.
+
+`ViceHook.log` in the mods folder says what the mod did, on the lines that start with `ViceUnleashed` and
+`ViceUnleashed.asi`. Send those, with the vehicle's name. If one part fails, it is stopped and says so, and the others
+go on.
+
+The engine sound and the game's own gear changes underneath are still the game's, as in Vice Shift. Story mode only.
+
+## Building it
+
+`scripts/build.sh` lints, runs the tests, builds the plugin and makes the zip. How the parts fit together is at the
+top of `mod/main.lua`.

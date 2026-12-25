@@ -1,0 +1,28 @@
+name: Something's wrong
+description: The mod doesn't work as it should
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: ViceUnleashed, ViceHook, and your runner (VODKA, larp, ...) with its version
+      placeholder: ViceUnleashed 0.4.2, ViceHook 0.24.0, VODKA 0.9.0
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: ViceHook.log
+      description: The lines with "ViceUnleashed" in them, ViceUnleashed.asi's too (ViceHook.log is in the mods folder)
+      render: text
+  - type: input
+    id: car
+    attributes:
+      label: Vehicle
+      description: The car or bike as ViceHook.log names it, if it is about one of them

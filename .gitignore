@@ -1,0 +1,10 @@
+build/
+dist/
+*.o
+*.obj
+*.asi
+*.exe
+*.zip
+*.sha256
+.vscode/
+.idea/

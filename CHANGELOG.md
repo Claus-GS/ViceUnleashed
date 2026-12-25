@@ -1,0 +1,72 @@
+# Changelog
+
+## 0.4.2
+
+From Vice Shift's newest changes:
+
+- **R3's look behind is no camera cut any more.** While the drift camera shows, R3 is kept from the game, and holding it
+  swings the view round just as backing up does. L3 and R3 clicked together are still the game's.
+- **A car taken from its driver keeps its engine**, also when the driver has just run off. The mod now watches you get
+  in for it, and the log says how it knew.
+
+## 0.4.1
+
+- From Vice Wheelie 1.5.2: before its kick a bike can be walked backwards. Hold the brake and the rider pushes it back
+  with his feet; let go and the engine is off again, and no kick is spent.
+
+## 0.4.0
+
+Made again from what the three mods are now: Vice Shift's main of December 24 (with the aircraft fix), Vice Wheelie
+1.5.0 and Vice Rally 0.6.1.
+
+- **A running stage is only the stage.** From the start line to the finish the menu is one short page of the stage's
+  own (back on the road, start again, leave or retire). The spawn point, the two quick buttons and switching the engine
+  off by hand do nothing until it is over. Shifting, the clutch and the handbrake work, and so does starting the engine.
+- **From Vice Shift:** the starter is heard; a full circle of the stick switches the engine off; R1 + R3 is the in-car
+  view and R1 + L1 automatic or manual; *Buttons* in the menu changes every button and key; *Neutral under 1st*; a car
+  taken from its driver keeps its engine; a slide is no longer taken for reverse; the spawn point waits for the map; an
+  edited line of `config.lua` wins over the menu's older value; more bikes, quads and aircraft are known by name.
+- **From Vice Wheelie:** bikes ride on the keyboard: Z and T lean, B hops, T then Z with the throttle held kicks. Buttons
+  are named as on the pad in use.
+- **From Vice Rally:** the new pace notes (plus and minus, junctions, narrows, bad camber, three strengths of caution)
+  and their redrawn cards.
+
+## 0.3.0
+
+- The mod is called **ViceUnleashed** now. It was Vice Throttle up to 0.2.1. The folder is `viceunleashed` and the
+  plugin `ViceUnleashed.asi`. Settings from the test versions aren't carried over.
+- If a Vice Throttle test version is still installed, ViceUnleashed stays off and tells you to take it out.
+
+## 0.2.1
+
+- The README says at the top what you need. A PlayStation controller under VODKA needs SDL3.
+- If the shift buttons can't be kept from the game for want of it, the mod says so on the screen, in the menu and in
+  `ViceHook.log`, with what to set.
+
+## 0.2.0
+
+The rally side is in: Vice Rally 0.5.0's stages, championship, time attack, pace notes and stage recording.
+
+- Its pages are in the one menu, under **Rally >**. With a stage on, the menu opens on that page; after the finish the
+  result opens once you have stopped. Its own menu, key and buttons (Delete, R1 + D-pad up) are gone.
+- The start lights wait until the engine runs: the key in a car, the kick on a bike.
+- Put back on the road, the car or bike stands in first gear with its engine running.
+- In a stage the spawn point's "go back" is off, so it can't end your run by accident. R1 + L3 puts you back.
+- The menu is on R1 + D-pad down now. ViceMenu, which comes with ViceHook, opens on R1 + D-pad right.
+- Stages you record are saved as `stage-custom-N.txt`, so saving one doesn't load the mod again.
+- A failure in the rally side stops that side only, and gives the weather back.
+- If Vice Rally is still installed by itself, the mod says so once.
+- Left out: the performance check page and the choice of colours (`rally_look` in `config.lua` still has it).
+
+## 0.1.0
+
+The first test version: Vice Shift 1.6.0 and Vice Wheelie 1.3.0 as one mod.
+
+- One answer to "is this a car or a bike", used by both halves. Vice Shift by itself took ten bikes and quads that it
+  didn't know for cars; they are bikes now.
+- Cars start with the key only, motorbikes and quads with the kick only. A bike that stalls is kicked over again.
+- A vehicle the mod isn't sure of keeps the game's own engine start.
+- One menu (F12, or R1 + D-pad right), one settings file, one plugin (ViceThrottle.asi).
+- The drift camera and the in-car view are one choice, for cars.
+- If Vice Shift, Vice Wheelie or Vice Bike is still installed, Vice Throttle stays out of the way and says so.
+- Left out of the menu: Vice Shift's Developer page.

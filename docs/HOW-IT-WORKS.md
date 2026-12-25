@@ -1,0 +1,43 @@
+# How it works
+
+ViceUnleashed is three mods on one base. How each part does its own work is written down where it was first made:
+[Vice Shift](https://github.com/Claus-GS/ViceShift/blob/main/docs/HOW-IT-WORKS.md) for the gears, the limiter and the
+cameras, [Vice Wheelie](https://github.com/Claus-GS/ViceWheelie/blob/main/docs/HOW-IT-WORKS.md) for the wheelies, the hop
+and the kickstart. The pace notes and the stage files are in [RALLY.md](RALLY.md). This page is about what is new here:
+how they live together.
+
+## One answer to "what is he on?"
+
+`core.lua` works out once, as you get in or on, whether it is a car, a motorbike, a quad, a bicycle or something the mod
+leaves alone. Every part goes by that answer. With three separate mods each had its own list, and a bike missing from
+one of them got the car's key and the bike's kick at once.
+
+A vehicle that could be either gets the game's own engine start until the way it leans settles it.
+
+## One gate to the engine
+
+Only `core.lua` turns an engine off or on, for one owner at a time: the key in a car, the kick on a motorbike or a quad.
+A part that asks for an engine that isn't its kind's is refused, and `ViceHook.log` says so.
+
+## One word to the plugin
+
+Each part says which buttons it wants kept from the game in this frame, and `core.lua` sends the plugin one message with
+all of them and the car's speed cap. If the messages stop, because the game is paused or the mod failed, the plugin gives
+everything back after 0.4 s.
+
+## A running stage
+
+From the start line to the finish only the driving works: shifting, the clutch, the handbrake, starting the engine, and on
+a bike the wheelies and the hop. The menu has one short page for the stage and no way to another. The start lights wait
+until the engine runs.
+
+## When a part fails
+
+Each part runs by itself inside the frame. One that raises an error is stopped, gives back what it held and is said to be
+off. The others go on.
+
+## Other copies
+
+Beside Vice Shift, Vice Wheelie or its own old test versions the mod stands aside and says which to take out. Two plugins
+of this family would each take the pad's reading back from the other for ever, so this one leaves it alone when another is
+loaded.

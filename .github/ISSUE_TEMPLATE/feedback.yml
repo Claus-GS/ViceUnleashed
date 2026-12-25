@@ -1,0 +1,25 @@
+name: Test report or idea
+description: How it drives for you, what could be better, or something to add
+labels: [feedback]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for testing. Feel reports are welcome ("the camera is twitchy at low speed in the Futo").
+  - type: textarea
+    id: what
+    attributes:
+      label: What you tried and how it felt
+      description: The car, the bike or the stage, what you did, what felt right or wrong. Or the idea you'd like to see.
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Your setup
+      placeholder: ViceUnleashed 0.4.2, ViceHook 0.24.0, VODKA 0.9.0, DualSense (PlayStation controller input SDL)
+  - type: textarea
+    id: log
+    attributes:
+      label: ViceHook.log lines (optional)
+      description: The ViceUnleashed and ViceUnleashed.asi lines.
+      render: text

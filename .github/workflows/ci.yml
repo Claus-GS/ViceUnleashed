@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q lua5.4 lua-check g++-mingw-w64-x86-64 binutils-mingw-w64-x86-64 zip
+      - name: Build, lint and test
+        run: scripts/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ViceUnleashed
+          path: dist/*
