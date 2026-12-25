@@ -33,9 +33,8 @@ that.
 
 ## Why it's all one mod
 
-Vice Shift and Vice Wheelie came out as separate mods. Rally and the air camera were going to be two more. Each was fun
-alone, but together they meant four menus, four sets of buttons and parts that didn't know about each other. So I rebuilt
-them on one base.
+Vice Shift and Vice Wheelie came out as separate mods, and rally and the air camera would have made it four: four menus,
+four sets of buttons and parts that don't know about each other. So I rebuilt it all on one base.
 
 - **Fewer buttons to remember.** One menu instead of four, on R1 + D-pad up or F12. One shortcut goes through all the car
   cameras.
@@ -136,10 +135,6 @@ Or by hand: delete `ViceShift.asi` and `ViceWheelie.asi` from the mods folder, a
 
 With either still there, ViceUnleashed does nothing and tells you which to take out. Settings and best
 scores from them aren't carried over.
-
-<sub>Built Vice Rally or Vice Flight from GitHub yourself? They never had a release, but take them out as well (`vice-rally`,
-`vice-flight`). Copy stages you recorded, the `stage-custom-*` files, out of `scripts\vice-rally` first, and put them in
-`scripts\viceunleashed` after the install.</sub>
 
 ### Install ViceUnleashed
 
@@ -275,7 +270,7 @@ the mod's buttons from the game, and places the drift camera and the in-car view
 - **The drift camera and the in-car view are for cars**, and work in game build 1.0.2.1 only. The drift camera doesn't
   avoid walls, and you can't aim from the car while it is on.
 - **The kickstart asks every time you get on**, also on a bike you left running a moment ago.
-- **Don't run it beside** Vice Shift or Vice Wheelie, or a Vice Rally or Vice Flight you built yourself.
+- **Don't run it beside** Vice Shift or Vice Wheelie.
 - **The air camera** works in game build 1.0.2.1 only.
 
 ## If something's off
