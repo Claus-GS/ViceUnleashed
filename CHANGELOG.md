@@ -2,11 +2,18 @@
 
 ## 1.0.1
 
-- **The first release.**
+- **The first release**: manual gears and an ignition key for cars, wheelies and a kickstart for bikes, rally stages with
+  pace notes, and a camera for helicopters and planes, in one mod with one menu.
+- **Take my older mods out first**: Vice Shift, Vice Wheelie, Vice Rally and Vice Flight are all built in. Copy your own
+  recorded stages (`stage-custom-*`) out of `scripts\vice-rally` before you do.
+- **SDL3 is required for a PlayStation controller under VODKA**: install it in the launcher under *System > Runtimes*, then
+  set *Controls > Controller > PlayStation controller input* to **SDL**.
 - **No more middle finger with the mod's R1 buttons.** At the wheel or on a bike with no weapon out, R1 is that gesture in
   the game, and the menu, the cameras, automatic/manual and a stage's R1 + L3 all begin with R1. The game no longer gets
   R1 when it is one of those.
 - R1 by itself still does it: a tap as you let go, or held for 0.7 s. With a weapon out R1 fires at once, as ever.
+- **Not tried in the game yet: the R1 change.** It passes the offline tests. Everything else is as in 1.0.0, which has been
+  driven, ridden and flown in the game on one PC. If R1 does something odd for you, please open an issue.
 
 ## 1.0.0
 
