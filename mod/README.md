@@ -4,7 +4,7 @@
 and the in-car view of Vice Shift, the wheelies, the bunny hop and the kickstart of Vice Wheelie, and the stages, the
 championship and the pace notes of Vice Rally. One menu, one plugin, and no part gets in another's way.
 
-This is version 0.5.0. It passes its offline tests and has had its first drives in the game.
+This is version 0.5.1. It passes its offline tests and has had its first drives in the game.
 
 ## What you need
 
@@ -58,7 +58,7 @@ Check **What you need** above, then close the game.
 2. Put this one in:
 
    ```
-   install.bat -Mod path\to\ViceUnleashed-0.5.0.zip
+   install.bat -Mod path\to\ViceUnleashed-0.5.1.zip
    ```
 
 By hand: copy `asi\ViceUnleashed.asi` into the mods folder (the one with `ViceHook.dll`), and the folder
@@ -98,7 +98,8 @@ does, and it has to be taken out anyway.
 ## The menu
 
 Up and down pick a row, left and right change it, Cross opens a page, Circle goes back to the row you came from. A
-line at the foot says what each row does. While you hold R1, D-pad up doesn't reach the game, so the phone stays shut.
+line at the foot says what each row does. Press the two together or R1 first: the game gets no D-pad up then, so the
+phone stays shut.
 
 - **Cars**: the key, gears, race mode, brakes and drifting.
 - **Bikes**: the kickstart, gears, wheelies, the hop.

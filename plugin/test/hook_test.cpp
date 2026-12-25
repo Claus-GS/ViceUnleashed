@@ -1843,6 +1843,93 @@ static void gateTests(bool (*button)(void*, int)) {
     unhook();
 }
 
+// ---- the menu's pair pressed at once: the arrow held back until R1 is there or its time is over
+
+static void pairTests(bool (*button)(void*, int)) {
+    constexpr int kUp = 11, kR1 = 10;
+    const char* const armed = "{\"cap\":0,\"hide\":0,\"wait\":2048,\"with\":1024}";
+    const auto down = [](int b) { g_padUp &= ~(1u << b); };
+    const auto up = [](int b) { g_padUp |= 1u << b; };
+    const auto wait = [&](int ms) { g_testNow += ms, state(armed); };
+    CHECK(tryHook() == HOOK_DONE, "hooked for the menu's pair");
+    g_padUp = ~0u;
+    state("{\"cap\":0,\"hide\":0}");
+    CHECK(!button(nullptr, kUp), "the arrow up");
+    down(kUp);
+    CHECK(button(nullptr, kUp), "no pair asked for: the arrow is the game's at once");
+    state(armed);
+    CHECK(button(nullptr, kUp), "and one it has is not taken away again");
+    up(kUp);
+    CHECK(!button(nullptr, kUp), "let go");
+
+    // the arrow first, R1 a moment later: the game never sees the arrow
+    down(kUp);
+    CHECK(!button(nullptr, kUp), "a fresh press is held back");
+    wait(60);
+    CHECK(!button(nullptr, kUp), "still");
+    down(kR1);
+    CHECK(!button(nullptr, kUp) && button(nullptr, kR1), "R1 comes with it: the pair is the mod's, R1 the game's too");
+    for (int i = 0; i < 40; i++) {
+        wait(20);
+        if (i == 20) up(kR1);
+        CHECK(!button(nullptr, kUp), "the mod's until it is let go, R1 down or not");
+    }
+    up(kUp);
+    CHECK(!button(nullptr, kUp), "let go");
+    wait(20);
+    CHECK(!button(nullptr, kUp), "and no tap after it");
+
+    // the arrow alone, held: the phone, late by 0.15 s
+    down(kUp);
+    CHECK(!button(nullptr, kUp), "held back");
+    wait(140);
+    CHECK(!button(nullptr, kUp), "for 0.15 s");
+    wait(15);
+    CHECK(button(nullptr, kUp), "then it is the game's");
+    down(kR1);
+    CHECK(button(nullptr, kUp), "and stays so, R1 or not");
+    up(kR1), up(kUp);
+    CHECK(!button(nullptr, kUp), "let go");
+
+    // the arrow alone, tapped: the phone as it is let go
+    down(kUp);
+    CHECK(!button(nullptr, kUp), "held back");
+    wait(70);
+    up(kUp);
+    CHECK(button(nullptr, kUp), "a tap reaches the game when it is let go");
+    wait(60);
+    CHECK(button(nullptr, kUp), "long enough to be seen");
+    wait(50);
+    CHECK(!button(nullptr, kUp) && !button(nullptr, kUp), "and once");
+
+    // the mod's own hiding comes first: no tap out of it afterwards
+    down(kUp);
+    CHECK(!button(nullptr, kUp), "held back");
+    g_testNow += 20;
+    state("{\"cap\":0,\"hide\":2048,\"wait\":2048,\"with\":1024}");
+    CHECK(!button(nullptr, kUp), "hidden");
+    wait(20);
+    up(kUp);
+    CHECK(!button(nullptr, kUp), "let go: nothing");
+    wait(200);
+    CHECK(!button(nullptr, kUp), "and nothing later");
+
+    // the mod silent (the pause menu): nothing is held back; another pad and another arrow are left alone
+    g_testNow += 500;
+    down(kUp);
+    CHECK(button(nullptr, kUp), "the mod silent: at once");
+    up(kUp);
+    (void)button(nullptr, kUp);
+    state(armed);
+    down(12);
+    CHECK(button(nullptr, 12), "D-pad down isn't the pair's");
+    up(12);
+    (void)button(nullptr, 12);
+    state("{\"cap\":0,\"hide\":0}");
+    g_padUp = 0;
+    unhook();
+}
+
 int main() {
     uint8_t* page = sdlNear(reinterpret_cast<void*>(&viceHookDetour));
     if (!page) return printf("FAIL no memory near the code\n"), 1;
@@ -1982,6 +2069,7 @@ int main() {
     CHECK(tryHook() == HOOK_DONE, "alone again: hooked as ever");
     unhook();
     gateTests(button);
+    pairTests(button);
     gearboxTests();
     inCarTests();
     chaseTests();

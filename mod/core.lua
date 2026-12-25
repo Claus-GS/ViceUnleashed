@@ -333,7 +333,7 @@ end
 -- Once a frame, after both halves: every button either of them wants kept from the game, the open menu's and an
 -- arrow of the mod's, with the cars' speed cap, in one message. At every change and five times a second; when it
 -- stops (the game paused, the mod off or failed) the plugin gives everything back after 0.4 s.
-local sent = {cap = 0, hide = 0, gear = 0, native = 0, at = 0}
+local sent = {cap = 0, hide = 0, gear = 0, native = 0, wait = 0, with = 0, at = 0}
 local function tell(now)
   if C.plugin == false then return end
   local d = not C.paused and C.drive or nil
@@ -346,10 +346,14 @@ local function tell(now)
     hide = hide | C.arrowHide
   end
   local cap, gear, native = d and d.cap or 0, d and d.gear or 0, d and d.native or 0
-  local same = math.abs(cap - sent.cap) <= 0.01 and hide == sent.hide and gear == sent.gear and native == sent.native
-  if not same or ((d or hide ~= 0) and now - sent.at >= 200) then
-    vh.emit(C.EV .. "state", {cap = cap + 0.0, hide = hide, gear = gear, native = native})
+  local wait = not C.paused and C.arrowWait or 0
+  local with = wait ~= 0 and C.arrowWith or 0
+  local same = math.abs(cap - sent.cap) <= 0.01 and hide == sent.hide and gear == sent.gear and
+    native == sent.native and wait == sent.wait and with == sent.with
+  if not same or ((d or hide ~= 0 or wait ~= 0) and now - sent.at >= 200) then
+    vh.emit(C.EV .. "state", {cap = cap + 0.0, hide = hide, gear = gear, native = native, wait = wait, with = with})
     sent.cap, sent.hide, sent.gear, sent.native, sent.at = cap, hide, gear, native, now
+    sent.wait, sent.with = wait, with
     C.sentHide = hide
   end
 end
@@ -430,6 +434,20 @@ local function holdArrows()
   for _, b in ipairs(cfg.menu_combo or {}) do if b == "up" then return HOLD.WITH_UP end end
   return HOLD.ARROWS
 end
+-- With D-pad up in the combo: its bit and the bits of the combo's other buttons. The plugin holds a fresh press of it
+-- back from the game for a moment (0.15 s), to see whether the rest of the combo comes with it: pressed together, the
+-- arrow is often the first by a hair, and the phone was out before R1 was down.
+local function upWait()
+  local up, with = 0, 0
+  for _, b in ipairs(cfg.menu_combo or {}) do
+    local bit = C.bit(b) or 0
+    if b == "up" then up = bit
+    elseif bit == 0 then return 0, 0  -- (a trigger: no button of the pad's that the plugin could look at)
+    else with = with | bit end
+  end
+  if with == 0 then return 0, 0 end
+  return up, with
+end
 local function holdTail(now, seen)
   local till = now + math.min(HOLD.TAIL, now - seen)
   if not HOLD.till or till > HOLD.till then HOLD.till = till end
@@ -442,7 +460,7 @@ function C.elsewhere() return C.viceMenu == true or C.aside ~= nil or C.phoneOpe
 local function holdTick(now, pad, stale)
   if C.paused or not pad then
     if next(HOLD.st) then HOLD.st = {} end
-    C.arrowHide, HOLD.till = 0, nil
+    C.arrowHide, C.arrowWait, HOLD.till = 0, 0, nil
     return false
   end
   if stale and next(HOLD.st) then HOLD.st = {} end
@@ -499,6 +517,12 @@ local function holdTick(now, pad, stale)
     end
   end
   C.arrowHide = hide
+  -- (not where the arrow is somebody else's: the phone, a shop, another menu, the game's hold menus)
+  C.arrowWait = 0
+  if C.plugin == true and arrows == HOLD.WITH_UP and not (game or C.menuOpen) then
+    if other == nil then other = C.elsewhere() end
+    if not other then C.arrowWait, C.arrowWith = upWait() end
+  end
   if held then return true end
   if HOLD.till and now < HOLD.till then return true end
   HOLD.till = nil

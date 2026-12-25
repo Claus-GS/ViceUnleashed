@@ -246,6 +246,37 @@ test("as it is shipped, R1 and the up arrow: the game gets no up while R1 is hel
   eq(w.st.hide & UP, 0, "the arrow is the game's again")
 end)
 
+test("R1 and the up arrow at once, the arrow a little first: the plugin is told to wait for R1, and the menu opens", function()
+  local UP, R1 = 1 << 11, 1 << 10
+  local w = C.sim({config = C.SHIPPED})
+  fake.pad_state = {}
+  fake.enter(w.car)
+  w.step(60, 0.5)
+  eq(w.st.wait, UP, "a press of the arrow alone is held back a moment")
+  eq(w.st.with, R1, "for R1 to come with it")
+  fake.pad_state.up = true
+  w.step(5, 0.5)
+  eq(w.st.wait, UP, "while it is down as well")
+  fake.pad_state.rb = true
+  w.step(2, 0.5)
+  ok(w.st.hide & UP ~= 0, "R1 there: the mod's")
+  w.step(45, 0.5)
+  ok(w.menuUp(), "open")
+  eq(w.st.wait, 0, "nothing to wait for with the menu open")
+  fake.pad_state.up, fake.pad_state.rb = false, false
+  w.step(5, 0.5)
+  fake.press("F12")
+  w.step(60, 0.5)
+  ok(not w.menuUp(), "shut")
+  eq(w.st.wait, UP, "again")
+  fake.phone_open = true
+  w.step(3, 0.5)
+  eq(w.st.wait, 0, "with the phone out its arrow is quick")
+  fake.phone_open = false
+  w.step(3, 0.5)
+  eq(w.st.wait, UP, "put away")
+end)
+
 test("the up arrow alone is the phone: with the phone out R1 opens no menu over it", function()
   local w = C.sim({config = C.SHIPPED})
   fake.pad_state = {}

@@ -12,7 +12,7 @@ body:
     attributes:
       label: Versions
       description: ViceUnleashed, ViceHook, and your runner (VODKA, larp, ...) with its version
-      placeholder: ViceUnleashed 0.5.0, ViceHook 0.24.0, VODKA 0.9.0
+      placeholder: ViceUnleashed 0.5.1, ViceHook 0.24.0, VODKA 0.9.0
     validations:
       required: true
   - type: textarea

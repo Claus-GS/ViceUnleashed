@@ -364,6 +364,63 @@ bool gate(int button, bool down, ULONGLONG now) {
     }
 }
 
+// ---- the menu's pair pressed at once: its arrow held back for a moment
+//
+// R1 + D-pad up opens the mod's menu, and D-pad up alone is the game's phone. With R1 down first the mod keeps the
+// arrow from the game in time. Pressed together the arrow is often the first by a few hundredths of a second, and the
+// phone was out before R1 was down. So while the mod says so ("wait" the arrow's bit, "with" the rest of the pair) a
+// fresh press of the arrow is held back for kPairMs. The rest of the pair down by then: the press is the mod's until
+// it is let go (MINE). Not: it is the game's, late by that much, or at once as a tap when it is let go sooner.
+constexpr ULONGLONG kPairMs = 150;
+enum : int { PAIR_IDLE, PAIR_PASS, PAIR_HELD, PAIR_TAP, PAIR_MINE };
+std::atomic<uint32_t> g_wait{0}, g_waitWith{0};  // SDL_GamepadButton bits
+std::atomic<int> g_pair{PAIR_IDLE};
+std::atomic<int> g_pairButton{-1};
+std::atomic<void*> g_pairPad{nullptr};  // the pad it is pressed on
+std::atomic<ULONGLONG> g_pairAt{0};     // HELD: since when. TAP: until when
+
+bool pairArmed(int button, ULONGLONG now) {
+    return (g_wait.load(std::memory_order_relaxed) & (1u << button)) &&
+           now - g_stateAt.load(std::memory_order_relaxed) < 400;
+}
+bool pairRest(SdlButtonFn next, void* pad) {
+    const uint32_t with = g_waitWith.load(std::memory_order_relaxed);
+    for (int b = 0; b < 32; b++)
+        if ((with & (1u << b)) && !next(pad, b)) return false;
+    return with != 0;
+}
+// What the game gets for BUTTON, a D-pad arrow, that reads DOWN (or up) on PAD now.
+bool pairGate(SdlButtonFn next, void* pad, int button, bool down, ULONGLONG now) {
+    const auto to = [](int state) { g_pair.store(state, std::memory_order_relaxed); };
+    const int state = g_pair.load(std::memory_order_relaxed);
+    if (state == PAIR_IDLE) {
+        if (!down || !pairArmed(button, now)) {
+            if (down) g_pairButton.store(button), g_pairPad.store(pad), to(PAIR_PASS);
+            return down;
+        }
+        g_pairButton.store(button), g_pairPad.store(pad), g_pairAt.store(now);
+        to(pairRest(next, pad) ? PAIR_MINE : PAIR_HELD);
+        return false;
+    }
+    if (g_pairButton.load() != button || g_pairPad.load() != pad) return down;
+    switch (state) {
+    case PAIR_HELD:
+        if (down && pairRest(next, pad)) return to(PAIR_MINE), false;
+        if (!down) return g_pairAt.store(now + kTapMs), to(PAIR_TAP), true;
+        if (pairArmed(button, now) && now - g_pairAt.load() < kPairMs) return false;
+        return to(PAIR_PASS), true;
+    case PAIR_TAP:
+        if (now < g_pairAt.load()) return true;
+        return to(down ? PAIR_PASS : PAIR_IDLE), down;
+    case PAIR_MINE:
+        if (!down) to(PAIR_IDLE);
+        return false;
+    default:
+        if (!down) to(PAIR_IDLE);
+        return down;
+    }
+}
+
 // What the game read, for ViceHook.log: each button's reads, and the reads where a held button was kept from it.
 std::atomic<uint32_t> g_reads[32];
 std::atomic<uint32_t> g_kept[32];
@@ -373,10 +430,14 @@ bool hkButton(void* pad, int button) {
     const bool down = next ? next(pad, button) : false;
     if (button < 0 || button > 31) return down;
     g_reads[button].fetch_add(1, std::memory_order_relaxed);
+    const bool arrow = button >= 11 && button <= 14;
     if (down && hiding(button)) {
+        // (the mod has it already: held back for the pair no longer, and no tap when it is let go)
+        if (arrow && g_pair.load() == PAIR_HELD && g_pairButton.load() == button) g_pair.store(PAIR_MINE);
         g_kept[button].fetch_add(1, std::memory_order_relaxed);
         return false;
     }
+    if (arrow && next) return pairGate(next, pad, button, down, GetTickCount64());
     if (kGated & (1u << button)) return gate(button, down, GetTickCount64());
     return down;
 }
@@ -1732,6 +1793,12 @@ void onState(const char*, const char* json, void*) {
     const double cap = field(json, "cap", 0), hide = field(json, "hide", 0);
     g_cap.store(cap > 0 && cap < 500 ? static_cast<float>(cap) : 0.f, std::memory_order_relaxed);
     g_hide.store(hide >= 0 && hide < 4294967296.0 ? static_cast<uint32_t>(hide) : 0u, std::memory_order_relaxed);
+    const auto bits = [json](const char* name) {
+        const double v = field(json, name, 0);
+        return v >= 0 && v < 4294967296.0 ? static_cast<uint32_t>(v) : 0u;
+    };
+    g_waitWith.store(bits("with"), std::memory_order_relaxed);
+    g_wait.store(bits("wait"), std::memory_order_relaxed);
     const double gear = field(json, "gear", 0);
     g_native.store(field(json, "native", 0) > 0, std::memory_order_relaxed);
     g_holdGear.store(gear >= 1 && gear <= 24 ? static_cast<int>(gear) : 0, std::memory_order_relaxed);

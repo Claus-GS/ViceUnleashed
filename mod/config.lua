@@ -215,7 +215,7 @@ return {
   key_clutch = "",           -- a keyboard key too, e.g. "C" or "0x10" (Shift); "" for none
   key_menu = "F12",          -- opens the menu
   pad_menu = "rb+up",        -- on the pad: R1 and D-pad up held together for half a second open and close the menu.
-                             -- R1 first: D-pad up alone is the phone. (R1 and right is ViceMenu's.) Other buttons
+                             -- Together or R1 first: D-pad up alone is the phone. Other buttons
                              -- with + between them (ls+rs: both sticks clicked in), or "" for none
   pad_view = "rb+rs",        -- the next camera: hold R1, then click the right stick (R3). It goes through the
                              -- game's own, the drift camera, the driver's seat, the hood and the bumper, and round

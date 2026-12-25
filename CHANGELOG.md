@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1
+
+- **The menu's buttons can be pressed together.** With D-pad up a hair before R1 the game got the arrow, the phone came
+  up and the menu didn't. The mod now waits 0.15 s for R1 before the game gets D-pad up. D-pad up alone still opens the
+  phone.
+
 ## 0.5.0
 
 - **A new menu.** A sunset at the top, big rows, switches and arrows, and each row says how it stands ("Cars: Manual").

@@ -50,6 +50,7 @@ Controller or keyboard. What you change in the menu is kept.
 
 | Version | Date | What's new |
 |---|---|---|
+| 0.5.1 | 24 December 2026 | R1 and D-pad up pressed together open the menu too, not the phone |
 | 0.5.0 | 24 December 2026 | The new sunset menu, on R1 + D-pad up; the phone from every camera; R1 + R3 goes through all the cameras |
 | 0.4.2 | 24 December 2026 | The first version here: Vice Shift, Vice Wheelie 1.5.2 and Vice Rally 0.6.1 as one mod |
 
@@ -100,7 +101,7 @@ out of the old mod's folder first, and put them in `scripts\viceunleashed` after
 (see below), then:
 
 ```
-install.bat -Mod path\to\ViceUnleashed-0.5.0.zip
+install.bat -Mod path\to\ViceUnleashed-0.5.1.zip
 ```
 
 `install.bat -RemoveMod viceunleashed` takes it out again. An update keeps what you set in the menu; `config.lua` is
@@ -113,8 +114,8 @@ replaced, so copy any edits you made to it first.
 - the `scripts\viceunleashed` folder into that mods folder's `scripts` folder, so you end up with
   `mods\scripts\viceunleashed\main.lua`.
 
-Start the game. `ViceHook.log` in the mods folder should soon have a line that says `ViceUnleashed.asi: 0.5.0 loaded` and
-one that says `ViceUnleashed 0.5.0 loaded`.
+Start the game. `ViceHook.log` in the mods folder should soon have a line that says `ViceUnleashed.asi: 0.5.1 loaded` and
+one that says `ViceUnleashed 0.5.1 loaded`.
 
 ## What starts how
 
@@ -163,7 +164,8 @@ does, and it has to be taken out anyway.
 <p align="center"><em>The first page, the Bikes page, and the one short page there is while a stage runs.</em></p>
 
 Up and down pick a row, left and right change it, Cross opens a page, Circle goes back to the row you came from. A
-line at the foot says what each row does. While you hold R1, D-pad up doesn't reach the game, so the phone stays shut.
+line at the foot says what each row does. Press the two together or R1 first: the game gets no D-pad up then, so the
+phone stays shut.
 
 - **Cars**: the key, gears, race mode, brakes and drifting.
 - **Bikes**: the kickstart, gears, wheelies, the hop.

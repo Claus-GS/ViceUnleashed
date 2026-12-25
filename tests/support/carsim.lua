@@ -296,6 +296,8 @@ function H.sim(opts)
       if e.name == "viceunleashed:state" and st.plugin then
         st.cap = tonumber(e.json:match('"cap":([%d%.e%-]+)')) or 0
         st.hide = tonumber(e.json:match('"hide":(%d+)')) or 0
+        st.wait = tonumber(e.json:match('"wait":(%d+)')) or 0
+        st.with = tonumber(e.json:match('"with":(%d+)')) or 0
         st.states = st.states + 1
       elseif e.name == "viceunleashed:chase" then
         word = {}
