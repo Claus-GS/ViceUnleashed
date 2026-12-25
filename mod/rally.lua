@@ -1786,7 +1786,7 @@ page("settings", "Rally settings", "main", function()
   if VOICE.ok then
     keep("voice", ui.checkbox("Co-driver's voice", cfg.voice))
   else
-    ui.label("Co-driver's voice", hud.DIM, "not made yet (README)")
+    ui.label("Co-driver's voice", hud.DIM, "no voice files (README)")
   end
   local lights = floor(ui.slider("Start lights", cfg.countdown, 3, 10, 1, " s") + 0.5)
   if lights ~= cfg.countdown then keep("countdown", lights) end

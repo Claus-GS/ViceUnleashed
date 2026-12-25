@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0
+
+- **The co-driver speaks**, with a real recorded voice. All 115 calls are in the mod, for both call orders ("four left"
+  and "left four"), so there is nothing to make first. The switch is in the menu under Rally.
+- `make-voice.ps1 -Replace` puts a Windows voice in its place; without `-Replace` it leaves the recorded one alone.
+- **If you made a voice of your own, copy your `v-*.wav` files and `voice.lua` first**: this update writes over them.
+- Everything else is as in 1.0.1.
+
 ## 1.0.1
 
 - **The first release**: Vice Shift's manual gears and ignition key, Vice Wheelie's wheelies and kickstart, and two new

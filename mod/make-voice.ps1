@@ -1,11 +1,14 @@
-# ViceUnleashed: makes the co-driver's voice from a voice that is installed in Windows.
+# ViceUnleashed: puts a voice that is installed in Windows in place of the co-driver's recorded voice.
 #
-# Run it once, in the mod's folder (mods\scripts\viceunleashed): right-click it and choose "Run with PowerShell".
-# If Windows won't run scripts, open PowerShell in this folder and type:
-#   powershell -ExecutionPolicy Bypass -File make-voice.ps1
+# The mod comes with a recorded voice, so there is no need to run this. It leaves the recorded voice alone unless it is
+# told to write over it, with -Replace. Installing the mod again brings the recorded voice back.
+#
+# Run it once, in the mod's folder (mods\scripts\viceunleashed): open PowerShell in this folder and type:
+#   powershell -ExecutionPolicy Bypass -File make-voice.ps1 -Replace
 # It writes one small sound file for every word of the pace notes (v-left-4.wav, v-crest.wav, ...) and voice.lua,
 # which tells the mod they are there. Delete voice.lua to have the notes shown and not spoken.
 #
+#   -Replace         writes over the recorded voice
 #   -List            shows the voices Windows has, and stops
 #   -Voice "name"    uses that voice (one of -List's names) and not Windows' own choice
 #   -Rate 3          how fast it speaks, -10 to 10 (3 is brisk, as a co-driver is)
@@ -15,7 +18,8 @@
 param(
   [string]$Voice = "",
   [int]$Rate = 3,
-  [switch]$List
+  [switch]$List,
+  [switch]$Replace
 )
 $ErrorActionPreference = "Stop"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -197,6 +201,15 @@ $synth = New-Object System.Speech.Synthesis.SpeechSynthesizer
 if ($List) {
   $synth.GetInstalledVoices() | ForEach-Object { $_.VoiceInfo.Name }
   $synth.Dispose()
+  return
+}
+$listed = Join-Path $here "voice.lua"
+if (-not $Replace -and (Test-Path -LiteralPath $listed) -and
+    [System.IO.File]::ReadAllText($listed).Contains("from a recording")) {
+  $synth.Dispose()
+  Write-Host "ViceUnleashed: the recorded co-driver's voice is in place, and nothing was changed."
+  Write-Host "To write the Windows voice over it: make-voice.ps1 -Replace"
+  Read-Host "Press Enter to close" | Out-Null
   return
 }
 if ($Voice -ne "") { $synth.SelectVoice($Voice) }

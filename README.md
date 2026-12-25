@@ -35,7 +35,7 @@ The cameras make a big difference too. Pick one before you start, and the same s
 What's in it:
 
 - **Eight stages** on the tracks of the game's own Animal Crackers off-road races, in both directions
-- **Pace notes on the screen.** You can also make a co-driver's voice on your own PC
+- **Pace notes on the screen and spoken**, with a real recorded co-driver's voice
 - **A championship** with four rallies and points. You choose how tough the rivals are
 - **Time attack** against your own best time
 - **Record your own stages.** Drive any road once and it becomes a rally stage
@@ -99,6 +99,7 @@ fixed the annoying stuff:
 
 | Version | Date | What's new |
 |---|---|---|
+| 1.1.0 | 25 December 2026 | The co-driver speaks, with a real recorded voice |
 | 1.0.1 | 25 December 2026 | The first release: the R1 buttons no longer come with the middle finger |
 | 1.0.0 | 25 December 2026 | The aircraft flight recorder is out |
 | 0.6.2 | 25 December 2026 | Less work for the gear panel, the drift camera and the key checks; nothing looks or plays differently |
@@ -159,7 +160,7 @@ scores from them aren't carried over.
 (see below), then:
 
 ```
-install.bat -Mod path\to\ViceUnleashed-1.0.1.zip
+install.bat -Mod path\to\ViceUnleashed-1.1.0.zip
 ```
 
 `install.bat -RemoveMod viceunleashed` takes it out again. An update keeps what you set in the menu; `config.lua` is
@@ -172,8 +173,8 @@ replaced, so copy any edits you made to it first.
 - the `scripts\viceunleashed` folder into that mods folder's `scripts` folder, so you end up with
   `mods\scripts\viceunleashed\main.lua`.
 
-Start the game. `ViceHook.log` in the mods folder should soon have a line that says `ViceUnleashed.asi: 1.0.1 loaded` and
-one that says `ViceUnleashed 1.0.1 loaded`.
+Start the game. `ViceHook.log` in the mods folder should soon have a line that says `ViceUnleashed.asi: 1.1.0 loaded` and
+one that says `ViceUnleashed 1.1.0 loaded`.
 
 ## What starts how
 
@@ -264,8 +265,9 @@ on a bike the wheelies and the hop. The spawn point, the quick buttons and switc
 until the stage is over. The menu button opens one short page: back on the road, start again, leave or retire. Driving
 to a start of the championship is not part of the stage, so everything works on the way.
 
-**The co-driver's voice** has to be made once, from a voice Windows has: right-click `make-voice.ps1` in
-`scripts\viceunleashed` and choose **Run with PowerShell**. Without it the notes are only shown.
+**The co-driver's voice** is a real recording and comes with the mod. Its switch is in the menu under **Rally**. There
+is nothing to make or run. For a Windows voice in its place, run `make-voice.ps1 -Replace` in PowerShell in
+`scripts\viceunleashed`. That writes over the recorded clips; installing the mod again brings them back.
 
 **Weather** is picked under **Start**, and what was there before comes back after the stage.
 

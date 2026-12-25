@@ -5,7 +5,7 @@ local T = H.T
 test("loads, finds the plugin, and draws nothing on foot", function()
   local w = H.sim()
   w.step(5)
-  ok(w.logged("ViceUnleashed 1.0.1 loaded: the key off in cars, the kickstart off on bikes, manual gears on / on, menu on F12"),
+  ok(w.logged("ViceUnleashed 1.1.0 loaded: the key off in cars, the kickstart off on bikes, manual gears on / on, menu on F12"),
     "load line")
   ok(w.logged("ViceUnleashed.asi 0.1.0 is there") and w.logged("the mod's buttons are kept from the game"), "plugin found")
   eq(#fake.draws, 0, "draws on foot")

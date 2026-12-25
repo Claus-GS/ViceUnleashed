@@ -515,3 +515,41 @@ test("as it is shipped: R1 + D-pad up opens the menu, R1 + D-pad right is left t
   both("up")
   ok(not w.menuUp(), "and shut")
 end)
+
+test("the co-driver's voice that comes with the mod speaks the notes of a stage", function()
+  local h = assert(io.open("voice/voice.lua", "rb"))
+  local text = h:read("a")
+  h:close()
+  local lengths = load(text)().lengths
+  fake.files["voice.lua"] = text
+  for name in pairs(lengths) do fake.files["v-" .. name .. ".wav"] = "clip" end
+  local w = car()
+  ok(logged("the co-driver has 115 clips"), "they are all found")
+  -- the clips play for as long as they are, from the first note at the lights on
+  local said, since, corners, most = 0, {}, 0, 0
+  local step = w.step
+  function w.step(n, ...)
+    for _ = 1, n or 1 do
+      step(1, ...)
+      local on = 0
+      for id, s in pairs(fake.sounds) do
+        local name = s.file:match("^v%-(.+)%.wav$")
+        if name then
+          on = on + 1
+          if not since[id] then
+            since[id], said = fake.now, said + 1
+            if name:find("^%w+%-left$") or name:find("^%w+%-right$") then corners = corners + 1 end
+          elseif fake.now - since[id] >= lengths[name] then fake.sounds[id] = nil end
+        end
+      end
+      most = math.max(most, on)
+    end
+  end
+  start(w, "Time attack", "Mountainside")
+  w.stage("ac-mountainside")
+  lights(w)
+  w.follow(28, function() return state().rally ~= "run" end)
+  eq(state().rally, "done", "the finish")
+  ok(said > 20 and corners > 5, "the notes are spoken: " .. said .. " clips, " .. corners .. " corners")
+  eq(most, 1, "one at a time")
+end)
