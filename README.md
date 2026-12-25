@@ -4,24 +4,46 @@
 stages** with pace notes, and a **better camera for helicopters and planes**, all in one mod for GTA VI story mode on PC, as a
 [ViceHook](https://github.com/0x000NULL/vicehook) mod.
 
-<!-- The ViceUnleashed video goes here, in place of the picture below. -->
-<p align="center"><img src="docs/media/chase-cam.webp" width="800" alt="Gameplay: the drift camera swings out as the car slides under a hotel canopy, with the gear panel in the corner"></p>
-<p align="center"><em>In a car: manual gears, and a drift camera that swings out with the slide.</em></p>
+> [!IMPORTANT]
+> **Already using my older mods? Take Vice Shift, Vice Wheelie, Vice Rally and Vice Flight out before you install this
+> one.** All four are built in here, so you don't need them any more, and an old copy left in keeps ViceUnleashed or its
+> air camera switched off. The steps are under [Take my old mods out first](#take-my-old-mods-out-first).
 
-<p align="center"><img src="docs/media/wheelie.webp" width="800" alt="Gameplay: a dirt bike pulled up into a long wheelie, with the balance dial beside the rider"></p>
-<p align="center"><em>On a bike: a wheelie you balance yourself.</em></p>
+<p align="center"><img src="docs/media/drift.webp" width="800" alt="Gameplay: a long drift down a country road, the camera swinging out with the car, the gear panel and a climbing drift score in the corner"></p>
+<p align="center"><em><b>Cars.</b> Manual gears and one long drift, with a camera that swings out with the slide and a score that climbs past 4,000.</em></p>
 
 <p align="center">
-<img src="docs/media/in-car-view.webp" width="49%" alt="Gameplay: the in-car view from the driver's seat, the head leaning into a drift">
-<img src="docs/media/kickstart.webp" width="49%" alt="Gameplay: the rider kicks a dirt bike over and the kickstart display turns green">
+<img src="docs/media/bike.webp" width="49%" alt="Gameplay: Lucia kicks a dirt bike over, rides off and holds a wheelie, with the balance dial beside the rider">
+<img src="docs/media/rally.webp" width="49%" alt="Gameplay: the start lights of a rally stage go from red to green and the car sets off, with the stage clock and pace notes on the screen">
 </p>
-<p align="center"><em>The in-car view, and the kickstart.</em></p>
+<p align="center"><em><b>Bikes.</b> Kick it over, pull the front wheel up and balance it yourself. &nbsp; <b>Rally.</b> Five red lights, then flat out by the pace notes.</em></p>
 
-<p align="center"><sub>Filmed with Vice Shift and Vice Wheelie, the mods these parts come from. A video of ViceUnleashed itself is coming.</sub></p>
+<p align="center">
+<img src="docs/media/plane.webp" width="49%" alt="Gameplay: a yellow biplane flies a loop and the camera goes over the top with it">
+<img src="docs/media/helicopter.webp" width="49%" alt="Gameplay: a Sea Sparrow helicopter climbs from the water and over a bridge, with the skyline ahead">
+</p>
+<p align="center"><em><b>Planes.</b> A full loop, and the camera goes over the top with you. &nbsp; <b>Helicopters.</b> Lower on the screen, so you see where you are flying.</em></p>
 
 It joins [Vice Shift](https://github.com/Claus-GS/ViceShift), [Vice Wheelie](https://github.com/Claus-GS/ViceWheelie),
-Vice Rally and Vice Flight on one base, with one menu and one plugin, and no part gets in another's way. A car has a key
-and never wheelies. A bike has a kickstart and never the key. While a stage runs, only the driving works.
+Vice Rally and Vice Flight on one base. The mod sees what you get into and gives you only the controls for that.
+
+## Why four mods became one
+
+I made these as separate mods first. Each was fun alone, but together they meant four menus, four sets of buttons and
+parts that didn't know about each other. So I rebuilt them on one base.
+
+- **Fewer buttons to remember.** Four menus on four shortcuts became one menu, on R1 + D-pad up or F12. One shortcut goes
+  through all the car cameras.
+- **One answer to what you're driving.** Before, each mod decided for itself, so a bike could ask for the car key and the
+  kickstart at once. Now a car gets the key, a bike gets the kick and an aircraft gets the air camera.
+- **Rally works with everything else.** The start lights wait until your engine runs. With the separate mods the clock
+  could start with the engine off.
+- **No accidents in a stage.** Going back to your spawn point used to end the run with one wrong press. It is locked from
+  the start line to the finish, and the menu shows only what you need there.
+- **One install, one update**, and one place for your settings.
+- **If one part has a problem, the rest keeps going.**
+
+## What's in it
 
 **In a car**
 
@@ -95,20 +117,29 @@ more cars, on more bikes and on more setups. **Testers and contributors are very
 
 Close the game first.
 
-**Coming from Vice Shift, Vice Wheelie, Vice Rally or Vice Flight?** They are built in, so take them out first, from a
-command prompt in ViceHook's folder:
+### Take my old mods out first
 
-```
-install.bat -RemoveMod vice-shift
-install.bat -RemoveMod vice-wheelie
-install.bat -RemoveMod vice-rally
-install.bat -RemoveMod vice-flight
-```
+Skip this if you never had Vice Shift, Vice Wheelie, Vice Rally or Vice Flight.
+
+1. If you recorded your own rally stages, copy the `stage-custom-*` files out of `mods\scripts\vice-rally` and keep them
+   somewhere safe.
+2. Take out the ones you have, from a command prompt in ViceHook's folder:
+
+   ```
+   install.bat -RemoveMod vice-shift
+   install.bat -RemoveMod vice-wheelie
+   install.bat -RemoveMod vice-rally
+   install.bat -RemoveMod vice-flight
+   ```
+
+   Or by hand: delete `ViceShift.asi`, `ViceWheelie.asi` and `ViceFlight.asi` from the mods folder, and `vice-shift`,
+   `vice-wheelie`, `vice-rally` and `vice-flight` from its `scripts` folder.
+3. After you install ViceUnleashed, put your saved stage files in `mods\scripts\viceunleashed`.
 
 With Vice Shift or Vice Wheelie still there, ViceUnleashed does nothing and tells you which to take out. With Vice Flight
-still there, only the air camera in here rests. Settings, best
-times and points from those mods aren't carried over. Stages you recorded can come along: copy the `stage-custom-*` files
-out of the old mod's folder first, and put them in `scripts\viceunleashed` after the install.
+still there, only the air camera in here rests. Settings, best times and points from the old mods aren't carried over.
+
+### Install ViceUnleashed
 
 **With ViceHook's installer** (recommended): get `ViceUnleashed-<version>.zip` from [Releases](../../releases), or build it
 (see below), then:
@@ -173,6 +204,9 @@ If another of your mods opens on R1 + D-pad up as well, pick another pair for th
 does, and it has to be taken out anyway.
 
 ## The menu
+
+<p align="center"><img src="docs/media/menu.webp" width="800" alt="Gameplay: going through the sunset menu, from the Bikes page to the Rally page and a stage's start page with its map"></p>
+<p align="center"><em>One menu for everything: here from Bikes to a rally stage and its map.</em></p>
 
 <p align="center"><img src="docs/media/menu.png" width="860" alt="The menu: a sunset with palms over the rows Cars, Bikes, Rally, Aircraft, Camera, Screen and Options; beside it the Bikes page, and the small orange menu of a running stage"></p>
 <p align="center"><em>The first page, the Bikes page, and the one short page there is while a stage runs.</em></p>
