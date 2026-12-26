@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.0
+
+- **Bikes and quads turn in a wheelie.** With the front up the game leaves a motorbike a quarter of its steering or less
+  and a quad none at all. While a wheelie is on, the mod now turns the nose with the stick and brings the bike's path
+  round with it: tight when slow, wide when fast.
+- **Wheelie steering**, in the menu under Bikes, sets how much: 0 to 200 %. At 0 it is the game's own.
+- On all wheels, in the air, in a stoppie and in the game's own wheelie (with the dial as a guide) nothing is changed.
+- Ridden in the game on one PC, on a dirt bike (a Sanchez) and a quad. The dirt bike turns more than the quad; if yours
+  turns too little or too much, that is what the setting is for. Bicycles, other bikes and steering with the keyboard have
+  only been through the offline tests.
+- Everything else is as in 1.1.0.
+
 ## 1.1.0
 
 - **The co-driver speaks**, with a real recorded voice. All 115 calls are in the mod, for both call orders ("four left"

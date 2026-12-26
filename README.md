@@ -49,6 +49,7 @@ Normally a wheelie in GTA is over in a second and you don't think about it. Here
 needle on a green spot with the throttle, the brake and the stick, and it gets harder the longer you hold it. When you come
 down you see how far you got, and then you want to beat it.
 
+- **You can steer:** bikes and quads now turn with the front wheel up, and you set how much in the menu
 - **Your best distance is saved**
 - **You set the difficulty**
 - **Stoppies** work the same way, on the front wheel
@@ -99,6 +100,7 @@ fixed the annoying stuff:
 
 | Version | Date | What's new |
 |---|---|---|
+| 1.2.0 | 26 December 2026 | Bikes and quads turn in a wheelie |
 | 1.1.0 | 25 December 2026 | The co-driver speaks, with a real recorded voice |
 | 1.0.1 | 25 December 2026 | The first release: the R1 buttons no longer come with the middle finger |
 | 1.0.0 | 25 December 2026 | The aircraft flight recorder is out |
@@ -160,7 +162,7 @@ scores from them aren't carried over.
 (see below), then:
 
 ```
-install.bat -Mod path\to\ViceUnleashed-1.1.0.zip
+install.bat -Mod path\to\ViceUnleashed-1.2.0.zip
 ```
 
 `install.bat -RemoveMod viceunleashed` takes it out again. An update keeps what you set in the menu; `config.lua` is
@@ -173,8 +175,8 @@ replaced, so copy any edits you made to it first.
 - the `scripts\viceunleashed` folder into that mods folder's `scripts` folder, so you end up with
   `mods\scripts\viceunleashed\main.lua`.
 
-Start the game. `ViceHook.log` in the mods folder should soon have a line that says `ViceUnleashed.asi: 1.1.0 loaded` and
-one that says `ViceUnleashed 1.1.0 loaded`.
+Start the game. `ViceHook.log` in the mods folder should soon have a line that says `ViceUnleashed.asi: 1.2.0 loaded` and
+one that says `ViceUnleashed 1.2.0 loaded`.
 
 ### On larp or larp-more-better
 

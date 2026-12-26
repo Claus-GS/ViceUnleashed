@@ -112,7 +112,7 @@ rm -f "$ZIP" "$ZIP.sha256"
 # the checks install.bat makes on a package
 bad=$(unzip -Z1 "$ZIP" | grep -Ev '^(vicemod\.json|asi/[^/]+\.(asi|dll)|scripts/viceunleashed/.+)$' || true)
 [ -z "$bad" ] || { echo "not allowed in a package: $bad" >&2; exit 1; }
-unzip -Z1 "$ZIP" | grep -qx 'scripts/viceunleashed/main.lua' || { echo "the package has no main.lua" >&2; exit 1; }
+unzip -Z1 "$ZIP" | grep -x 'scripts/viceunleashed/main.lua' > /dev/null || { echo "the package has no main.lua" >&2; exit 1; }
 (cd dist && sha256sum "ViceUnleashed-$VERSION.zip" > "ViceUnleashed-$VERSION.zip.sha256")
 unzip -l "$ZIP"
 cat "$ZIP.sha256"
