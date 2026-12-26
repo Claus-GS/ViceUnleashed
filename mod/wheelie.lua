@@ -8,6 +8,8 @@
 --     back end the bike loops out; off the front end the front comes down. A stoppie is the same the other way round.
 --   * Or the game's own wheelie with the dial as a guide (wheelie_guide): the mod pushes nothing, the needle is the
 --     bike's real angle and the green is the best angle for the speed.
+--   * Steering on the back wheel (wheelie_steering): the front is up and the game's own steering has next to nothing
+--     left, so while a wheelie is on the mod turns the nose, and the bike's path with it (the section "steering").
 --   * A bunny hop: the left stick flicked from its bottom to its top. At a ramp's lip for more air. (On the keyboard a
 --     key, and config.lua can give it a button too: hold to preload, let go to pop, from a wheelie as well.)
 --   * All of it but the kickstart on the keyboard: two keys lean the rider back and forward (the section "keyboard").
@@ -321,6 +323,138 @@ function KEYS.says()
     (hop and ", " .. hop .. " hops" or "")
 end
 
+-- ---- steering in a wheelie -----------------------------------------------------------------------------------------
+-- With its front wheel up a bike has nothing to steer with. From rides' recordings, the full stick at 14 to 18 m/s: on
+-- all wheels the bike turns some 70 degrees a second; in a wheelie a motorbike's nose turns 9 to 19 and the way it goes
+-- only half of that, the back wheel sliding along behind the nose; a quad in a wheelie doesn't turn at all.
+-- So while a wheelie is on two things are pushed, and nothing at any other time:
+--   * the nose: a pair of equal and opposite pushes across its two ends, as the pitch pushes are, towards the
+--     turning speed the stick asks for. Never against the game's own turning while the stick is held.
+--   * the way it goes: a push across its path towards where the nose points. It is square to the path, so it neither
+--     speeds the bike up nor slows it.
+-- The turn asked for is so much sideways acceleration (LAT) at any speed: tight when slow, wide when fast. Leant far
+-- into the turn, or with the nose far off the path, the nose is pushed less and then not at all: no spin, no fall.
+local STEER = {
+  LAT = 6.5,                  -- m/s2 to the side at the full stick and wheelie_steering = 1 (on all wheels: 10 to 18)
+  RATE = 60 * RAD,            -- and never a tighter turn than this (rad/s)
+  DEAD = 0.12, CURVE = 1.3,   -- the stick's middle, and how gently it begins
+  IN = 0.12, IN_KEYS = 0.25, OUT = 0.25,  -- seconds the turn takes to come in (a key is all or nothing) and to go
+  UP = 0.3,                   -- seconds from the wheelie's start to the whole of it
+  KP = 7, KI = 12, I_MOST = 5, ALPHA = 9,  -- the nose: 1/s, 1/s2, and at most so much turning acceleration (rad/s2)
+  GAIN = 3,                   -- rad/s of turning for a push of 1 m/s at each end (a guess: the measuring makes it good)
+  MOST = 0.15,                -- m/s at each end in one frame
+  FOLLOW = 3,                 -- how quickly the path is brought round to the nose (1/s)
+  SLIP0 = 12 * RAD, SLIP1 = 24 * RAD,   -- the nose this far off the path: pushed less, and no more
+  REST_MS = 3000,
+}
+STEER.LR = vh.joaat("INPUT_VEH_MOVE_LR")
+-- leaning into the turn by so much the nose is pushed less, and no more (a quad has no business leaning)
+STEER.LEAN = {motorbike = {20 * RAD, 32 * RAD}, bicycle = {20 * RAD, 32 * RAD}, quad = {10 * RAD, 20 * RAD}}
+
+-- the stick (or the keys), -1 (left) to 1 (right), its dead middle taken out
+function STEER.stick(pad)
+  local x = pad and tonumber(pad.lx) or 0
+  if S.keys and math.abs(x) < STEER.DEAD then x = tonumber(try("PAD::GET_CONTROL_NORMAL", 0, STEER.LR)) or 0 end
+  if x ~= x then return 0 end
+  local a = clamp((math.abs(x) - STEER.DEAD) / (1 - STEER.DEAD), 0, 1) ^ STEER.CURVE
+  return x < 0 and -a or a
+end
+
+-- 1 up to LOW, 0 from HIGH on
+local function fade(x, low, high) return clamp((high - x) / (high - low), 0, 1) end
+
+function STEER.tick(now, dt, car, pad)
+  local wh, o = S.wh, S.prevO
+  if not (wh and wh.kind == "wheelie" and o) or cfg.wheelie_steering <= 0 or S.guide or S.noRot
+     or now < (S.steerRest or 0) or (S.restFor or 0) > 0 then
+    S.steer = nil
+    return
+  end
+  local flat = math.sqrt(o.F.x * o.F.x + o.F.y * o.F.y)
+  local v = math.sqrt(S.vx * S.vx + S.vy * S.vy)
+  if S.inAir or flat < 0.2 or v < 1.5 or dt <= 0 then return end
+  local st = S.steer
+  if not st then
+    st = {want = 0, i = 0, bad = 0}
+    S.steer = st
+  end
+  -- the turn asked for (rad/s, to the right), eased in and out
+  local x = STEER.stick(pad)
+  local held = x ~= 0
+  local most = math.min(STEER.LAT * cfg.wheelie_steering / math.max(v, 3), STEER.RATE)
+  local goal = x * most * math.min(1, wh.t / STEER.UP)
+  local ease = not held and STEER.OUT or S.keys and STEER.IN_KEYS or STEER.IN
+  st.want = st.want + (goal - st.want) * math.min(1, dt / ease)
+  if not held and math.abs(st.want) < 1 * RAD then
+    S.steer = nil  -- (the stick let go and the turn over: the bike is the game's)
+    return
+  end
+  local dir = (held and x or st.want) > 0 and 1 or -1
+  local turning = -S.w.y / flat                             -- how fast the nose turns to the right
+  local slip = math.asin(clamp((o.F.x * S.vy - o.F.y * S.vx) / (flat * v), -1, 1))  -- the nose, right of the path
+  -- the nose
+  local e = st.want - turning
+  if held and e * dir < 0 then e = 0 end                    -- (the game turns it more than that by itself: let it)
+  st.i = held and clamp(st.i + STEER.KI * e * dt, -STEER.I_MOST, STEER.I_MOST) or 0
+  if st.i * dir < 0 then st.i = 0 end
+  if e == 0 then st.i = st.i * math.max(0, 1 - 4 * dt) end
+  local alpha = clamp(STEER.KP * e + st.i, -STEER.ALPHA, STEER.ALPHA)
+  if alpha * dir > 0 then
+    local lean = STEER.LEAN[S.kind.name]
+    alpha = alpha * fade(S.roll * dir, lean[1], lean[2]) * fade(slip * dir, STEER.SLIP0, STEER.SLIP1)
+  end
+  local u = clamp(alpha * flat * dt / STEER.GAIN, -STEER.MOST, STEER.MOST)
+  -- The watch: pushed one way for half a second and turning the other, the pushes aren't doing what they are for.
+  -- They rest for the moment, and the log says so.
+  local wrong = u * dir > 0.005 and turning * dir < -0.35
+  st.bad = wrong and st.bad + dt or math.max(0, st.bad - dt)
+  if st.bad > 0.5 then
+    S.steer, S.steerRest = nil, now + STEER.REST_MS
+    if (S.steerSaid or 0) < 10 then
+      S.steerSaid = (S.steerSaid or 0) + 1
+      vh.log(string.format("%s: the steering's pushes turn the bike the wrong way (asked %.0f, turning %.0f " ..
+        "degrees/s, heading %.0f): resting them for 3 s", TAG, st.want / RAD, turning / RAD,
+        math.atan(o.F.x, o.F.y) / RAD))
+    end
+    return
+  end
+  if math.abs(u) > 1e-4 then
+    -- (where along the world's axes, the push in the bike's: as pitchPush, which says why)
+    local arm = S.kind.arm
+    local at = {x = o.F.x * arm, y = o.F.y * arm, z = o.F.z * arm}
+    try("ENTITY::APPLY_FORCE_TO_ENTITY", car, 1, {x = u, y = 0.0, z = 0.0}, at, 0, true, true, true, false, true)
+    try("ENTITY::APPLY_FORCE_TO_ENTITY", car, 1, {x = -u, y = 0.0, z = 0.0}, {x = -at.x, y = -at.y, z = -at.z}, 0,
+      true, true, true, false, true)
+  end
+  -- the way it goes, only ever towards the nose and only the way that is steered
+  local side = 0
+  if slip * dir > 0 and st.want * dir > 0 then
+    side = dir * math.min(STEER.FOLLOW * math.abs(math.sin(slip)), math.abs(st.want)) * v * dt
+    -- (an impulse in the world's axes at its middle, scaled by its mass, as the hop's)
+    try("ENTITY::APPLY_FORCE_TO_ENTITY_CENTER_OF_MASS", car, 1, {x = side * S.vy / v, y = -side * S.vx / v, z = 0.0},
+      false, false, true, false)
+  end
+  -- what came of it with the stick well over, for the wheelie's line in the log
+  local path = math.atan(S.vx, S.vy)
+  if math.abs(x) > 0.5 and st.path and st.dir == dir then
+    local d = path - st.path
+    if d > math.pi then d = d - 2 * math.pi elseif d < -math.pi then d = d + 2 * math.pi end
+    local n = wh.steer or {t = 0, asked = 0, nose = 0, path = 0, u = 0, side = 0}
+    wh.steer = n
+    n.t, n.asked, n.nose, n.path = n.t + dt, n.asked + st.want * dir * dt, n.nose + turning * dir * dt, n.path + d * dir
+    n.u, n.side = n.u + u * dir, n.side + side * dir
+  end
+  st.path, st.dir = path, dir
+end
+
+-- ", steered 2.1 s: ...", or nothing
+function STEER.says(wh)
+  local n = wh.steer
+  if not n or n.t < 0.3 then return "" end
+  return string.format(", steered %.1f s: asked %.0f, nose %.0f, path %.0f degrees/s, pushed %.1f and %.1f m/s2", n.t,
+    n.asked / n.t / RAD, n.nose / n.t / RAD, n.path / n.t / RAD, n.u / n.t, n.side / n.t)
+end
+
 -- ---- wheelies, stoppies and the balance dial -----------------------------------------------------------------------
 -- The dial's needle B runs from -1 (the front falling back down) through 0 (the dial's middle) to +1 (over the
 -- top). It runs away from the green spot by itself, quicker the further out it is and the longer the wheelie lasts,
@@ -476,8 +610,9 @@ local function wheelieEnd(now, how)
   local sign = wh.kind == "wheelie" and 1 or -1
   if (S.whSaid or 0) < 40 then
     S.whSaid = (S.whSaid or 0) + 1
-    vh.log(string.format("%s: %s %.1f s, %.0f m, highest %.0f degrees, ended: %s (needle %s)", TAG, wh.kind, wh.t,
-      wh.dist, wh.top / RAD, how, wh.b and string.format("%+.2f", wh.b) or "not yet"))
+    vh.log(string.format("%s: %s %.1f s, %.0f m, highest %.0f degrees, ended: %s (needle %s)%s", TAG, wh.kind, wh.t,
+      wh.dist, wh.top / RAD, how, wh.b and string.format("%+.2f", wh.b) or "not yet",
+      STEER.says(wh)))
   end
   WH.result(wh, now, how)
   if how == "loop" then
@@ -1340,6 +1475,7 @@ local function setUp(car, me)
   S.skip = kind == nil or v.skip
   S.wh, S.lift, S.setDown, S.hop, S.hopPush, S.loopOut = nil, nil, nil, nil, nil, nil
   S.prevO, S.w, S.vz, S.airSince = nil, {p = 0, y = 0, r = 0}, 0, nil
+  S.vx, S.vy, S.steer, S.steerRest = 0, 0, nil, nil
   S.pc, S.pcUsed, S.hag, S.restHag, S.quietUntil = nil, false, nil, nil, 0
   local hg = vh.store.get("hop", {})
   S.hopGain = type(hg) == "table" and name and type(hg[name]) == "number" and clamp(hg[name], 0.6, 1.6) or 1.0
@@ -1423,10 +1559,13 @@ local function motion(car, now, dt)
     local d = turned(o.F, o.R, o.U, F, R, U)
     S.w = {p = d.p / dt, y = d.y / dt, r = d.r / dt}
     local mx, my, mz = pos.x - o.pos.x, pos.y - o.pos.y, pos.z - o.pos.z
-    S.vz = S.vz + (mz / dt - S.vz) * math.min(1, dt * 25)
+    local near = math.min(1, dt * 25)
+    S.vz = S.vz + (mz / dt - S.vz) * near
+    S.vx, S.vy = S.vx + (mx / dt - S.vx) * near, S.vy + (my / dt - S.vy) * near
     -- a jump in place far beyond the bike's speed: a respawn or a teleport, nothing to measure from
     if math.sqrt(mx * mx + my * my + mz * mz) > 6 + 2 * speed * dt then
       S.w, S.vz, wWas = {p = 0, y = 0, r = 0}, 0, nil
+      S.vx, S.vy = 0, 0
       S.wh = nil
     end
   else
@@ -1561,6 +1700,7 @@ local function tick(now)
   if not afterWheelie(now, dt, car) and (not S.inAir or S.wh) then
     if cfg.wheelies then wheelieTick(now, dt, car, pad, throttle, brake) else S.wh, S.lift = nil, nil end
   end
+  STEER.tick(now, dt, car, pad)
   C.wheelie = S.wh ~= nil
   if not S.pcUsed then S.pc = nil end
 
@@ -1603,7 +1743,7 @@ function M.state()
     wheelie = S.wh and S.wh.kind, needle = S.wh and S.wh.b, distance = S.wh and S.wh.dist,
     spot = S.wh and S.wh.c, hold = S.wh and S.wh.hold, weight = S.wh and S.wh.weight,
     dial = S.wh and (S.wh.b or S.wh.upB), ideal = S.wh and S.wh.mid, target = S.pc and S.pc.target,
-    keys = S.keys == true, lean = S.keyLean,
+    keys = S.keys == true, lean = S.keyLean, steering = S.steer and S.steer.want,
     guide = S.guide == true, level = cfg.wheelie_difficulty, assist = cfg.balance_assist,
     difficulty = cfg.balance_difficulty,
     hop = S.hop and S.hop.charge, hopGain = S.hopGain, groundGain = GROUND_GAIN,

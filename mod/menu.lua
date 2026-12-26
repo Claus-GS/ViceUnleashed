@@ -267,6 +267,7 @@ PAGES.bikes = {title = "Bikes", draw = function()
     if row.slider("wheelie_difficulty", "Difficulty", "Now: " .. SET.LEVEL_NAME[cfg.wheelie_difficulty]) then
       SET.applyLevel()
     end
+    row.percent("wheelie_steering", "Wheelie steering", "How well you turn with the front up. 0: as in the game")
     row.page("wheelie", "Wheelie help", "Getting the front up, and flipping over")
   end
   row.switch("hop", "Bunny hop", W and W.S.keys and "Hold its key for a higher hop, let go to jump" or
