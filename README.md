@@ -176,6 +176,24 @@ replaced, so copy any edits you made to it first.
 Start the game. `ViceHook.log` in the mods folder should soon have a line that says `ViceUnleashed.asi: 1.1.0 loaded` and
 one that says `ViceUnleashed 1.1.0 loaded`.
 
+### On larp or larp-more-better
+
+Seeing `ViceUnleashed.asi` in the launcher only means that it found the file. ViceHook is what runs the scripts, so you need
+that too. The easy way:
+
+1. Start the game once, then close it.
+2. Get the newest [ViceHook](https://github.com/0x000NULL/vicehook/releases/latest) (0.30.0 or newer), unzip it and run
+   `install.bat`. It finds your larp mods folder.
+3. Take out Vice Shift and Vice Wheelie if you have them (see above).
+4. Drop `ViceUnleashed-<version>.zip` on that same `install.bat`, without unzipping it.
+5. Start the game and hold R1 + D-pad up (RB on an Xbox pad) for half a second, or press F12.
+
+By hand: larp can have up to three mods folders and uses the first one with `ViceHook.dll` in it, so keep everything in that
+one. `ViceHook.dll`, `ViceLua.asi` and `ViceUnleashed.asi` go in the mods folder, and `main.lua` has to be directly in
+`mods\scripts\viceunleashed`, not in a second `viceunleashed` folder inside it.
+
+No new `ViceHook.log` in the mods folder means that ViceHook isn't loading.
+
 ## What starts how
 
 | You get in or on | Engine | Gears | Wheelies, hop | Drift camera, in-car view |
