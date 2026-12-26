@@ -111,6 +111,11 @@ return {
                              -- (Under it are balance_assist, 0 to 100 % of the balancing done for you, and
                              -- balance_difficulty, 0.3 to 2.5, how lively the needle is: write either here to
                              -- set it yourself. The menu's slider, once moved, sets both again.)
+  wheelie_steering = 1,      -- how much the bike or the quad is helped round a bend while its front is up (the menu's
+                             -- "Wheelie steering", 0 to 2). 1: about twice the turn the game gives a motorbike on its
+                             -- back wheel, and a quad, that didn't turn at all, turns too (a little less). 0: the
+                             -- game's own.
+                             -- Only in a wheelie the mod carries: on all wheels nothing is changed
   balance_point = 32,        -- the angle at the middle of a motorbike's dial (degrees nose up). The dial runs
                              -- from a low wheelie to a steep one about it (14 to 50 degrees), and where on it the
                              -- bike rides is the green spot's doing: low when slow, higher when fast. (Not
