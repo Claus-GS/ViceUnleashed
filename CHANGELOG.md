@@ -6,11 +6,13 @@
   on, and the time there was comes back after. A championship can go from morning to night.
 - **Road** for rally stages, apart from the weather: dry, damp, wet or soaked, so a wet road under a clear sky is there to
   pick. Damp, wet and soaked take grip in corners and under braking (a tenth, a fifth, about a third), and the rivals'
-  times allow for it. With no rain in the sky it rains until the lights go green, to wet the road. Each of the three has
-  best times of its own.
+  times allow for it. Under a sky without rain the road may still look dry: the mod asks the
+  game for rain before the start to wet it, and the game may not show it. Each of the three has best times of its own.
 - **The camera can be changed in a stage**, with R1 + R3 (or its key) or on the stage's page of the menu.
 - All of it is "As it is" at first, so a stage is as in 1.3.0 until something is picked.
-- Not driven in the game yet: this has only been through the offline tests.
+- Driven in the game on one PC, in a car: a soaked road at night, with the cameras changed on the way. The other times
+  and roads, a championship with them, and bikes on them have only been through the offline tests.
+- On GitHub this comes straight after 1.2.0, so what 1.3.0 below brought is new here too.
 
 ## 1.3.0
 

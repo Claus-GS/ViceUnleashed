@@ -100,7 +100,7 @@ fixed the annoying stuff:
 
 | Version | Date | What's new |
 |---|---|---|
-| 1.4.0 | not out yet | Rally stages: the time of day, a road that is dry, damp, wet or soaked whatever the weather, and the camera can be changed in a stage |
+| 1.4.0 | 27 December 2026 | Rally stages: the time of day, a road that is dry, damp, wet or soaked whatever the weather, and the camera can be changed in a stage |
 | 1.3.0 | 27 December 2026 | Circle and Square work on the game's race screens and in the map, R1 goes to the game at once again, and a headset sound for the co-driver |
 | 1.2.0 | 26 December 2026 | Bikes and quads turn in a wheelie |
 | 1.1.0 | 25 December 2026 | The co-driver speaks, with a real recorded voice |
@@ -282,8 +282,8 @@ helmet's headset. There is nothing to make or run. For a Windows voice in its pl
 - **Time of day**, from dawn to night. The clock stands still while the stage is on.
 - **Weather**, the game's own kinds.
 - **Road**: dry, damp, wet or soaked, whatever the weather. A damp road takes a tenth of the car's grip, a wet one a fifth,
-  a soaked one about a third, and the rivals' times allow for it. Under a sky without rain it rains until the lights go
-  green, to wet the road. "As it is" and "Dry" change nothing about the car. Each kind of road has its own best times.
+  a soaked one about a third, and the rivals' times allow for it. Under a sky without rain
+  the road may still look dry, and the grip is as picked all the same. "As it is" and "Dry" change nothing about the car. Each kind of road has its own best times.
 
 A championship can go from morning to night, and change its road from stage to stage. The time and the weather there were
 before come back after the stage.

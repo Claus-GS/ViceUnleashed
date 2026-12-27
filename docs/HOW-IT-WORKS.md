@@ -33,8 +33,7 @@ until the engine runs.
 
 ## A stage's road
 
-The game has no switch for a wet road or its grip. For the look, `rally_world.lua` turns the rain on until the lights go
-green. For the grip it measures what the tyres do, turning and braking, and pushes back against a share of it. Pulling
+The game has no switch for a wet road or its grip. For the look, `rally_world.lua` asks for rain until the lights go green. For the grip it measures what the tyres do, turning and braking, and pushes back against a share of it. Pulling
 away and driving straight on are left alone, and so is everything on a dry road.
 
 ## Helicopters and planes

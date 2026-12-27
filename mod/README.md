@@ -5,7 +5,7 @@ camera and the in-car view of Vice Shift, the wheelies, the bunny hop and the ki
 championship and the pace notes of Vice Rally, and the air camera of Vice Flight. One menu, one plugin, and no part gets
 in another's way.
 
-This is version 1.4.0. It passes its offline tests. What is new in it has not been driven in the game yet.
+This is version 1.4.0. It passes its offline tests and has been driven, ridden and flown in the game.
 
 ## What you need
 
@@ -155,8 +155,8 @@ helmet's headset. There is nothing to make or run. For a Windows voice in its pl
 - **Time of day**, from dawn to night. The clock stands still while the stage is on.
 - **Weather**, the game's own kinds.
 - **Road**: dry, damp, wet or soaked, whatever the weather. A damp road takes a tenth of the car's grip, a wet one a fifth,
-  a soaked one about a third, and the rivals' times allow for it. Under a sky without rain it rains until the lights go
-  green, to wet the road. "As it is" and "Dry" change nothing about the car. Each kind of road has its own best times.
+  a soaked one about a third, and the rivals' times allow for it. Under a sky without rain
+  the road may still look dry, and the grip is as picked all the same. "As it is" and "Dry" change nothing about the car. Each kind of road has its own best times.
 
 A championship can go from morning to night, and change its road from stage to stage. The time and the weather there were
 before come back after the stage.
