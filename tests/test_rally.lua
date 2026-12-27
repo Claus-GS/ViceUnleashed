@@ -301,7 +301,6 @@ test("in a stage only the shift buttons, the clutch and the game's own handbrake
   ok(sees("CLUTCH"), "L1: the clutch")
   fake.pad_state.lb = false
   eq(w.st.hide & (1 << 10), 0, "R1 is the game's")
-  eq(w.st.mates & (1 << 7 | 1 << 8 | 1 << 9), 1 << 7, "and held back for L3 alone, a stage's button, not for R3 or L1")
   -- the stage left: all of it is back
   fake.press("F12")
   w.step(3, 0)
@@ -552,4 +551,75 @@ test("the co-driver's voice that comes with the mod speaks the notes of a stage"
   eq(state().rally, "done", "the finish")
   ok(said > 20 and corners > 5, "the notes are spoken: " .. said .. " clips, " .. corners .. " corners")
   eq(most, 1, "one at a time")
+end)
+
+test("the headset sound is switched in the menu, and heard at once", function()
+  local h = assert(io.open("voice/voice.lua", "rb"))
+  local text = h:read("a")
+  h:close()
+  fake.files["voice.lua"] = text
+  for name in pairs(load(text)().lengths) do
+    fake.files["v-" .. name .. ".wav"], fake.files["h-" .. name .. ".wav"] = "clip", "clip"
+  end
+  local w = car()
+  -- the kinds of clip that play in the next n frames, each clip over after half a second
+  local function heard(n, each)
+    local kinds, since = {}, {}
+    for _ = 1, n do
+      if each then each() else w.step(1, 0) end
+      for id, s in pairs(fake.sounds) do
+        local kind = s.file:match("^([vh])%-.+%.wav$")
+        if kind then
+          if not since[id] then since[id] = fake.now kinds[kind] = (kinds[kind] or 0) + 1
+          elseif fake.now - since[id] > 500 then fake.sounds[id] = nil end
+        end
+      end
+    end
+    return kinds
+  end
+  fake.press("F12")
+  w.step(3, 0)
+  ok(w.go("Rally >", "Rally settings >"), "to the settings")
+  ok(w.click("Headset sound"), "on")
+  local k = heard(200)
+  ok(k.h == 4 and not k.v, "a few words through the headset")
+  ok(w.click("Headset sound"), "off")
+  k = heard(200)
+  ok(k.v == 4 and not k.h, "and the same words as recorded")
+  ok(w.click("Co-driver's voice"), "the voice off")
+  w.step(3, 0)
+  ok(not w.label("Headset sound"), "and there is nothing to switch")
+  w.click("Co-driver's voice")
+  w.step(3, 0)
+  w.click("Headset sound")
+  heard(200)
+  ok(w.store():find("rally_voice_headset", 1, true), "it is kept")
+  fake.press("F12")
+  w.step(3, 0)
+  start(w, "Time attack", "Mountainside")
+  w.stage("ac-mountainside")
+  lights(w)
+  local n = 0
+  local function drive() n = n + 1 w.follow(28, function() return true end) w.step(1) end
+  k = heard(600, drive)
+  ok((k.h or 0) > 3 and not k.v, "a stage's notes through the headset")
+  -- and from the stage's own page: no words are said that could be a corner's
+  w.stopCar()
+  heard(400)
+  fake.press("F12")
+  w.step(3, 0)
+  ok(w.click("Headset sound"), "on the stage's page")
+  k = heard(60)
+  ok(not (k.h or k.v), "nothing is said")
+  eq(state().rally, "run", "and the stage goes on")
+end)
+
+test("a voice without headset clips has no headset switch", function()
+  fake.files["voice.lua"] = 'return {ext = "wav", clips = {"left"}}'
+  fake.files["v-left.wav"] = "clip"
+  local w = car()
+  fake.press("F12")
+  w.step(3, 0)
+  ok(w.go("Rally >", "Rally settings >"), "to the settings")
+  ok(w.label("Co-driver's voice") and not w.label("Headset sound"), "only the voice's own")
 end)

@@ -422,74 +422,6 @@ bool pairGate(SdlButtonFn next, void* pad, int button, bool down, ULONGLONG now)
     }
 }
 
-// ---- R1 at the wheel: held back until it is known whose it is
-//
-// With no weapon out R1 is the driver's middle finger, at the press, and the mod's pairs begin with R1. So while the mod
-// says so ("lead" its bit, "mates" the pairs' other buttons) a fresh press of it is held back. A mate pressed while it is
-// down: the press is the mod's until it is let go (MINE). Let go sooner: a tap for the game. Held for kLeadMs with no
-// mate: the game's from then on (LATE), and taken back if a mate comes after all, so the finger goes down again.
-// A mate already down as R1 is pressed counts too (R3 a moment first), but not L1: that is how a weapon is drawn, and an
-// L1 held is the clutch.
-constexpr ULONGLONG kLeadMs = 700;
-constexpr uint32_t kNotFirst = 1u << 9;  // L1
-enum : int { LEAD_IDLE, LEAD_PASS, LEAD_HELD, LEAD_TAP, LEAD_LATE, LEAD_MINE };
-std::atomic<uint32_t> g_lead{0}, g_mates{0};  // SDL_GamepadButton bits
-std::atomic<int> g_leadState{LEAD_IDLE};
-std::atomic<int> g_leadButton{-1};
-std::atomic<void*> g_leadPad{nullptr};
-std::atomic<ULONGLONG> g_leadAt{0};    // HELD: since when. TAP: until when
-std::atomic<uint32_t> g_leadOld{0};    // the mates that don't count until they are let go: down before it
-std::atomic<uint32_t> g_leadMine{0};   // presses that were a pair's, so far
-std::atomic<uint32_t> g_leadGiven{0};  // and those given to the game after all
-
-bool leadArmed(int button, ULONGLONG now) {
-    return (g_lead.load(std::memory_order_relaxed) & (1u << button)) &&
-           now - g_stateAt.load(std::memory_order_relaxed) < 400;
-}
-uint32_t leadMates(SdlButtonFn next, void* pad) {
-    const uint32_t mates = g_mates.load(std::memory_order_relaxed);
-    uint32_t down = 0;
-    for (int b = 0; b < 32; b++)
-        if ((mates & (1u << b)) && next(pad, b)) down |= 1u << b;
-    return down;
-}
-// What the game gets for BUTTON (R1) that reads DOWN (or up) on PAD now.
-bool leadGate(SdlButtonFn next, void* pad, int button, bool down, ULONGLONG now) {
-    const auto to = [](int state) { g_leadState.store(state, std::memory_order_relaxed); };
-    const int state = g_leadState.load(std::memory_order_relaxed);
-    if (state == LEAD_IDLE) {
-        if (!down) return false;
-        g_leadButton.store(button), g_leadPad.store(pad);
-        if (!leadArmed(button, now)) return to(LEAD_PASS), true;
-        const uint32_t mates = leadMates(next, pad);
-        g_leadOld.store(mates & kNotFirst), g_leadAt.store(now);
-        if (mates & ~kNotFirst) return g_leadMine.fetch_add(1), to(LEAD_MINE), false;
-        return to(LEAD_HELD), false;
-    }
-    if (g_leadButton.load() != button || g_leadPad.load() != pad) return down;
-    if (down && (state == LEAD_HELD || state == LEAD_LATE)) {
-        const uint32_t mates = leadMates(next, pad), old = g_leadOld.load() & mates;
-        g_leadOld.store(old);
-        if (mates & ~old) return g_leadMine.fetch_add(1), to(LEAD_MINE), false;
-    }
-    switch (state) {
-    case LEAD_HELD:
-        if (down && leadArmed(button, now) && now - g_leadAt.load() < kLeadMs) return false;
-        g_leadGiven.fetch_add(1);
-        if (!down) return g_leadAt.store(now + kTapMs), to(LEAD_TAP), true;
-        return to(LEAD_LATE), true;
-    case LEAD_TAP:
-        if (now < g_leadAt.load()) return true;
-        return to(down ? LEAD_PASS : LEAD_IDLE), down;
-    case LEAD_MINE:
-        if (!down) to(LEAD_IDLE);
-        return false;
-    default:
-        if (!down) to(LEAD_IDLE);
-        return down;
-    }
-}
-
 // What the game read, for ViceHook.log: each button's reads, and the reads where a held button was kept from it.
 std::atomic<uint32_t> g_reads[32];
 std::atomic<uint32_t> g_kept[32];
@@ -508,7 +440,6 @@ bool hkButton(void* pad, int button) {
     }
     if (arrow && next) return pairGate(next, pad, button, down, GetTickCount64());
     if (kGated & (1u << button)) return gate(button, down, GetTickCount64());
-    if (button == 10 && next) return leadGate(next, pad, button, down, GetTickCount64());  // R1
     return down;
 }
 
@@ -522,15 +453,7 @@ const char* buttonName(int b) {
 // that was held back and of the first few the mod didn't answer in time.
 void gateTick() {
     static uint32_t late;
-    static bool said, saidMine, saidGiven;
-    if (!saidMine && g_leadMine.load(std::memory_order_relaxed)) {
-        saidMine = true;
-        log("R1 with another button of the mod's: kept from the game (with no weapon out it is the middle finger)");
-    }
-    if (!saidGiven && g_leadGiven.load(std::memory_order_relaxed)) {
-        saidGiven = true;
-        log("R1 by itself at the wheel: the game got it, a moment late");
-    }
+    static bool said;
     if (const uint32_t ask = g_gateAsk.exchange(0, std::memory_order_relaxed)) {
         char json[48];
         snprintf(json, sizeof(json), "{\"buttons\":%u}", static_cast<unsigned>(ask));
@@ -1878,8 +1801,6 @@ void onState(const char*, const char* json, void*) {
     };
     g_waitWith.store(bits("with"), std::memory_order_relaxed);
     g_wait.store(bits("wait"), std::memory_order_relaxed);
-    g_mates.store(bits("mates"), std::memory_order_relaxed);
-    g_lead.store(bits("lead"), std::memory_order_relaxed);
     const double gear = field(json, "gear", 0);
     g_native.store(field(json, "native", 0) > 0, std::memory_order_relaxed);
     g_holdGear.store(gear >= 1 && gear <= 24 ? static_cast<int>(gear) : 0, std::memory_order_relaxed);

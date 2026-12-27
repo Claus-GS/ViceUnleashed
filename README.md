@@ -100,6 +100,7 @@ fixed the annoying stuff:
 
 | Version | Date | What's new |
 |---|---|---|
+| 1.3.0 | 27 December 2026 | Circle and Square work on the game's race screens and in the map, R1 goes to the game at once again, and a headset sound for the co-driver |
 | 1.2.0 | 26 December 2026 | Bikes and quads turn in a wheelie |
 | 1.1.0 | 25 December 2026 | The co-driver speaks, with a real recorded voice |
 | 1.0.1 | 25 December 2026 | The first release: the R1 buttons no longer come with the middle finger |
@@ -162,7 +163,7 @@ scores from them aren't carried over.
 (see below), then:
 
 ```
-install.bat -Mod path\to\ViceUnleashed-1.2.0.zip
+install.bat -Mod path\to\ViceUnleashed-1.3.0.zip
 ```
 
 `install.bat -RemoveMod viceunleashed` takes it out again. An update keeps what you set in the menu; `config.lua` is
@@ -175,8 +176,8 @@ replaced, so copy any edits you made to it first.
 - the `scripts\viceunleashed` folder into that mods folder's `scripts` folder, so you end up with
   `mods\scripts\viceunleashed\main.lua`.
 
-Start the game. `ViceHook.log` in the mods folder should soon have a line that says `ViceUnleashed.asi: 1.2.0 loaded` and
-one that says `ViceUnleashed 1.2.0 loaded`.
+Start the game. `ViceHook.log` in the mods folder should soon have a line that says `ViceUnleashed.asi: 1.3.0 loaded` and
+one that says `ViceUnleashed 1.3.0 loaded`.
 
 ## What starts how
 
@@ -231,8 +232,11 @@ Up and down pick a row, left and right change it, Cross opens a page, Circle goe
 line at the foot says what each row does. Press the two together or R1 first: the game gets no D-pad up then, so the
 phone stays shut.
 
-With no weapon out, R1 at the wheel is the middle finger. As part of one of the mod's pairs the game doesn't get it. By
-itself it still does it: a tap as you let go, or held for 0.7 s.
+When the car has stood for three seconds with nothing pressed, Circle and Square are the game's, for its own screens (the
+card before a race, for one), and the gear panel is off. Press the clutch or touch a pedal and both are the mod's again.
+
+R1 always goes to the game as well. With no weapon out, R1 at the wheel is the middle finger, so the pairs that begin
+with R1 raise it too.
 
 - **Cars**: the key, gears, race mode, brakes and drifting.
 - **Bikes**: the kickstart, gears, wheelies, the hop.
@@ -267,8 +271,9 @@ on a bike the wheelies and the hop. The spawn point, the quick buttons and switc
 until the stage is over. The menu button opens one short page: back on the road, start again, leave or retire. Driving
 to a start of the championship is not part of the stage, so everything works on the way.
 
-**The co-driver's voice** is a real recording and comes with the mod. Its switch is in the menu under **Rally**. There
-is nothing to make or run. For a Windows voice in its place, run `make-voice.ps1 -Replace` in PowerShell in
+**The co-driver's voice** is a real recording and comes with the mod. Its switch is in the menu under **Rally**, in
+**Rally settings**. **Headset sound**, under it and on a stage's own page, makes it sound like a co-driver heard through a
+helmet's headset. There is nothing to make or run. For a Windows voice in its place, run `make-voice.ps1 -Replace` in PowerShell in
 `scripts\viceunleashed`. That writes over the recorded clips; installing the mod again brings them back.
 
 **Weather** is picked under **Start**, and what was there before comes back after the stage.

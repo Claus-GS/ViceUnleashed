@@ -294,7 +294,8 @@ end
 -- ---- the co-driver's voice --------------------------------------------------------------------------------------
 
 -- voice.lua names the clips there are: return {ext = "wav", clips = {"left", "right", "1", ...}}. Each clip is a
--- file v-<name>.<ext> in the mod's folder. With no voice.lua the notes are shown and not spoken.
+-- file v-<name>.<ext> in the mod's folder. With no voice.lua the notes are shown and not spoken. headset = true says
+-- that there is a second file of each, h-<name>.<ext>, as heard through a helmet's headset (rally_voice_headset).
 local function voiceLoad()
   if not HAS.audio then return end
   local ok, text = pcall(vh.read_file, "voice.lua")
@@ -306,6 +307,7 @@ local function voiceLoad()
   end
   VOICE.ext = type(t.ext) == "string" and t.ext:match("^%w+$") or "wav"
   VOICE.lengths = type(t.lengths) == "table" and t.lengths or {}
+  VOICE.headset = t.headset == true
   local n = 0
   for _, name in ipairs(t.clips) do
     if type(name) == "string" and name:find("^[%w%-_]+$") then VOICE.has[name] = true n = n + 1 end
@@ -321,7 +323,10 @@ local function voicePlayNext(now)
     return
   end
   VOICE.at = VOICE.at + 1
-  local ok, id = pcall(vh.audio.play, "v-" .. name .. "." .. VOICE.ext, {volume = cfg.voice_volume})
+  local file, how = name .. "." .. VOICE.ext, {volume = cfg.voice_volume}
+  local ok, id
+  if VOICE.headset and cfg.voice_headset then ok, id = pcall(vh.audio.play, "h-" .. file, how) end
+  if not (ok and id) then ok, id = pcall(vh.audio.play, "v-" .. file, how) end
   VOICE.id = ok and id or nil
   VOICE.until_ = now + (VOICE.lengths[name] or 380)
   if not VOICE.id then VOICE.until_ = now end
@@ -1285,6 +1290,7 @@ local TIPS = {
   {"Notes called early", "How far ahead a note is called: 1 late, 5 early"},
   {"A corner is called", "Direction first, or the number first"},
   {"Co-driver's voice", "The notes are spoken as well as shown"},
+  {"Headset sound", "The co-driver as heard in a helmet. Off: as recorded"},
   {"Start lights", "How many seconds the lights count before the start"},
   {"Rival times", "How fast they are set: your best, or the stage's"},
   {"A rally's service", "The car is repaired where a rally has a service"},
@@ -1361,6 +1367,19 @@ local function stageLine()
   if C.locked and RUN then return RUN.title .. (S.state == "run" and ": the clock is running" or "") end
 end
 
+-- The switch between the voice as recorded and as heard through a headset. A few words are said at each change, to
+-- hear the difference; not in a stage, where they would be taken for a corner: there the next call has the new sound.
+local function headsetSwitch()
+  if not (VOICE.headset and cfg.voice) then return end
+  local on = ui.checkbox("Headset sound", cfg.voice_headset)
+  if on == cfg.voice_headset then return end
+  keep("voice_headset", on)
+  if C.locked then return end
+  voiceStop()
+  if cfg.call_order == "number" then voiceSay({"4-left", "into", "3-right", "tightens"})
+  else voiceSay({"left-4", "into", "right-3", "tightens"}) end
+end
+
 page("main", stageTitle, nil, function()
   local st = S.state
   if st == "rec" then
@@ -1395,7 +1414,7 @@ page("main", stageTitle, nil, function()
     elseif ui.button("Not now: back to the rally") then
       leaveStage()
     end
-    if C.locked then return end
+    if C.locked then return headsetSwitch() end
     separator()
   end
   if RUN and st == "done" then ui.page("result", "Result") end
@@ -1788,6 +1807,7 @@ page("settings", "Rally settings", "main", function()
   else
     ui.label("Co-driver's voice", hud.DIM, "no voice files (README)")
   end
+  headsetSwitch()
   local lights = floor(ui.slider("Start lights", cfg.countdown, 3, 10, 1, " s") + 0.5)
   if lights ~= cfg.countdown then keep("countdown", lights) end
   local pace = ui.pick("Rival times", PACES, cfg.rival_pace == 1 and 1 or 2)
@@ -1847,7 +1867,10 @@ local function drop()
 end
 
 function M.frame(ticks)
-  if S.state == "idle" then return end  -- (no stage on: that is all)
+  if S.state == "idle" then  -- (no stage on: the words the headset's switch says, and that is all)
+    if VOICE.busy then voicePump() end
+    return
+  end
   if not SET.cfg.mod_on or C.rival then return drop() end
   if C.paused then return end
   local f = S.frame + 1

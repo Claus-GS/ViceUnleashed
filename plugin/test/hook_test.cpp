@@ -1948,113 +1948,29 @@ static void pairTests(bool (*button)(void*, int)) {
     unhook();
 }
 
-// ---- R1 at the wheel with no weapon out: held back until it is known whether it is one of the mod's pairs
+// ---- R1 is the game's: at once, for as long as it is held, whatever else is down
 
-static void leadTests(bool (*button)(void*, int)) {
-    constexpr int kR1 = 10, kL1 = 9, kR3 = 8, kUp = 11;
-    // (mates: L1, R3 and D-pad up)
-    const char* const armed = "{\"cap\":0,\"hide\":0,\"wait\":0,\"with\":0,\"lead\":1024,\"mates\":2816}";
-    const char* const off = "{\"cap\":0,\"hide\":0,\"wait\":0,\"with\":0,\"lead\":0,\"mates\":0}";
-    const auto down = [](int b) { g_padUp &= ~(1u << b); };
-    const auto up = [](int b) { g_padUp |= 1u << b; };
-    const auto wait = [&](int ms) { g_testNow += ms, state(armed); };
-    const auto r1 = [&] { return button(nullptr, kR1); };
+static void r1Tests(bool (*button)(void*, int)) {
+    constexpr int kR1 = 10;
+    // (the menu's arrow waits for R1, and a camera button is kept from the game: neither touches R1 itself)
+    const char* const on = "{\"cap\":0,\"hide\":256,\"wait\":2048,\"with\":1024}";
     CHECK(tryHook() == HOOK_DONE, "hooked for R1");
     g_padUp = ~0u;
-
-    // a weapon out, on foot: the game's at once, and not taken away when that changes, mate or not
-    state(off);
-    CHECK(!r1(), "R1 up");
-    down(kR1);
-    CHECK(r1(), "not asked for: R1 is the game's at once");
-    state(armed), down(kR3);
-    CHECK(r1(), "and stays so");
-    up(kR3), up(kR1);
-    CHECK(!r1(), "let go");
-
-    // each pair, the second button early or late: the game never gets R1
-    for (int mate : {kL1, kR3, kUp})
-        for (int late : {0, 40, 300, 690}) {
-            wait(20), down(kR1);
-            CHECK(!r1(), "a fresh press is held back");
-            for (int t = 0; t < late; t += 10) {
-                wait(10);
-                CHECK(!r1(), "still");
-            }
-            down(mate);
-            for (int t = 0; t < 1500; t += 50) {
-                wait(50);
-                CHECK(!r1(), "a pair: the mod's, however long it is held");
-            }
-            up(mate), wait(20);
-            CHECK(!r1(), "until R1 itself is let go");
-            up(kR1);
-            CHECK(!r1(), "let go");
-            wait(20);
-            CHECK(!r1(), "and no tap after it");
+    state(on);
+    CHECK(!button(nullptr, kR1), "R1 up");
+    for (int mate : {-1, 8, 9, 11}) {  // alone, with R3, L1, D-pad up
+        g_padUp &= ~(1u << kR1);
+        CHECK(button(nullptr, kR1), "the game gets R1 at the press");
+        if (mate >= 0) g_padUp &= ~(1u << mate), (void)button(nullptr, mate);
+        for (int t = 0; t < 1000; t += 50) {
+            g_testNow += 50, state(on);
+            CHECK(button(nullptr, kR1), "and for as long as it is held");
         }
-    // the mate read only as R1 is let go in the same moment
-    down(kR1);
-    CHECK(!r1(), "held back");
-    down(kR3), wait(10);
-    CHECK(!r1(), "R3 there");
-    up(kR3), up(kR1);
-    CHECK(!r1(), "both let go: nothing");
-
-    // R3 a moment before R1 counts; L1 held before it doesn't, until it is pressed again
-    down(kR3), wait(20), down(kR1);
-    CHECK(!r1(), "R3 first");
-    wait(1000);
-    CHECK(!r1(), "a pair all the same");
-    up(kR3), up(kR1);
-    CHECK(!r1(), "let go");
-    down(kL1), wait(20), down(kR1);
-    CHECK(!r1(), "L1 held before: held back");
-    wait(710);
-    CHECK(r1(), "but no pair: the game's in the end");
-    up(kL1), wait(10);
-    CHECK(r1(), "still");
-    down(kL1), wait(10);
-    CHECK(!r1(), "L1 pressed again: a pair now");
-    up(kL1), up(kR1);
-    CHECK(!r1(), "let go");
-
-    // R1 by itself
-    wait(20), down(kR1);
-    CHECK(!r1(), "alone, tapped: held back");
-    wait(120), up(kR1);
-    CHECK(r1(), "the game gets a tap as it is let go");
-    wait(60);
-    CHECK(r1(), "long enough to be seen");
-    wait(50);
-    CHECK(!r1() && !r1(), "and once");
-    down(kR1);
-    CHECK(!r1(), "alone, held");
-    wait(690);
-    CHECK(!r1(), "held back for 0.7 s");
-    wait(20);
-    CHECK(r1(), "then the game's");
-    wait(500);
-    CHECK(r1(), "and stays so");
-    down(kUp);
-    CHECK(!r1(), "a pair after all: taken back");
-    up(kUp), up(kR1);
-    CHECK(!r1(), "let go");
-
-    // the mod silent (the pause menu, a failure): the game's, also one that is being held back
-    down(kR1);
-    CHECK(!r1(), "held back");
-    g_testNow += 450;
-    CHECK(r1(), "the mod went silent: given to the game");
-    up(kR1);
-    CHECK(!r1(), "let go");
-    down(kR1);
-    CHECK(r1(), "silent still: at once");
-    up(kR1);
-    CHECK(!r1(), "let go");
-    gateTick();
-    CHECK(g_leadMine.load() > 12 && g_leadGiven.load() >= 4, "counted for the log");
-    state(off);
+        g_padUp = ~0u;
+        if (mate >= 0) (void)button(nullptr, mate);
+        CHECK(!button(nullptr, kR1), "and no longer");
+    }
+    state("{\"cap\":0,\"hide\":0}");
     g_padUp = 0;
     unhook();
 }
@@ -2199,7 +2115,7 @@ int main() {
     unhook();
     gateTests(button);
     pairTests(button);
-    leadTests(button);
+    r1Tests(button);
     gearboxTests();
     inCarTests();
     chaseTests();
