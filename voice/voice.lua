@@ -2,6 +2,7 @@
 -- says how long each one is, in ms. make-voice.ps1 -Replace writes the Windows voice over them.
 return {
   ext = "wav",
+  headset = true,  -- each clip is there a second time, as h-<name>.wav (tools/headset-voice.py makes them)
   clips = {
     "left-hairpin", "hairpin-left", "left-square", "square-left", "left-1", "1-left", "left-2", "2-left", "left-3",
     "3-left", "left-4", "4-left", "left-5", "5-left", "left-6", "6-left", "left-flat", "flat-left", "right-hairpin",

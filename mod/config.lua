@@ -273,6 +273,7 @@ return {
   rally_call_order = "number", -- "number": 6 right. "direction": right 6
   rally_voice = true,        -- the co-driver's voice
   rally_voice_volume = 0.9,
+  rally_voice_headset = false, -- true: the co-driver as heard through a helmet's headset
   rally_map_dots = true,     -- the next two checkpoints as dots on the minimap
   rally_drive_rally = true,  -- you drive to each start of a rally yourself; false: the car is put there
   rally_drive_attack = false, -- the same for Stage and Time attack

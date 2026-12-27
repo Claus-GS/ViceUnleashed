@@ -50,6 +50,7 @@ M.DEFAULTS = {
   rally_hud = 1, rally_hud_scale = 1.0, rally_look = 2, rally_hud_outline = true,
   rally_clock_x = 0.02, rally_clock_y = 0.03, rally_notes_x = 0.5, rally_notes_y = 0.04,
   rally_notes = true, rally_call_lead = 3, rally_call_order = "number", rally_voice = true, rally_voice_volume = 0.9,
+  rally_voice_headset = false,
   rally_map_dots = true, rally_drive_rally = true, rally_drive_attack = false, rally_countdown = 5,
   rally_repair_service = true, rally_repair_start = true, rally_restarts = false, rally_auto_menu = true,
   rally_place_lift = 0.35, rally_rival_pace = 1, rally_level = 2, rally_weather_attack = "keep",
@@ -109,7 +110,8 @@ for k in ([[mod_on units ignition starter_sound ignition_off
   hop_height_bicycle hop_height_quad gear_panel panel_style balance_dial wheelie_length
   pad_up pad_down pad_clutch pad_menu pad_view pad_toggle key_up key_down key_clutch key_menu key_view key_toggle
   key_ignition key_lean_back key_lean_forward key_hop
-  rally_hud rally_hud_scale rally_notes rally_call_lead rally_call_order rally_voice rally_map_dots rally_drive_rally
+  rally_hud rally_hud_scale rally_notes rally_call_lead rally_call_order rally_voice rally_voice_headset
+  rally_map_dots rally_drive_rally
   rally_drive_attack rally_countdown rally_repair_service rally_repair_start rally_restarts rally_auto_menu
   rally_rival_pace rally_level rally_weather_attack rally_weather_rally]]):gmatch("%S+") do
   M.MENU_KEYS[k] = true

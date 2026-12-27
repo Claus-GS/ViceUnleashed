@@ -87,7 +87,7 @@ done
 # the menu's pictures and letters, with the letters' licences
 cp mod/*.png mod/*.ttf mod/Barlow-OFL.txt mod/Yellowtail-LICENSE.txt "$STAGE/scripts/viceunleashed/"
 # the co-driver's voice: a clip for every call there is, and no others
-cp voice/voice.lua voice/v-*.wav "$STAGE/scripts/viceunleashed/"
+cp voice/voice.lua voice/v-*.wav voice/h-*.wav "$STAGE/scripts/viceunleashed/"
 "$LUA" - <<'LUA'
 package.path = "mod/?.lua;" .. package.path
 local has, n = {}, 0
@@ -95,7 +95,9 @@ for _, c in ipairs(dofile("voice/voice.lua").clips) do has[c] = true n = n + 1 e
 local all = require("rally_notes").clips()
 for _, c in ipairs(all) do
   assert(has[c[1]], "voice/voice.lua doesn't name " .. c[1])
-  assert(io.open("voice/v-" .. c[1] .. ".wav", "rb"), "there is no voice/v-" .. c[1] .. ".wav"):close()
+  for _, p in ipairs({"v-", "h-"}) do  -- (as recorded, and through the headset)
+    assert(io.open("voice/" .. p .. c[1] .. ".wav", "rb"), "there is no voice/" .. p .. c[1] .. ".wav"):close()
+  end
 end
 assert(n == #all, "voice/voice.lua names clips the mod doesn't use")
 print("== voice: " .. n .. " clips")

@@ -268,8 +268,9 @@ on a bike the wheelies and the hop. The spawn point, the quick buttons and switc
 until the stage is over. The menu button opens one short page: back on the road, start again, leave or retire. Driving
 to a start of the championship is not part of the stage, so everything works on the way.
 
-**The co-driver's voice** is a real recording and comes with the mod. Its switch is in the menu under **Rally**. There
-is nothing to make or run. For a Windows voice in its place, run `make-voice.ps1 -Replace` in PowerShell in
+**The co-driver's voice** is a real recording and comes with the mod. Its switch is in the menu under **Rally**, in
+**Rally settings**. **Headset sound**, under it and on a stage's own page, makes it sound like a co-driver heard through a
+helmet's headset. There is nothing to make or run. For a Windows voice in its place, run `make-voice.ps1 -Replace` in PowerShell in
 `scripts\viceunleashed`. That writes over the recorded clips; installing the mod again brings them back.
 
 **Weather** is picked under **Start**, and what was there before comes back after the stage.
