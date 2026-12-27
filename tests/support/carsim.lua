@@ -298,8 +298,6 @@ function H.sim(opts)
         st.hide = tonumber(e.json:match('"hide":(%d+)')) or 0
         st.wait = tonumber(e.json:match('"wait":(%d+)')) or 0
         st.with = tonumber(e.json:match('"with":(%d+)')) or 0
-        st.lead = tonumber(e.json:match('"lead":(%d+)')) or 0
-        st.mates = tonumber(e.json:match('"mates":(%d+)')) or 0
         st.states = st.states + 1
       elseif e.name == "viceunleashed:chase" then
         word = {}

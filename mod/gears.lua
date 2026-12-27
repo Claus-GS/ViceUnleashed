@@ -1895,12 +1895,37 @@ end
 -- with the phone or a menu open, in a shop or a garage (standAside) and in the pause menu: BUSY, and release.
 -- (HAND.ours: is this pad button a shift button or the clutch just now, and so kept from the game? Then an L1 held is
 -- not the game's wheel, and an R3 no look behind. In automatic they are the game's again.)
+-- The game's own races ask for Circle held down on the screen after the finish, the car standing (his word, Dec 27:
+-- "after the race you have to hold circle, and then it doesn't work"; his log: the gear went up at each try, 3 to 6 at
+-- 0 km/h). The game can't be asked for that screen. So a shift button held for HOLD_MS with the car standing, no pedal
+-- and no clutch down, is the game's from then until it is let go, and the shift it made is taken back. A tap stays the
+-- mod's alone, a stalled car's too. Not in a rally stage.
+HAND.HOLD_MS = 400
+function HAND.giveTick(now, up, down, pad, speed, busy, clutch)
+  local name = up and not down and cfg.pad_up or down and not up and cfg.pad_down or nil
+  if not name or busy or clutch or C.locked or S.held ~= name then
+    S.held, S.heldAt, S.heldGear, S.heldN = nil, now, S.gear, S.neutral
+    if name and not (busy or clutch or C.locked) and not (S.padUp or S.padDown) then S.held = name end
+    S.give = nil
+    return
+  end
+  if S.give then return end
+  if speed >= 0.5 or (pad.rt or 0) > 0.1 or (pad.lt or 0) > 0.1 then S.heldAt = nil end
+  if not S.heldAt or now - S.heldAt < HAND.HOLD_MS then return end
+  S.give, S.gear, S.neutral = C.bit(name), clamp(S.heldGear, 1, S.n), S.heldN
+  S.gives = (S.gives or 0) + 1
+  if S.gives <= 20 then
+    vh.log(string.format("%s: %s held at a standstill: the game has it until it is let go (the game's own camera " ..
+      "shows: %s)", TAG, name, tostring(try("CAM::IS_GAMEPLAY_CAM_RENDERING"))))
+  end
+end
 function HAND.ours(name)
   return S.on and not S.skip and
          (cfg.pad_up == name or cfg.pad_down == name or (cfg.clutch and cfg.pad_clutch == name)) or false
 end
 function HAND.hideNow(busy)
   local hide = (cfg.block_buttons and not busy) and hideMask() or 0
+  hide = hide & ~(S.give or 0)  -- (held at a standstill: HAND.giveTick)
   if S.gunOut then hide = hide & ~(1 << SDL_BUTTON.lb) end  -- (L1 puts it away: HAND.gun)
   if S.spawnArm and not busy then hide = hide | HAND.SPAWN_HIDE end
   return hide
@@ -2494,6 +2519,7 @@ local function gearbox(now, dt, car, pad, speed)
       if C.plugin and not C.hooked and not C.leftover and now - C.loadedAt > 130000 then HAND.padLost(true) end
     end
   end
+  HAND.giveTick(now, up, down, pad, speed, busy, clutch)
   S.padUp, S.padDown = up, down
   if S.armKey then
     -- just got into a standing car, with a key to turn: the engine is off until it is turned. Not a dead one's:
@@ -2804,10 +2830,43 @@ local ASIDE_STILL_MS = 700  -- standing this long inside a building
 local ASIDE_FADE_MS = 4000  -- or standing within this long of a fade
 local ASIDE_GO = 2.5        -- m/s: driving again (or half that, with the throttle in)
 local AFTER_FADE = "standing after a fade"
-local function standAside(now, car, speed, pad)
+-- The pop-up before one of the game's races and the screen after it: the car stands and the game shows it, or something
+-- else, with a camera of its own. The mod is back as soon as the player's camera is.
+local GAME_SCREEN = "standing, with a camera of the game's own on the screen"
+-- (Believed only once the game has said that the player's camera shows.)
+local function gameScreen(now)
+  if now - (S.screenAt or -1e9) >= 200 then
+    local shows = try("CAM::IS_GAMEPLAY_CAM_RENDERING")
+    S.screenAt, S.screen, S.screenKnown = now, shows == false, S.screenKnown or shows == true
+  end
+  return S.screenKnown and S.screen
+end
+-- The map or the pause menu asked for (C.asked) and the car hasn't moved a metre since: the screen is taken to be up,
+-- until the car moves. A game that holds the mod's frames under it (C.stale, C.paused) says itself when it is gone.
+-- His word, Dec 27: "I also don't think square works in the map".
+local GAME_MAP = "the map or the pause menu asked for, and the car hasn't moved since"
+function HAND.mapUp(now, pos)
+  if C.stale then S.map = nil end
+  if not pos then return false end
+  if C.asked and not S.map then S.map = {at = now, x = pos.x, y = pos.y} end
+  local from = S.map
+  if not from then return false end
+  if (pos.x - from.x) ^ 2 + (pos.y - from.y) ^ 2 > 1 then S.map = nil return false end
+  return now - from.at >= 500
+end
+local function standAside(now, car, speed, pad, pos)
+  local map = HAND.mapUp(now, pos)
+  if not S.screenKnown then gameScreen(now) end
   if S.faded then S.fadedAt = now end
   if speed < 0.5 then S.stoodSince = S.stoodSince or now else S.stoodSince = nil end
   local throttle = pad and type(pad.rt) == "number" and pad.rt or 0
+  if S.aside == GAME_SCREEN or S.aside == GAME_MAP then
+    if not S.faded and not map and not gameScreen(now) then
+      vh.log(TAG .. ": the game's screen is gone: the mod is back")
+      S.aside, S.camWait, S.wantBest = nil, nil, true
+    end
+    return
+  end
   if S.aside then
     -- Back once the car drives off; after a fade alone (a respawn in a race puts the car back standing, behind a
     -- fade), as soon as the throttle goes in. In the gear for its speed: first, from a standstill.
@@ -2818,17 +2877,20 @@ local function standAside(now, car, speed, pad)
     end
     return
   end
-  if not S.stoodSince then return end
-  local stood = now - S.stoodSince
+  if not S.stoodSince and not map then return end
+  local stood = S.stoodSince and now - S.stoodSince or 0
   if stood >= ASIDE_STILL_MS and (not S.insideAt or now - S.insideAt >= 500) then
     local i = try("INTERIOR::GET_INTERIOR_FROM_ENTITY", car)
     S.inside, S.insideAt = type(i) == "number" and i ~= 0, now
   end
-  local why = stood >= ASIDE_STILL_MS and S.inside and "standing inside a building" or
-              (S.fadedAt and now - S.fadedAt <= ASIDE_FADE_MS and stood >= 300 and AFTER_FADE)
+  local why = map and GAME_MAP or stood >= ASIDE_STILL_MS and S.inside and "standing inside a building" or
+              (S.fadedAt and now - S.fadedAt <= ASIDE_FADE_MS and stood >= 300 and AFTER_FADE) or
+              (stood >= 300 and not C.locked and gameScreen(now) and GAME_SCREEN)
   if why then
     S.aside = why
-    vh.log(TAG .. ": " .. why .. " (a shop, a garage): the mod stands aside until the car drives off")
+    local own = why == GAME_SCREEN or why == GAME_MAP
+    vh.log(TAG .. ": " .. why .. (own and ": the mod stands aside until it is gone" or
+      " (a shop, a garage): the mod stands aside until the car drives off"))
   end
 end
 
@@ -3070,6 +3132,7 @@ function C.keyWaiting(car) return S.car == car and S.engineCut == true and not C
 local function tick(now, dt)
   if C.paused ~= S.paused then
     S.paused = C.paused
+    S.map = nil
     if S.paused then release(S.car, true) end  -- the pause menu gets Circle and Square back
   end
   if S.paused then return end
@@ -3204,7 +3267,7 @@ local function tick(now, dt)
   S.faded = C.faded
 
   local pad = C.pad()
-  standAside(now, car, speed, pad)
+  standAside(now, car, speed, pad, pos)
   gradeTick(pos, dt)
   -- (Not with the phone out: from the hood or the bumper it can't be seen, so the game has its own view back until
   -- the phone is put away. The drift camera stands aside for it as well: camTick.)

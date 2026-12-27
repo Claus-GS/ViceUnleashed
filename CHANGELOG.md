@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.2.1
+
+- **R1 goes to the game at once again.** Since 1.0.1 the mod held R1 back at the wheel and on bikes while no weapon was
+  out, for up to 0.7 s, to see whether another button came with it. That is gone.
+- The middle finger is back with the mod's R1 buttons (the menu, the cameras, automatic/manual, a stage's R1 + L3) when
+  you drive with no weapon out: it is the game's own R1.
+- **Circle works on the game's race screens.** With manual gears Circle is a shift button and was kept from the game
+  there. Held for 0.4 s with the car standing and no pedal or clutch down, Circle or Square now goes to the game, and the
+  shift it made is taken back. A tap still only shifts. In a rally stage nothing changes.
+- **The mod stands aside** when the car stands and the game shows a camera of its own: no gear panel, no kept buttons.
+- **Circle and Square work in the map.** After the map or the pause menu is opened, both are the game's until the car
+  moves.
+- Not tried in the game yet: the Circle and Square changes. Everything else is as in 1.2.0.
+
 ## 1.2.0
 
 - **Bikes and quads turn in a wheelie.** With the front up the game leaves a motorbike a quarter of its steering or less

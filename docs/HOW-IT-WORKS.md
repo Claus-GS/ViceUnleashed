@@ -25,10 +25,6 @@ Each part says which buttons it wants kept from the game in this frame, and `cor
 all of them and the car's speed cap. If the messages stop, because the game is paused or the mod failed, the plugin gives
 everything back after 0.4 s.
 
-R1 is special. At the wheel with no weapon out it is the driver's middle finger, and the mod's pairs begin with it. So
-the plugin holds a fresh press of R1 back until another button of a pair comes (then the game never gets it), or until it
-is let go or 0.7 s are over (then it is the game's). With a weapon out it is never held back.
-
 ## A running stage
 
 From the start line to the finish only the driving works: shifting, the clutch, the handbrake, starting the engine, and on

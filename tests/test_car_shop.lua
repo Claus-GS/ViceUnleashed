@@ -134,3 +134,68 @@ test("a respawn that leaves the car rolling gives the gear for its speed; hard d
   ok(w.gear() == "1" or w.gear() == "2", "a low gear for 43 km/h: " .. tostring(w.gear()))
   ok(w.logged("the car was put back on the road"), "seen")
 end)
+
+test("standing with a camera of the game's own up (a race's pop-up): no panel, no button kept, back when it is gone", function()
+  local w = parked()
+  fake.natives["CAM::IS_GAMEPLAY_CAM_RENDERING"] = function() return false end
+  w.step(60, 0)
+  eq(w.gear(), nil, "no panel")
+  eq(w.st.hide, 0, "no button kept")
+  w.press("b")
+  w.step(5, 0)
+  ok(w.logged("a camera of the game's own"), "the log says why")
+  fake.natives["CAM::IS_GAMEPLAY_CAM_RENDERING"] = function() return true end
+  w.step(60, 0)
+  eq(w.gear(), "1", "the panel is back, and Circle didn't shift")
+  ok(w.st.hide & 6 == 6, "the buttons are kept again")
+end)
+
+test("Circle held at a standstill is the game's until it is let go, and the shift is taken back; a tap isn't", function()
+  local w = parked()
+  w.press("b")
+  w.step(10, 0)
+  eq(w.gear(), "2", "a tap shifts")
+  ok(w.st.hide & 2 == 2, "and is kept from the game")
+  fake.pad_state.b = true
+  w.step(12, 0)
+  ok(w.st.hide & 2 == 2, "held for a moment: still kept")
+  w.step(30, 0)
+  eq(w.st.hide & 2, 0, "held on: the game's")
+  eq(w.st.hide & 4, 4, "Square isn't")
+  eq(w.gear(), "2", "its shift taken back")
+  fake.pad_state.b = nil
+  w.step(5, 0)
+  ok(w.st.hide & 2 == 2, "let go: kept again")
+  fake.pad_state.b = true
+  w.step(60, 1)
+  ok(w.st.hide & 2 == 2, "with the throttle in it stays the mod's")
+  fake.pad_state.b = nil
+end)
+
+test("the map asked for and the car stays where it is: Circle and Square are the game's until it moves", function()
+  local w = parked()
+  ok(w.st.hide & 6 == 6, "kept, before it")
+  fake.pad_state.back = true
+  w.step(5, 0)
+  fake.pad_state.back = nil
+  w.step(60, 0)
+  eq(w.st.hide, 0, "no button kept")
+  local gear = w.gear()
+  eq(gear, nil, "no panel")
+  w.step(60 * 5, 0)
+  eq(w.st.hide, 0, "however long it is up")
+  w.step(60 * 2, 1)
+  ok(w.st.hide & 6 == 6, "driving: kept again")
+  eq(w.gear(), "1", "the panel is back")
+end)
+
+test("the pause button at speed changes nothing when no screen comes", function()
+  local w = H.sim({config = CAM})
+  fake.enter(w.car)
+  w.step(60 * 3, 1)
+  fake.pad_state.back = true
+  w.step(5, 1)
+  fake.pad_state.back = nil
+  w.step(60, 1)
+  ok(w.st.hide & 6 == 6, "Circle and Square still the mod's")
+end)

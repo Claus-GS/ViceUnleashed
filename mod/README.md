@@ -5,7 +5,7 @@ camera and the in-car view of Vice Shift, the wheelies, the bunny hop and the ki
 championship and the pace notes of Vice Rally, and the air camera of Vice Flight. One menu, one plugin, and no part gets
 in another's way.
 
-This is version 1.2.0. It passes its offline tests and has been driven, ridden and flown in the game.
+This is version 1.2.1. It passes its offline tests and has been driven, ridden and flown in the game.
 
 ## What you need
 
@@ -62,7 +62,7 @@ Check **What you need** above, then close the game.
 2. Put this one in:
 
    ```
-   install.bat -Mod path\to\ViceUnleashed-1.2.0.zip
+   install.bat -Mod path\to\ViceUnleashed-1.2.1.zip
    ```
 
 By hand: copy `asi\ViceUnleashed.asi` into the mods folder (the one with `ViceHook.dll`), and the folder
@@ -105,8 +105,8 @@ Up and down pick a row, left and right change it, Cross opens a page, Circle goe
 line at the foot says what each row does. Press the two together or R1 first: the game gets no D-pad up then, so the
 phone stays shut.
 
-With no weapon out, R1 at the wheel is the middle finger. As part of one of the mod's pairs the game doesn't get it. By
-itself it still does it: a tap as you let go, or held for 0.7 s.
+R1 always goes to the game as well. With no weapon out, R1 at the wheel is the middle finger, so the pairs that begin
+with R1 raise it too.
 
 - **Cars**: the key, gears, race mode, brakes and drifting.
 - **Bikes**: the kickstart, gears, wheelies, the hop.
