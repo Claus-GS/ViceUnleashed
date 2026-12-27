@@ -2,29 +2,22 @@
 
 ## 1.3.0
 
-- **Headset sound**, in the menu under Rally, Rally settings, and on a stage's own page: the co-driver as heard through a
-  helmet's headset, thin, even in loudness and a little gritty. Off, the voice is as it was recorded. It is off at first.
-- Each switch in the settings says a few words, to hear the difference. In a stage the next call has the new sound.
-- Not tried in the game yet. Everything else is as in 1.2.1.
-
-## 1.2.1
-
+- **Circle and Square work on the game's own screens.** With manual gears they are the shift buttons, and the mod kept them
+  from the game: the card before one of the game's races couldn't be closed, nor the screen after it. Now, when the car
+  stands and nothing is pressed for three seconds, the gear panel goes off the screen and both buttons are the game's. A
+  pedal, the clutch, turning the key or the car moving brings the panel and the shifting back.
+- **To shift after standing still for three seconds**, press the clutch or touch a pedal first. A rally stage is as before.
+- Circle or Square held down with no pedal or clutch is the game's too: after 0.4 s standing, 0.8 s rolling.
+- After the map or the pause menu is opened, both are the game's until the car moves.
+- The mod stands aside, with no gear panel, when the car stands and the game shows a camera of its own.
 - **R1 goes to the game at once again.** Since 1.0.1 the mod held R1 back at the wheel and on bikes while no weapon was
-  out, for up to 0.7 s, to see whether another button came with it. That is gone.
-- The middle finger is back with the mod's R1 buttons (the menu, the cameras, automatic/manual, a stage's R1 + L3) when
-  you drive with no weapon out: it is the game's own R1.
-- **Circle works on the game's race screens.** With manual gears Circle is a shift button and was kept from the game
-  there. Held for 0.4 s with the car standing and no pedal or clutch down, Circle or Square now goes to the game, and the
-  shift it made is taken back. In a rally stage nothing changes.
-- **The mod stands aside** when the car stands and the game shows a camera of its own: no gear panel, no kept buttons.
-- **Circle and Square work in the map.** After the map or the pause menu is opened, both are the game's until the car
-  moves.
-- **A way out of every screen of the game's.** When the car stands and nothing is pressed for three seconds, the gear panel
-  goes off the screen and Circle and Square are the game's, taps too. A pedal, the clutch, the key's turn or the car
-  moving brings both back. So the card before one of the game's races is clear and can be closed. To shift at a
-  standstill after that, press the clutch or touch a pedal first. Not in a rally stage.
-- Held for 0.8 s while rolling with no pedal down, Circle and Square go to the game too.
-- Not tried in the game yet: the Circle and Square changes. Everything else is as in 1.2.0.
+  out, for up to 0.7 s, to see whether another button came with it. That is gone, so the middle finger is back with the
+  mod's R1 buttons (the menu, the cameras, automatic/manual, a stage's R1 + L3) when you drive with no weapon out: it is
+  the game's own R1.
+- **Headset sound**, in the menu under Rally, Rally settings, and on a stage's own page: the co-driver as heard through a
+  helmet's headset, thin, even in loudness and a little gritty. It is off at first. Each switch in the settings says a few
+  words, to hear the difference; in a stage the next call has the new sound.
+- Played in the game on one PC. Everything else is as in 1.2.0.
 
 ## 1.2.0
 

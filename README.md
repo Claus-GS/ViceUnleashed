@@ -100,8 +100,7 @@ fixed the annoying stuff:
 
 | Version | Date | What's new |
 |---|---|---|
-| 1.3.0 | 27 December 2026 | A headset sound for the co-driver |
-| 1.2.1 | 27 December 2026 | R1 goes to the game at once again |
+| 1.3.0 | 27 December 2026 | Circle and Square work on the game's race screens and in the map, R1 goes to the game at once again, and a headset sound for the co-driver |
 | 1.2.0 | 26 December 2026 | Bikes and quads turn in a wheelie |
 | 1.1.0 | 25 December 2026 | The co-driver speaks, with a real recorded voice |
 | 1.0.1 | 25 December 2026 | The first release: the R1 buttons no longer come with the middle finger |
@@ -232,6 +231,9 @@ If another of your mods opens on R1 + D-pad up as well, pick another pair for th
 Up and down pick a row, left and right change it, Cross opens a page, Circle goes back to the row you came from. A
 line at the foot says what each row does. Press the two together or R1 first: the game gets no D-pad up then, so the
 phone stays shut.
+
+When the car has stood for three seconds with nothing pressed, Circle and Square are the game's, for its own screens (the
+card before a race, for one), and the gear panel is off. Press the clutch or touch a pedal and both are the mod's again.
 
 R1 always goes to the game as well. With no weapon out, R1 at the wheel is the middle finger, so the pairs that begin
 with R1 raise it too.

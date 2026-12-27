@@ -105,6 +105,9 @@ Up and down pick a row, left and right change it, Cross opens a page, Circle goe
 line at the foot says what each row does. Press the two together or R1 first: the game gets no D-pad up then, so the
 phone stays shut.
 
+When the car has stood for three seconds with nothing pressed, Circle and Square are the game's, for its own screens (the
+card before a race, for one), and the gear panel is off. Press the clutch or touch a pedal and both are the mod's again.
+
 R1 always goes to the game as well. With no weapon out, R1 at the wheel is the middle finger, so the pairs that begin
 with R1 raise it too.
 
