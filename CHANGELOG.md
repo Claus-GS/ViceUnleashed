@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0
+
+- **Headset sound**, in the menu under Rally, Rally settings, and on a stage's own page: the co-driver as heard through a
+  helmet's headset, thin, even in loudness and a little gritty. Off, the voice is as it was recorded. It is off at first.
+- Each switch in the settings says a few words, to hear the difference. In a stage the next call has the new sound.
+- Not tried in the game yet. Everything else is as in 1.2.1.
+
 ## 1.2.1
 
 - **R1 goes to the game at once again.** Since 1.0.1 the mod held R1 back at the wheel and on bikes while no weapon was

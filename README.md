@@ -100,6 +100,7 @@ fixed the annoying stuff:
 
 | Version | Date | What's new |
 |---|---|---|
+| 1.3.0 | 27 December 2026 | A headset sound for the co-driver |
 | 1.2.1 | 27 December 2026 | R1 goes to the game at once again |
 | 1.2.0 | 26 December 2026 | Bikes and quads turn in a wheelie |
 | 1.1.0 | 25 December 2026 | The co-driver speaks, with a real recorded voice |
@@ -163,7 +164,7 @@ scores from them aren't carried over.
 (see below), then:
 
 ```
-install.bat -Mod path\to\ViceUnleashed-1.2.1.zip
+install.bat -Mod path\to\ViceUnleashed-1.3.0.zip
 ```
 
 `install.bat -RemoveMod viceunleashed` takes it out again. An update keeps what you set in the menu; `config.lua` is
@@ -176,8 +177,8 @@ replaced, so copy any edits you made to it first.
 - the `scripts\viceunleashed` folder into that mods folder's `scripts` folder, so you end up with
   `mods\scripts\viceunleashed\main.lua`.
 
-Start the game. `ViceHook.log` in the mods folder should soon have a line that says `ViceUnleashed.asi: 1.2.1 loaded` and
-one that says `ViceUnleashed 1.2.1 loaded`.
+Start the game. `ViceHook.log` in the mods folder should soon have a line that says `ViceUnleashed.asi: 1.3.0 loaded` and
+one that says `ViceUnleashed 1.3.0 loaded`.
 
 ## What starts how
 

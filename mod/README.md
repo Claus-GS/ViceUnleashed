@@ -5,7 +5,7 @@ camera and the in-car view of Vice Shift, the wheelies, the bunny hop and the ki
 championship and the pace notes of Vice Rally, and the air camera of Vice Flight. One menu, one plugin, and no part gets
 in another's way.
 
-This is version 1.2.1. It passes its offline tests and has been driven, ridden and flown in the game.
+This is version 1.3.0. It passes its offline tests and has been driven, ridden and flown in the game.
 
 ## What you need
 
@@ -62,7 +62,7 @@ Check **What you need** above, then close the game.
 2. Put this one in:
 
    ```
-   install.bat -Mod path\to\ViceUnleashed-1.2.1.zip
+   install.bat -Mod path\to\ViceUnleashed-1.3.0.zip
    ```
 
 By hand: copy `asi\ViceUnleashed.asi` into the mods folder (the one with `ViceHook.dll`), and the folder
