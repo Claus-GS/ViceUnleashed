@@ -3531,8 +3531,8 @@ M.S, M.HAND, M.setOn, M.toUnits, M.unitName, M.camOff = S, HAND, setOn, toUnits,
 -- arrows up and down are): the buttons are theirs then.
 --
 -- Why these pairs: R1 goes with every arrow and with L3 already, in this mod (its menu, a rally stage's button) and in
--- ViceMenu. The menu's Buttons page changes them. In a rally stage they are off: only the shift buttons, the clutch and
--- the game's own controls work there (C.locked).
+-- ViceMenu. The menu's Buttons page changes them. In a rally stage the cameras' works on (claus, Dec 27), and the
+-- gears' is off (C.locked).
 --
 -- The game has work for the button pressed (R3 looks behind; L1 is the weapons'; an arrow is the phone's or a hold
 -- menu's), and it does it at the press. So from the frame the first is held the plugin keeps the last from the game
@@ -3551,7 +3551,7 @@ HAND.QUICK = {GRACE = 200, {combo = "view_combo"}, {combo = "toggle_combo"}}
 -- Does the player drive a car the cameras can show in? (The plugin makes the view, and keeps the button.)
 function HAND.viewCan()
   return cfg.mod_on and C.plugin == true and S.car ~= nil and S.ready == true and S.camOk == true and
-         not S.twoWheels and not C.menuOpen and not C.paused and not C.locked
+         not S.twoWheels and not C.menuOpen and not C.paused
 end
 -- ... one with gears to switch? (Not one that stays automatic.)
 function HAND.gearsCan()
@@ -3580,17 +3580,20 @@ end
 -- drift camera, and then the in-car view's places (neck_view: HAND.VIEWS).
 HAND.CAMS = {"the game's own", "drift"}
 for i, v in ipairs(HAND.VIEWS) do HAND.CAMS[i + 2] = v[1]:lower() end
+function HAND.viewNow() return cfg.cam_inside and cfg.neck_view + 2 or cfg.drift_cam and 2 or 1 end
 function HAND.viewSwitch(how)
-  local now = cfg.cam_inside and cfg.neck_view + 2 or cfg.drift_cam and 2 or 1
-  local new = now % #HAND.CAMS + 1
+  local new = HAND.viewNow() % #HAND.CAMS + 1
   if new == 2 and HAND.oneWhy() then new = 3 end  -- (the drift camera can't be placed here: past it)
+  HAND.viewTo(new)
+  C.note("Camera: " .. HAND.CAMS[new])
+  HAND.quickSay(HAND.QUICK[1], "the camera was switched to %s with %s", HAND.CAMS[new], how)
+end
+function HAND.viewTo(new)
   local t = {cam_inside = new > 2, drift_cam = new == 2}
   if new > 2 then t.neck_view = new - 2 end
   S.camWait = nil
   if new ~= 2 and S.one then camOff() end
   SET.keepAll(t)
-  C.note("Camera: " .. HAND.CAMS[new])
-  HAND.quickSay(HAND.QUICK[1], "the camera was switched to %s with %s", HAND.CAMS[new], how)
 end
 -- (the menu's "Manual gears" row: setOn picks the gear for the car's speed on the way to manual, and gives the car
 -- back to the game's automatic on the way out)

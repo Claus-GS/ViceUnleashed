@@ -32,6 +32,11 @@ function D.on(w)
   N["MISC::GET_PREV_WEATHER_TYPE_HASH_NAME"] = function() return st.weather or 77 end
   N["MISC::SET_WEATHER_TYPE"] = function(h) st.weather = h end
   N["MISC::CLEAR_WEATHER_TYPE_PERSIST"] = function() st.weatherFree = (st.weatherFree or 0) + 1 end
+  N["MISC::SET_RAIN"] = function(v) st.rainSet = v st.rain = v > 0 and v or 0 end
+  N["CLOCK::GET_CLOCK_HOURS"] = function() return st.hour or 13 end
+  N["CLOCK::GET_CLOCK_MINUTES"] = function() return st.minute or 37 end
+  N["CLOCK::SET_CLOCK_TIME"] = function(h, m) st.hour, st.minute = h, m end
+  N["CLOCK::PAUSE_CLOCK"] = function(on) st.clockHeld = on end
   fake.game_time = fake.game_time or 1000
   local step = w.step
   -- (the game's clock runs)

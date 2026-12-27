@@ -5,7 +5,7 @@
 local M = {}
 
 local TAG = "ViceUnleashed"
-M.VERSION = "1.3.0"
+M.VERSION = "1.4.0"
 
 M.DEFAULTS = {
   -- the whole mod
@@ -55,6 +55,7 @@ M.DEFAULTS = {
   rally_repair_service = true, rally_repair_start = true, rally_restarts = false, rally_auto_menu = true,
   rally_place_lift = 0.35, rally_rival_pace = 1, rally_level = 2, rally_weather_attack = "keep",
   rally_weather_rally = "forecast",
+  rally_time_attack = "keep", rally_time_rally = "keep", rally_road_attack = "keep", rally_road_rally = "keep",
   -- the air camera (helicopters and planes): what is set here goes over flight.lua's own values, and what the menu
   -- changes over both, under a key of its own in store.json
   air = {},
@@ -89,9 +90,16 @@ M.RANGES = {
 }
 local WEATHER = {keep = true, sunny = true, clear = true, highpressure = true, mixed = true, fog = true,
   heavyfog = true, rain = true, thunder = true, lightning = true, tropical = true, hurricane = true}
+local TIME = {keep = true, dawn = true, morning = true, noon = true, afternoon = true, sunset = true, dusk = true,
+  night = true}
+local ROAD = {keep = true, dry = true, damp = true, wet = true, soaked = true}
 local CHOICES = {units = {kmh = true, mph = true}, rally_call_order = {number = true, direction = true},
   rally_weather_attack = setmetatable({random = true}, {__index = WEATHER}),
-  rally_weather_rally = setmetatable({forecast = true}, {__index = WEATHER})}
+  rally_weather_rally = setmetatable({forecast = true}, {__index = WEATHER}),
+  rally_time_attack = setmetatable({random = true}, {__index = TIME}),
+  rally_time_rally = setmetatable({day = true}, {__index = TIME}),
+  rally_road_attack = setmetatable({random = true}, {__index = ROAD}),
+  rally_road_rally = setmetatable({random = true}, {__index = ROAD})}
 local WHOLE = {"gears", "bike_gears", "panel_style", "neck_view", "wheelie_difficulty", "rally_hud", "rally_look",
   "rally_call_lead", "rally_countdown", "rally_rival_pace", "rally_level"}
 
@@ -113,7 +121,8 @@ for k in ([[mod_on units ignition starter_sound ignition_off
   rally_hud rally_hud_scale rally_notes rally_call_lead rally_call_order rally_voice rally_voice_headset
   rally_map_dots rally_drive_rally
   rally_drive_attack rally_countdown rally_repair_service rally_repair_start rally_restarts rally_auto_menu
-  rally_rival_pace rally_level rally_weather_attack rally_weather_rally]]):gmatch("%S+") do
+  rally_rival_pace rally_level rally_weather_attack rally_weather_rally
+  rally_time_attack rally_time_rally rally_road_attack rally_road_rally]]):gmatch("%S+") do
   M.MENU_KEYS[k] = true
 end
 

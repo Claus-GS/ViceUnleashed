@@ -33,24 +33,61 @@ M.LEVELS = {
 }
 
 -- The weather a stage can be run in: the game's own types, by the names ViceMenu's Weather page gives them.
--- game: the type's name in the game's files. slow: what it does to a rival's time.
+-- game: the type's name in the game's files. slow: what it does to a rival's time, the road it wets with it; see: what
+-- it does without the road, for a stage whose road was picked by itself. rain: it rains.
 M.WEATHER = {
   {id = "keep", name = "As it is"},
   {id = "sunny", name = "Sunny", game = "sunny", slow = 1.00},
   {id = "clear", name = "Clear", game = "am_clear", slow = 1.00},
   {id = "highpressure", name = "High pressure", game = "highpressure", slow = 1.00},
-  {id = "mixed", name = "Mixed", game = "am_mixed", slow = 1.01},
-  {id = "fog", name = "Fog", game = "fog", slow = 1.03},
-  {id = "heavyfog", name = "Heavy fog", game = "am_fog", slow = 1.06},
-  {id = "rain", name = "Heavy rain", game = "am_heavyrain", slow = 1.08},
-  {id = "thunder", name = "Thunderstorm", game = "am_thunder_storm", slow = 1.10},
-  {id = "lightning", name = "Lightning", game = "am_thunder_lightning_au", slow = 1.05},
-  {id = "tropical", name = "Tropical storm", game = "am_tropical_storm", slow = 1.13},
-  {id = "hurricane", name = "Hurricane", game = "hurricane", slow = 1.18},
+  {id = "mixed", name = "Mixed", game = "am_mixed", slow = 1.01, see = 1.01},
+  {id = "fog", name = "Fog", game = "fog", slow = 1.03, see = 1.03},
+  {id = "heavyfog", name = "Heavy fog", game = "am_fog", slow = 1.06, see = 1.06},
+  {id = "rain", name = "Heavy rain", game = "am_heavyrain", slow = 1.08, see = 1.02, rain = true},
+  {id = "thunder", name = "Thunderstorm", game = "am_thunder_storm", slow = 1.10, see = 1.03, rain = true},
+  {id = "lightning", name = "Lightning", game = "am_thunder_lightning_au", slow = 1.05, see = 1.02},
+  {id = "tropical", name = "Tropical storm", game = "am_tropical_storm", slow = 1.13, see = 1.05, rain = true},
+  {id = "hurricane", name = "Hurricane", game = "hurricane", slow = 1.18, see = 1.08, rain = true},
 }
 M.WET_SLOW = 1.08  -- for weather the mod did not choose, when it rains
 M.WEATHER_BY_ID = {}
 for i, w in ipairs(M.WEATHER) do w.index = i M.WEATHER_BY_ID[w.id] = w end
+
+-- The time of day a stage can be run at: h, m on the game's clock. slow: as the weather's.
+M.TIMES = {
+  {id = "keep", name = "As it is"},
+  {id = "dawn", name = "Dawn", h = 6, m = 15, slow = 1.00},
+  {id = "morning", name = "Morning", h = 9, m = 0, slow = 1.00},
+  {id = "noon", name = "Noon", h = 12, m = 30, slow = 1.00},
+  {id = "afternoon", name = "Afternoon", h = 16, m = 0, slow = 1.00},
+  {id = "sunset", name = "Sunset", h = 19, m = 0, slow = 1.00},
+  {id = "dusk", name = "Dusk", h = 20, m = 15, slow = 1.01},
+  {id = "night", name = "Night", h = 23, m = 30, slow = 1.02},
+}
+M.TIME_BY_ID = {}
+for _, t in ipairs(M.TIMES) do M.TIME_BY_ID[t.id] = t end
+
+-- The state of the road, by itself: any of them under any weather. grip: what the tyres hold of what they do on a dry
+-- road; slow: what that does to a rival's time (corners are taken at the root of the grip, straights as ever); rain:
+-- how hard it rains before the start to wet the road; key: what its records are kept under, a dry road's having none.
+M.ROADS = {
+  {id = "keep", name = "As it is"},
+  {id = "dry", name = "Dry", key = "", grip = 1.00, slow = 1.00},
+  {id = "damp", name = "Damp", key = "~damp", grip = 0.90, slow = 1.03, rain = 0.3},
+  {id = "wet", name = "Wet", key = "~wet", grip = 0.80, slow = 1.07, rain = 1.0},
+  {id = "soaked", name = "Soaked", key = "~soaked", grip = 0.68, slow = 1.12, rain = 1.0},
+}
+M.ROAD_BY_ID = {}
+for _, r in ipairs(M.ROADS) do M.ROAD_BY_ID[r.id] = r end
+
+-- What a stage's conditions do to a rival's time. WET: it rains, for a stage whose weather and road are the game's.
+function M.slow(weather, road, time, wet)
+  local w, r, t = M.WEATHER_BY_ID[weather], M.ROAD_BY_ID[road], M.TIME_BY_ID[time]
+  local f
+  if r and r.slow then f = r.slow * (w and (w.see or w.slow) or 1)
+  else f = w and w.slow or wet and M.WET_SLOW or 1 end
+  return f * (t and t.slow or 1)
+end
 
 -- How often the forecast picks each type, out of 100.
 local FORECAST = {
@@ -95,8 +132,28 @@ function M.forecast(seed, count)
   return out
 end
 
+-- The time of day of each stage of a rally, as ids: from the morning on, the last stage in the dark.
+function M.day(count)
+  local out = {}
+  for i = 1, count do
+    out[i] = M.TIMES[count == 1 and 3 or 3 + floor((i - 1) * (#M.TIMES - 3) / (count - 1) + 0.5)].id
+  end
+  return out
+end
+
+-- The road of each stage of a rally, as ids: another one each time, the dry one as often as not.
+function M.roads(seed, count)
+  local r = mix(seed, 983, 5)
+  local out = {}
+  for i = 1, count do
+    local roll = r()
+    out[i] = roll < 0.4 and "dry" or roll < 0.65 and "damp" or roll < 0.88 and "wet" or "soaked"
+  end
+  return out
+end
+
 -- The rivals' times on one stage, in ms, in the order of M.DRIVERS. ref: the stage's reference in seconds;
--- level: one of M.LEVELS; slow: the weather's factor.
+-- level: one of M.LEVELS; slow: the conditions' factor (M.slow).
 function M.stage_times(seed, index, ref, level, slow)
   local out = {}
   local bad = (slow or 1) > 1.04

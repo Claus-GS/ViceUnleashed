@@ -288,6 +288,12 @@ return {
   rally_weather_attack = "keep", -- Stage and Time attack: "keep" (as it is), "random", or sunny clear highpressure
                              -- mixed fog heavyfog rain thunder lightning tropical hurricane
   rally_weather_rally = "forecast", -- a rally: "forecast" (each stage its own), "keep", or one of those
+  rally_time_attack = "keep", -- the time of day, Stage and Time attack: "keep" (as it is), "random", or dawn morning
+                             -- noon afternoon sunset dusk night
+  rally_time_rally = "keep", -- a rally: "keep", "day" (from the morning to the night), or one of those
+  rally_road_attack = "keep", -- the road, whatever the weather: "keep" (as it is), "random", or dry damp wet soaked.
+                             -- The last three take grip
+  rally_road_rally = "keep", -- a rally: "keep", "random" (each stage its own), or one of those
 
   -- ==== HELICOPTERS AND PLANES ======================================================================================
   -- The air camera: the game's own camera behind an aircraft, better placed. The menu's Aircraft page has its settings.
