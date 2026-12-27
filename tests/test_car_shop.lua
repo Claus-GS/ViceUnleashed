@@ -64,15 +64,42 @@ test("a fade at speed (a tunnel's cut, a mission's) doesn't stand the mod aside"
   ok(not w.logged("stands aside until the car drives off"), "not aside")
 end)
 
-test("standing outside with the throttle out: the mod stays, and Circle and Square stay kept from the game", function()
-  -- (they were the game's again after a second so, for a shop the mod might not know of; a stalled car stands too,
-  -- and had the game's Circle and Square on the buttons he shifts by. His word, Dec 22: "completely disabled")
+test("standing outside with nothing pressed: after three seconds Circle and Square, tapped too, are the game's and " ..
+  "the panel is off, the camera stays; a pedal or the clutch brings both back", function()
+  -- (the card before one of the game's races, which nothing gives away. His words, Dec 27: "im on the screen cant get
+  -- out", "let's make sure the overlays are off when those screens come up". Two seconds after a stop it is as he
+  -- wanted it on Dec 22: "completely disabled")
   local w = parked()
   w.step(30, 0)
   eq(w.st.hide, KEPT, "kept at first")
-  w.step(60 * 5, 0)
-  eq(w.st.hide, KEPT, "and after five seconds at a standstill")
+  w.step(60 * 2, 0)
+  eq(w.st.hide, KEPT, "and two seconds on")
+  w.press("b")  -- (a try at the card's way out: a shift, and the wait goes on)
+  eq(w.gear(), "2", "a shift")
+  w.step(60, 0)
+  eq(w.st.hide & 6, 0, "three seconds: Circle and Square are the game's")
+  eq(w.gear(), nil, "no panel")
   ok(w.camOn(), "the drift camera stays")
+  w.press("b")
+  w.press("x") w.press("x")
+  w.step(60, 0)
+  eq(w.st.hide & 6, 0, "taps of them don't take them back")
+  fake.pad_state.lx = 1
+  w.step(5, 0)
+  fake.pad_state.lx = -1
+  w.step(5, 0)
+  fake.pad_state.lx = nil
+  eq(w.st.hide & 6, 0, "nor the stick, that picks a race")
+  fake.pad_state.lb = true
+  w.step(3, 0)
+  fake.pad_state.lb = nil
+  eq(w.gear(), "2", "the clutch: the panel is back, and no tap shifted")
+  eq(w.st.hide & 6, 6, "and the buttons are the mod's")
+  w.press("x")
+  w.step(60 * 4, 0)
+  eq(w.st.hide & 6, 0, "standing again")
+  w.step(2, 0, 0.2)
+  eq(w.st.hide, KEPT, "the brake: the mod's again")
   eq(w.gear(), "1", "the panel stays")
   w.press("b")
   w.step(3, 0)
@@ -198,4 +225,23 @@ test("the pause button at speed changes nothing when no screen comes", function(
   fake.pad_state.back = nil
   w.step(60, 1)
   ok(w.st.hide & 6 == 6, "Circle and Square still the mod's")
+end)
+
+test("rolling with no pedal down (after the finish line) Circle held for 0.8 s is the game's; on the throttle never",
+function()
+  local w = parked()
+  w.step(60 * 3, 1)
+  ok(w.st.speed > 5, "driving")
+  fake.pad_state.b = true
+  w.step(30, 0)
+  eq(w.st.hide & 2, 2, "half a second: a shift button")
+  w.step(30, 0)
+  eq(w.st.hide & 2, 0, "a second: the game has it")
+  fake.pad_state.b = nil
+  w.step(3, 0)
+  eq(w.st.hide & 2, 2, "let go: the mod's again")
+  fake.pad_state.b = true
+  w.step(90, 1)
+  eq(w.st.hide & 2, 2, "on the throttle: never")
+  fake.pad_state.b = nil
 end)

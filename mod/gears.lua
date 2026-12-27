@@ -1900,7 +1900,8 @@ end
 -- 0 km/h). The game can't be asked for that screen. So a shift button held for HOLD_MS with the car standing, no pedal
 -- and no clutch down, is the game's from then until it is let go, and the shift it made is taken back. A tap stays the
 -- mod's alone, a stalled car's too. Not in a rally stage.
-HAND.HOLD_MS = 400
+-- Rolling with no pedal down (the car after the finish line) it takes HOLD_ROLL_MS, and the gear stays as shifted.
+HAND.HOLD_MS, HAND.HOLD_ROLL_MS = 400, 800
 function HAND.giveTick(now, up, down, pad, speed, busy, clutch)
   local name = up and not down and cfg.pad_up or down and not up and cfg.pad_down or nil
   if not name or busy or clutch or C.locked or S.held ~= name then
@@ -1910,14 +1911,47 @@ function HAND.giveTick(now, up, down, pad, speed, busy, clutch)
     return
   end
   if S.give then return end
-  if speed >= 0.5 or (pad.rt or 0) > 0.1 or (pad.lt or 0) > 0.1 then S.heldAt = nil end
-  if not S.heldAt or now - S.heldAt < HAND.HOLD_MS then return end
-  S.give, S.gear, S.neutral = C.bit(name), clamp(S.heldGear, 1, S.n), S.heldN
+  if (pad.rt or 0) > 0.1 or (pad.lt or 0) > 0.1 then S.heldAt = nil end
+  local rolls = speed >= 0.5
+  if not S.heldAt or now - S.heldAt < (rolls and HAND.HOLD_ROLL_MS or HAND.HOLD_MS) then return end
+  S.give = C.bit(name)
+  if not rolls then S.gear, S.neutral = clamp(S.heldGear, 1, S.n), S.heldN end
   S.gives = (S.gives or 0) + 1
   if S.gives <= 20 then
-    vh.log(string.format("%s: %s held at a standstill: the game has it until it is let go (the game's own camera " ..
+    vh.log(string.format("%s: %s held with no pedal down: the game has it until it is let go (the game's own camera " ..
       "shows: %s)", TAG, name, tostring(try("CAM::IS_GAMEPLAY_CAM_RENDERING"))))
   end
+end
+-- The card before one of the game's races shows with the player's own camera and none of the game's button prompts
+-- (his screenshot and trace, Dec 27), so nothing says that it is up. What is always so there: the car stands and
+-- nobody drives. After REST_MS of that the shift buttons are the game's, taps too, and the panel is off the screen; so
+-- there is a way out of any screen of the game's, a stalled car's too. A pedal, the clutch, the car moving or the
+-- stick going round to turn the key (not a flick of it, which picks a race on the card) bring both back at once. Shift
+-- buttons don't: whoever taps Circle to get out of a screen mustn't start the wait again. Not in a rally stage. The
+-- drift camera stays as it is, unlike in standAside.
+HAND.REST_MS, HAND.REST_KEY = 3000, math.rad(60)
+local function driven(pad, speed, busy, clutch)
+  if speed >= 0.5 or busy or clutch or C.locked or S.spawnArm then return true end
+  if math.abs(S.keyAng or 0) > HAND.REST_KEY then return true end
+  local throttle, brake = pedals(pad, speed)
+  return throttle > 0.1 or brake > 0.1
+end
+function HAND.restTick(now, pad, speed, busy, clutch)
+  local off = S.engineCut or S.stalled or S.kicking
+  -- (the engine just off or on; just got in, or back from a shop: a new wait)
+  if off ~= S.restOff or S.armKey or now - (S.restTicked or now) > 500 then S.restSince = nil end
+  S.restOff, S.restTicked = off, now
+  if driven(pad, speed, busy, clutch) then S.restSince, S.rest = nil, false return end
+  S.restSince = S.restSince or now
+  local rest = now - S.restSince >= HAND.REST_MS
+  if rest and not S.rest then
+    S.rests = (S.rests or 0) + 1
+    if S.rests <= 20 then
+      vh.log(TAG .. ": the car stands and nobody drives: the shift buttons are the game's and the panel is off, " ..
+        "until a pedal or the clutch")
+    end
+  end
+  S.rest = rest
 end
 function HAND.ours(name)
   return S.on and not S.skip and
@@ -1925,7 +1959,8 @@ function HAND.ours(name)
 end
 function HAND.hideNow(busy)
   local hide = (cfg.block_buttons and not busy) and hideMask() or 0
-  hide = hide & ~(S.give or 0)  -- (held at a standstill: HAND.giveTick)
+  hide = hide & ~(S.give or 0)  -- (held: HAND.giveTick)
+  if S.rest and not busy then hide = hide & ~(C.bit(cfg.pad_up) | C.bit(cfg.pad_down)) end
   if S.gunOut then hide = hide & ~(1 << SDL_BUTTON.lb) end  -- (L1 puts it away: HAND.gun)
   if S.spawnArm and not busy then hide = hide | HAND.SPAWN_HIDE end
   return hide
@@ -2510,7 +2545,8 @@ local function gearbox(now, dt, car, pad, speed)
   local down = pad and cfg.pad_down ~= "" and pad[cfg.pad_down] == true and not C.navKey(cfg.pad_down) or false
   local clutch = clutchHeld(pad, busy)
   pushCheck(car, speed, dt, now)
-  if not busy then
+  HAND.restTick(now, pad, speed, busy, clutch)
+  if not busy and not S.rest then
     if up and not S.padUp and not down then S.wantUp = true end
     if down and not S.padDown and not up then S.wantDown = true end
     if cfg.block_buttons and ((up and not S.padUp) or (down and not S.padDown)) then
@@ -2519,7 +2555,7 @@ local function gearbox(now, dt, car, pad, speed)
       if C.plugin and not C.hooked and not C.leftover and now - C.loadedAt > 130000 then HAND.padLost(true) end
     end
   end
-  HAND.giveTick(now, up, down, pad, speed, busy, clutch)
+  HAND.giveTick(now, up, down, pad, speed, busy or S.rest, clutch)
   S.padUp, S.padDown = up, down
   if S.armKey then
     -- just got into a standing car, with a key to turn: the engine is off until it is turned. Not a dead one's:
@@ -3248,7 +3284,7 @@ local function tick(now, dt)
         vh.log(string.format("%s: the car was put back on the road (%.0f m away, turned %.0f degrees): the gear " ..
           "for its speed", TAG, far, math.deg(turned)))
       end
-      S.respawnAt = now
+      S.respawnAt, S.restSince = now, nil
       S.vx, S.vy, S.tvx, S.tvy = 0, 0, 0, 0
     end
   end
@@ -3312,7 +3348,7 @@ local function tick(now, dt)
   limiterBuzz(now, S.rpm >= 0.96 and S.throttle > 0.3 and S.gear < S.n and not S.clutchIn and not S.reversing,
     S.limiting and S.throttle > 0.3)
   scoreTick(dt, car, fv)
-  if not S.faded and not S.aside then
+  if not S.faded and not S.aside and not S.rest then
     -- (the key's dial always)
     if cfg.gear_panel then hud(now) elseif HAS.draw then HAND.keyDial(now, panelGeometry()) end
   end
