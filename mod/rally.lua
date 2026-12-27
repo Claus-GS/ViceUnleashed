@@ -2,7 +2,8 @@
 --
 -- A stage is a road that was driven once: its centre line, split points and pace notes are in a stage-<id> file beside
 -- this one. This part times the car driven along it, calls the notes ahead, and sets rival times against yours. It
--- changes nothing about how a car drives: no forces, no speed limits, no cameras. Those are the other parts'.
+-- changes nothing about how a car drives, but for the grip of a road that is picked damp, wet or soaked
+-- (rally_world.lua): no speed limits, no cameras. Those are the other parts'.
 --
 -- What it asks of the rest, all through core.lua: what the player is on (C.vehicle), whether its engine waits for the
 -- key or the kick (C.engineOff: the lights wait for it), that a car just put somewhere is taken as such by the gears
@@ -17,6 +18,7 @@ local stage = require("rally_stage")
 local notes = require("rally_notes")
 local rally = require("rally_sums")
 local hud = require("rally_hud")
+local world = require("rally_world")
 
 local M = {tip = "Stages, a championship, time attack"}
 
@@ -144,6 +146,12 @@ local function weatherBack()
   pcall(N, "MISC::CLEAR_WEATHER_TYPE_PERSIST")
 end
 
+-- All of it given back: the weather and the clock.
+local function worldBack()
+  weatherBack()
+  world.clockBack()
+end
+
 local function weatherName(id)
   if id == "forecast" then return "Forecast" end
   if id == "random" then return "Random" end
@@ -266,19 +274,28 @@ local function records()
   return RECORDS
 end
 
-local function recordKey(id, reverse, wet)
-  return id .. (reverse and "~r" or "") .. (wet and "~w" or "")
+-- What a stage's records are kept under. COND: "" on a dry road, "~w" in the game's own rain, or a road's own key.
+local function recordKey(id, reverse, cond)
+  return id .. (reverse and "~r" or "") .. cond
+end
+local CONDS = {{"", ""}, {"~w", " in the wet"}}
+for _, r in ipairs(rally.ROADS) do
+  if r.key and r.key ~= "" then CONDS[#CONDS + 1] = {r.key, " on a " .. r.name:lower() .. " road"} end
+end
+local function condText(cond)
+  for _, c in ipairs(CONDS) do if c[1] == cond then return c[2] end end
+  return ""
 end
 
-local function bestOf(id, reverse, wet)
-  local r = records()[recordKey(id, reverse, wet)]
+local function bestOf(id, reverse, cond)
+  local r = records()[recordKey(id, reverse, cond)]
   return type(r) == "table" and type(r.best) == "table" and r.best or nil
 end
 
 -- A finished run goes in the records. Gives the best before it (ms, or nil) and whether this one beat it.
 local function recordRun(R, total)
   local all = records()
-  local key = recordKey(R.st.id, R.st.reverse, R.wet)
+  local key = recordKey(R.st.id, R.st.reverse, R.cond)
   local r = type(all[key]) == "table" and all[key] or {}
   if type(r.cars) ~= "table" then r.cars = {} end
   local old = type(r.best) == "table" and r.best.t or nil
@@ -458,11 +475,13 @@ local function leaveStage(keepWeather)
   dotsOff()
   voiceStop()
   hud.clear()
+  world.rainStop()
+  world.clockRun()
   S.msgUntil, S.curtain, S.fadeAt = nil, nil, nil
   C.noteY = 0.05
   RUN = nil
   if not keepWeather and RALLY and RALLY.single then RALLY = nil end  -- (one stage against the field: not kept)
-  if not keepWeather and not (RALLY and not RALLY.finished) then weatherBack() end
+  if not keepWeather and not (RALLY and not RALLY.finished) then worldBack() end
   setState("idle")
 end
 
@@ -604,13 +623,13 @@ local function nextMark(R)
   R.nextAt = at
 end
 
--- Which time the rivals are set against, in seconds, and whether it is the player's own in this weather.
-local function referenceFor(st, wet)
+-- Which time the rivals are set against, in seconds, and whether it is the player's own on such a road.
+local function referenceFor(st, cond)
   if cfg.rival_pace == 1 then
-    local own = bestOf(st.id, st.reverse, wet)
+    local own = bestOf(st.id, st.reverse, cond)
     if own then return own.t / 1000, true end
-    if wet then
-      local dry = bestOf(st.id, st.reverse, false)
+    if cond ~= "" then
+      local dry = bestOf(st.id, st.reverse, "")
       if dry then return dry.t / 1000, false end
     end
   end
@@ -624,12 +643,15 @@ local function go(now)
   R.x, R.y, R.v = pos.x, pos.y, N("ENTITY::GET_ENTITY_SPEED", R.car)
   R.tenth, R.checkS, R.back = -1, R.cur.s, 0
   local okRain, rain = pcall(N, "MISC::GET_RAIN_LEVEL")
-  R.wet = okRain and type(rain) == "number" and rain > 0.2
-  local w = rally.WEATHER_BY_ID[R.weather]
-  local ref, own = referenceFor(R.st, R.wet)
+  local wet = okRain and type(rain) == "number" and rain > 0.2
+  local road = rally.ROAD_BY_ID[R.road]
+  R.cond = road and road.key or (wet and "~w" or "")
+  world.rainStop()  -- (what wetted the road)
+  R.grip = world.grip(road, C.vehicle(R.car, C.seat()).kind)
+  local ref, own = referenceFor(R.st, R.cond)
   R.ref = ref
-  R.slow = own and 1.0 or (w and w.slow) or (R.wet and rally.WET_SLOW or 1.0)
-  R.best = bestOf(R.st.id, R.st.reverse, R.wet)
+  R.slow = own and 1.0 or rally.slow(R.weather, R.road, R.time, wet)
+  R.best = bestOf(R.st.id, R.st.reverse, R.cond)
   restLine(R)
   if R.cps then dots(R, R.cur.s) end
   nextMark(R)
@@ -680,6 +702,10 @@ local function finish(tf)
   R.shown, R.total = raw, total
   local old, new = recordRun(R, total)
   log(("%s%s finished in %s"):format(tostring(st.id), st.reverse and " reverse" or "", rally.clock(total, 1)))
+  if R.grip then
+    log(("road %s: at most %.1f m/s2 in corners and %.1f under braking"):format(R.road, R.grip.side_most,
+      R.grip.brake_most))
+  end
   local P = R.places
   local lines = {}
   lines[#lines + 1] = {"Time", rally.clock(total, P), new and old and hud.GOOD or nil}
@@ -690,7 +716,7 @@ local function finish(tf)
     lines[#lines + 1] = {new and "Your best before" or "Your best", rally.clock(old, P) .. "  " ..
       rally.gap(total - old, P), total <= old and hud.GOOD or hud.BAD}
   else
-    lines[#lines + 1] = {"First time on this stage" .. (R.wet and " in the wet" or ""), nil, hud.DIM}
+    lines[#lines + 1] = {"First time on this stage" .. condText(R.cond), nil, hud.DIM}
   end
   for k, t in ipairs(R.splits) do
     local b = R.best and R.best.splits and R.best.splits[k]
@@ -777,6 +803,7 @@ local function resetToRoad()
   putCar(R.car, pos, rot)
   R.x, R.y, R.v = pos.x, pos.y, 0
   R.cur.on, R.cur.off = true, 0.0
+  world.gripRest(R.grip)
   R.pen = R.pen + rally.PENALTY
   R.offAt, R.offShown, R.back = nil, false, 0
   say("BACK ON THE ROAD", hud.WARN, "10 seconds are added", 3)
@@ -808,6 +835,7 @@ local function runFrame(now, ticks)
     R.acc = R.acc + (a - R.acc) * (dtm < 300 and dtm / 300 or 1)
   end
   R.x, R.y, R.v = px, py, v
+  if R.grip then world.gripTick(R.grip, car, dtm, px, py, v) end
 
   local s, on = stage.advance(R.st, R.cur, px, py)
   if on and s >= R.nextAt then
@@ -857,6 +885,7 @@ local function runFrame(now, ticks)
     end
     -- once a second: still in the car?
     if tenth % 10 == 0 then
+      world.clockTick()
       local ped = N("PLAYER::PLAYER_PED_ID")
       if not ped or N("PED::GET_VEHICLE_PED_IS_USING", ped, false) ~= car then
         R.outAt = R.outAt or now
@@ -904,8 +933,8 @@ end
 
 local FAR_START = 2500  -- metres
 
--- A stage is begun. entry: a course of the catalog. o: {reverse, mode = "attack" | "rally", weather = id, drive,
--- single (one stage against the field)}.
+-- A stage is begun. entry: a course of the catalog. o: {reverse, mode = "attack" | "rally", weather = id, time = id,
+-- road = id, drive, single (one stage against the field)}.
 -- Gives true, or false and why not.
 local function beginStage(entry, o)
   local car = driving()
@@ -929,8 +958,8 @@ local function beginStage(entry, o)
   RUN = {
     st = st, entry = entry, mode = o.mode, car = car, car_name = name, car_key = key,
     caller = notes.caller(st.notes), pen = 0, splits = {}, splitNo = 1, trace = {}, traceAt = 100, acc = 0.0,
-    weather = o.weather or "keep", places = o.mode == "rally" and 1 or 3,
-    ss = o.ss, of = o.of, single = o.single == true,
+    weather = o.weather or "keep", time = o.time or "keep", road = o.road or "keep",
+    places = o.mode == "rally" and 1 or 3, ss = o.ss, of = o.of, single = o.single == true,
   }
   RUN.title = clockTitle(RUN)
   log(("%s%s, %s: to the start"):format(tostring(st.id), st.reverse and " reverse" or "", tostring(o.mode)))
@@ -945,12 +974,17 @@ local function beginStage(entry, o)
   if RUN.weather == "random" then
     RUN.weather = rally.WEATHER[math.random(2, #rally.WEATHER)].id
   end
+  if RUN.time == "random" then RUN.time = rally.TIMES[math.random(2, #rally.TIMES)].id end
+  if RUN.road == "random" then RUN.road = rally.ROADS[math.random(2, #rally.ROADS)].id end
+  if RUN.road ~= "keep" then log("road: " .. RUN.road) end
   if RUN.weather ~= "keep" then
     local okW, err = pcall(weatherSet, RUN.weather)
     if not okW then log("the weather could not be set: " .. tostring(err)) end
   elseif o.mode ~= "rally" or o.single then
     weatherBack()
   end
+  world.clockSet(RUN.time)
+  world.rainStart(rally.ROAD_BY_ID[RUN.road], rally.WEATHER_BY_ID[RUN.weather])
   if o.repair then repair(car) end
   -- driving to the start is for a start that is near: from further off than FAR_START the car is put on the line
   local drive = o.drive
@@ -1011,7 +1045,7 @@ local function rallyFinish()
     Ra.points = got.you
     champSave()
   end
-  weatherBack()
+  worldBack()
   emit("rally", {id = Ra.id, position = Ra.pos, time = Ra.total, points = Ra.points})
 end
 
@@ -1021,9 +1055,8 @@ rallyStageDone = function(total, retired)
   local k = Ra.idx
   local ref, slow = R.ref, R.slow
   if not ref then  -- (given up before the lights went green)
-    ref = referenceFor(R.st, false)
-    local w = rally.WEATHER_BY_ID[R.weather]
-    slow = w and w.slow or 1.0
+    ref = referenceFor(R.st, "")
+    slow = rally.slow(R.weather, R.road, R.time)
   end
   local times = rally.stage_times(Ra.seed, k, ref, levelOf(Ra.level), slow)
   local yours = retired and rally.retired_time(times) or total
@@ -1057,6 +1090,15 @@ local function rallyStart(def, champ, single)
     Ra.weather = {}
     for i = 1, #def.stages do Ra.weather[i] = mode end
   end
+  if not single then
+    local function each(id)
+      local out = {}
+      for i = 1, #def.stages do out[i] = id end
+      return out
+    end
+    Ra.time = cfg.time_rally == "day" and rally.day(#def.stages) or each(cfg.time_rally)
+    Ra.road = cfg.road_rally == "random" and rally.roads(seed, #def.stages) or each(cfg.road_rally)
+  end
   RALLY = Ra
   rallySave()
   return true
@@ -1074,10 +1116,12 @@ local function rallyNext(again)
   local service = not Ra.single and not again and (s.service or Ra.idx == 1) and cfg.repair_service
   local o = {reverse = s.reverse, mode = "rally", ss = Ra.idx, of = #Ra.stages}
   if Ra.single then
-    o.single, o.weather, o.drive = true, cfg.weather_attack, cfg.drive_attack
+    o.single, o.drive = true, cfg.drive_attack
+    o.weather, o.time, o.road = cfg.weather_attack, cfg.time_attack, cfg.road_attack
     o.repair = cfg.repair_start
   else
     o.weather, o.drive = Ra.weather and Ra.weather[Ra.idx], cfg.drive_rally
+    o.time, o.road = Ra.time and Ra.time[Ra.idx], Ra.road and Ra.road[Ra.idx]
     o.repair = service or (again and cfg.repair_start)
   end
   local ok, why = beginStage(e, o)
@@ -1099,7 +1143,7 @@ local function rallyAbandon()
       if e and e.recorded then
         local raw = stage.parse(readStage(e) or "")
         local st = raw and stage.prepare(raw, {reverse = Ra.stages[k].reverse})
-        if st then ref = referenceFor(st, false) end
+        if st then ref = referenceFor(st, "") end
       end
       local times = rally.stage_times(Ra.seed, k, ref, levelOf(Ra.level), 1.0)
       Ra.done[k] = {yours = rally.retired_time(times), ref = ref, slow = 1.0, retired = true}
@@ -1109,7 +1153,7 @@ local function rallyAbandon()
   end
   RALLY = nil
   rallySave()
-  weatherBack()
+  worldBack()
 end
 
 -- The season's rounds that can be run (the rallies of courses.lua's championship that have a stage, and the rally
@@ -1259,6 +1303,8 @@ local TIPS = {
   {"Start round", "The next rally of the season"},
   {"Start", "The lights go when the car stands still at the start"},
   {"Weather", "The game's own weather. Given back after the stage"},
+  {"Time of day", "The clock stands still in the stage. Given back after"},
+  {"Road", "Whatever the weather. Damp, wet, soaked: ever less grip"},
   {"Direction", "The stage as it was recorded, or driven the other way"},
   {"Rivals", "How fast they are: Clubman, National or World"},
   {"Drive to", "Drive to the start yourself. Off: put straight there"},
@@ -1325,8 +1371,9 @@ local ui = {
 local separator = row.line
 
 local function startAttack(entry, reverse)
-  local ok, why = beginStage(entry, {reverse = reverse, mode = "attack", weather = cfg.weather_attack,
-                                     drive = cfg.drive_attack, repair = cfg.repair_start})
+  local ok, why = beginStage(entry, {reverse = reverse, mode = "attack",
+                                     weather = cfg.weather_attack, time = cfg.time_attack,
+                                     road = cfg.road_attack, drive = cfg.drive_attack, repair = cfg.repair_start})
   if ok then goPage("close") else note(why) end
 end
 
@@ -1355,8 +1402,9 @@ local function restartStage()
     if not ok then note(why) end
     return
   end
-  local ok, why = beginStage(R.entry, {reverse = R.st.reverse, mode = "attack", weather = cfg.weather_attack,
-                                       drive = false, repair = cfg.repair_start})
+  local ok, why = beginStage(R.entry, {reverse = R.st.reverse, mode = "attack",
+                                       weather = cfg.weather_attack, time = cfg.time_attack,
+                                     road = cfg.road_attack, drive = false, repair = cfg.repair_start})
   if not ok then note(why) end
 end
 
@@ -1414,7 +1462,10 @@ page("main", stageTitle, nil, function()
     elseif ui.button("Not now: back to the rally") then
       leaveStage()
     end
-    if C.locked then return headsetSwitch() end
+    if C.locked then
+      menu.cameraRow()
+      return headsetSwitch()
+    end
     separator()
   end
   if RUN and st == "done" then ui.page("result", "Result") end
@@ -1433,7 +1484,7 @@ end, stageLine)
 
 -- What stands beside a stage's name: your best time, else how long it is
 local function entryValue(e)
-  local best = bestOf(e.id, false, false)
+  local best = bestOf(e.id, false, "")
   return best and rally.clock(best.t, 3) or km(e.info.length) .. (e.info.loop and ", lap" or "")
 end
 
@@ -1468,18 +1519,19 @@ local function listOf() return S.mode == "stage" and "stages" or "attack" end
 local DIRECTIONS = {"As recorded", "Reverse"}
 local FIELD = {}
 for i, l in ipairs(rally.LEVELS) do FIELD[i] = l.name end
--- The weather, on one row. KEY: the setting; FIRST: what it can be besides the game's own kinds
-local function weatherPick(key, first)
+-- One of a stage's conditions, on one row. KEY: the setting; LIST: what there is, "as it is" first; ID, NAME: what the
+-- setting can be besides (LAST: after "as it is")
+local function condPick(label, key, list, id, name, last)
   local ids, names, was = {}, {}, 1
-  local function add(id, name)
-    ids[#ids + 1], names[#names + 1] = id, name
-    if cfg[key] == id then was = #ids end
+  local function add(i, n)
+    ids[#ids + 1], names[#names + 1] = i, n
+    if cfg[key] == i then was = #ids end
   end
-  if first == "forecast" then add("forecast", "Forecast") end
+  if not last then add(id, name) end
   add("keep", "As it is")
-  if first == "random" then add("random", "Random") end
-  for i = 2, #rally.WEATHER do add(rally.WEATHER[i].id, rally.WEATHER[i].name) end
-  local new = ui.pick("Weather", names, was)
+  if last then add(id, name) end
+  for i = 2, #list do add(list[i].id, list[i].name) end
+  local new = ui.pick(label, names, was)
   if new then keep(key, ids[new]) end
 end
 local function fieldPick()
@@ -1494,7 +1546,7 @@ page("stage", "Start", listOf, function()
   local single = S.mode == "stage"
   local side = {{"Layout", e.info.loop and "A lap" or "Point to point"},
                 {"Direction", S.selRev and "Reverse" or "As recorded"}}
-  local dry = records()[recordKey(e.id, S.selRev, false)]
+  local dry = records()[recordKey(e.id, S.selRev, "")]
   if type(dry) == "table" and type(dry.best) == "table" then
     side[#side + 1] = {"Best", rally.clock(dry.best.t, 3), hud.GOOD}
   end
@@ -1503,15 +1555,17 @@ page("stage", "Start", listOf, function()
   if ui.button("Start", single and "against the field" or "against your best") then
     if single then startSingle(e, S.selRev) else startAttack(e, S.selRev) end
   end
-  weatherPick("weather_attack", "random")
+  condPick("Time of day", "time_attack", rally.TIMES, "random", "Random", true)
+  condPick("Weather", "weather_attack", rally.WEATHER, "random", "Random", true)
+  condPick("Road", "road_attack", rally.ROADS, "random", "Random", true)
   local way = ui.pick("Direction", DIRECTIONS, S.selRev and 2 or 1)
   if way then S.selRev = way == 2 end
   if single then fieldPick() end
   keep("drive_attack", ui.checkbox("Drive to the start myself", cfg.drive_attack))
-  for _, wet in ipairs({false, true}) do
-    local r = records()[recordKey(e.id, S.selRev, wet)]
+  for _, cond in ipairs(CONDS) do
+    local r = records()[recordKey(e.id, S.selRev, cond[1])]
     if type(r) == "table" and type(r.best) == "table" then
-      ui.label(("Best%s, %s"):format(wet and " in the wet" or "", tostring(r.best.car or "car")), nil,
+      ui.label(("Best%s, %s"):format(cond[2], tostring(r.best.car or "car")), nil,
         rally.clock(r.best.t, 3))
       if S.state == "idle" then
         local car = driving()
@@ -1564,7 +1618,9 @@ page("event", "Rally start", "champ", function()
       if ok then goPage("close") else note(why) end
     end
   end
-  weatherPick("weather_rally", "forecast")
+  condPick("Time of day", "time_rally", rally.TIMES, "day", "Morning to night", true)
+  condPick("Weather", "weather_rally", rally.WEATHER, "forecast", "Forecast")
+  condPick("Road", "road_rally", rally.ROADS, "random", "Changing", true)
   fieldPick()
   keep("drive_rally", ui.checkbox("Drive to each start myself", cfg.drive_rally))
   if ev.season then
@@ -1613,6 +1669,9 @@ page("rally", "This rally", "main", function()
       local ok, why = rallyNext()
       if ok then goPage("close") else note(why) end
     end
+    local time, road = rally.TIME_BY_ID[Ra.time and Ra.time[Ra.idx]], rally.ROAD_BY_ID[Ra.road and Ra.road[Ra.idx]]
+    if time and time.h then ui.label("Time of day", hud.DIM, time.name) end
+    if road and road.key then ui.label("Road", hud.DIM, road.name) end
     if s.service then
       ui.label("Service before this stage" .. (cfg.repair_service and ": the car is repaired" or ""), hud.DIM)
     end
@@ -1715,7 +1774,7 @@ page("champ", "Championship", "main", function()
       if RUN then leaveStage() end
       RALLY = nil
       rallySave()
-      weatherBack()
+      worldBack()
     end
     CHAMP = nil
     champSave()
@@ -1745,7 +1804,8 @@ page("result", "Result", "main", function()
         startSingle(R.entry, not R.st.reverse, true)
       else
         local ok, why = beginStage(R.entry, {reverse = not R.st.reverse, mode = "attack",
-                                             weather = cfg.weather_attack, drive = false,
+                                             weather = cfg.weather_attack, time = cfg.time_attack,
+                                             road = cfg.road_attack, drive = false,
                                              repair = cfg.repair_start})
         if ok then goPage("close") else note(why) end
       end
@@ -1863,7 +1923,7 @@ local function drop()
   if REC then recStop() end
   if RUN then leaveStage() end
   if S.frozen then freeze(S.frozen, false) end
-  weatherBack()
+  worldBack()
 end
 
 function M.frame(ticks)

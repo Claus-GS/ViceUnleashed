@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.4.0
+
+- **Time of day** for rally stages, under **Start**: dawn to night, or random. The clock stands still while the stage is
+  on, and the time there was comes back after. A championship can go from morning to night.
+- **Road** for rally stages, apart from the weather: dry, damp, wet or soaked, so a wet road under a clear sky is there to
+  pick. Damp, wet and soaked take grip in corners and under braking (a tenth, a fifth, about a third), and the rivals'
+  times allow for it. With no rain in the sky it rains until the lights go green, to wet the road. Each of the three has
+  best times of its own.
+- **The camera can be changed in a stage**, with R1 + R3 (or its key) or on the stage's page of the menu.
+- All of it is "As it is" at first, so a stage is as in 1.3.0 until something is picked.
+- Not driven in the game yet: this has only been through the offline tests.
+
 ## 1.3.0
 
 - **Circle and Square work on the game's own screens.** With manual gears they are the shift buttons, and the mod kept them

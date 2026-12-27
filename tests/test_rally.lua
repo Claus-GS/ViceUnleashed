@@ -218,7 +218,7 @@ test("the menu in a stage is one short page of the stage's own: no setting, no o
     eq(w.hot(), "Carry on", how .. ": the first row does no harm")
     ok(w.label("Stage") and w.label("Strip Mine: the clock is running"), how .. ": which stage: " ..
       table.concat(w.rows(), "|"))
-    for _, l in ipairs({"Cars >", "Bikes >", "Camera >", "Buttons >", "Rally >", "Championship >", "Rally settings >",
+    for _, l in ipairs({"Cars >", "Bikes >", "Drift camera settings >", "Buttons >", "Rally >", "Championship >", "Rally settings >",
       "Options >", "Back"}) do
       ok(not w.label(l), how .. ": no " .. l)
     end
@@ -239,8 +239,8 @@ test("the menu in a stage is one short page of the stage's own: no setting, no o
   ok(w.label("Cars >"), "the whole menu again")
 end)
 
-test("in a stage only the shift buttons, the clutch and the game's own handbrake work: no quick buttons, no keys " ..
-  "for them, no engine off by hand", function()
+test("in a stage only the shift buttons, the clutch and the game's own handbrake work: no gears switched, no " ..
+  "engine off by hand; the cameras go on", function()
   local w = car({clutch = true, key_toggle = '"J"', key_view = '"K"', ignition = true, starter_sound = false})
   local function tryAll()
     for _, last in ipairs({"rs", "lb"}) do
@@ -258,20 +258,17 @@ test("in a stage only the shift buttons, the clutch and the game's own handbrake
     fake.press("K")
     w.step(3, 0)
   end
-  local function switched()
+  local function switched(what)
     local n = 0
-    for _, l in ipairs(fake.logs) do
-      if tostring(l):find("was switched", 1, true) or tostring(l):find("were switched", 1, true) then n = n + 1 end
-    end
+    for _, l in ipairs(fake.logs) do if tostring(l):find(what .. " switched", 1, true) then n = n + 1 end end
     return n
   end
   start(w, "Time attack", "Strip Mine")
   w.stage("ac-strip-mine")
   lights(w)
-  local store = w.store()
   tryAll()
-  eq(switched(), 0, "nothing was switched")
-  eq(w.store(), store, "nor kept")
+  eq(switched("were"), 0, "the gears were not switched")
+  eq(switched("was"), 2, "the camera was, by its buttons and by its key")
   -- standing, pedals out: the stick a full circle
   w.stopCar()
   w.step(60, 0)
@@ -310,7 +307,8 @@ test("in a stage only the shift buttons, the clutch and the game's own handbrake
   fake.press("F12")
   w.step(10, 0)
   tryAll()
-  eq(switched(), 4, "the two quick buttons and the two keys")
+  eq(switched("were"), 2, "the gears' button and key")
+  eq(switched("was"), 4, "the cameras' too")
 end)
 
 test("on the way to a stage's start nothing is locked yet", function()

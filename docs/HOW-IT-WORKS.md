@@ -28,8 +28,14 @@ everything back after 0.4 s.
 ## A running stage
 
 From the start line to the finish only the driving works: shifting, the clutch, the handbrake, starting the engine, and on
-a bike the wheelies and the hop. The menu has one short page for the stage and no way to another. The start lights wait
+a bike the wheelies and the hop, and changing the camera. The menu has one short page for the stage and no way to another. The start lights wait
 until the engine runs.
+
+## A stage's road
+
+The game has no switch for a wet road or its grip. For the look, `rally_world.lua` turns the rain on until the lights go
+green. For the grip it measures what the tyres do, turning and braking, and pushes back against a share of it. Pulling
+away and driving straight on are left alone, and so is everything on a dry road.
 
 ## Helicopters and planes
 

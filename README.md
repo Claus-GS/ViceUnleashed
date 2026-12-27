@@ -39,7 +39,7 @@ What's in it:
 - **A championship** with four rallies and points. You choose how tough the rivals are
 - **Time attack** against your own best time
 - **Record your own stages.** Drive any road once and it becomes a rally stage
-- **Pick the weather**, and drive it in a car or on a bike
+- **Pick the time of day, the weather and the road**, and drive it in a car or on a bike
 
 ## Wheelies
 
@@ -100,6 +100,7 @@ fixed the annoying stuff:
 
 | Version | Date | What's new |
 |---|---|---|
+| 1.4.0 | not out yet | Rally stages: the time of day, a road that is dry, damp, wet or soaked whatever the weather, and the camera can be changed in a stage |
 | 1.3.0 | 27 December 2026 | Circle and Square work on the game's race screens and in the map, R1 goes to the game at once again, and a headset sound for the co-driver |
 | 1.2.0 | 26 December 2026 | Bikes and quads turn in a wheelie |
 | 1.1.0 | 25 December 2026 | The co-driver speaks, with a real recorded voice |
@@ -163,7 +164,7 @@ scores from them aren't carried over.
 (see below), then:
 
 ```
-install.bat -Mod path\to\ViceUnleashed-1.3.0.zip
+install.bat -Mod path\to\ViceUnleashed-1.4.0.zip
 ```
 
 `install.bat -RemoveMod viceunleashed` takes it out again. An update keeps what you set in the menu; `config.lua` is
@@ -176,8 +177,8 @@ replaced, so copy any edits you made to it first.
 - the `scripts\viceunleashed` folder into that mods folder's `scripts` folder, so you end up with
   `mods\scripts\viceunleashed\main.lua`.
 
-Start the game. `ViceHook.log` in the mods folder should soon have a line that says `ViceUnleashed.asi: 1.3.0 loaded` and
-one that says `ViceUnleashed 1.3.0 loaded`.
+Start the game. `ViceHook.log` in the mods folder should soon have a line that says `ViceUnleashed.asi: 1.4.0 loaded` and
+one that says `ViceUnleashed 1.4.0 loaded`.
 
 ## What starts how
 
@@ -267,8 +268,8 @@ with a car or a bike.
 3. The clock is at the top left, the corners ahead at the top centre, the next two checkpoints on the minimap.
 
 **While a stage runs, only the driving works.** That is shifting, the clutch, the handbrake and starting the engine, and
-on a bike the wheelies and the hop. The spawn point, the quick buttons and switching the engine off by hand do nothing
-until the stage is over. The menu button opens one short page: back on the road, start again, leave or retire. Driving
+on a bike the wheelies and the hop. The spawn point, automatic/manual and switching the engine off by hand do
+nothing until the stage is over. The camera can be changed, with R1 + R3 or on the stage's page. The menu button opens one short page: back on the road, start again, leave or retire. Driving
 to a start of the championship is not part of the stage, so everything works on the way.
 
 **The co-driver's voice** is a real recording and comes with the mod. Its switch is in the menu under **Rally**, in
@@ -276,7 +277,16 @@ to a start of the championship is not part of the stage, so everything works on 
 helmet's headset. There is nothing to make or run. For a Windows voice in its place, run `make-voice.ps1 -Replace` in PowerShell in
 `scripts\viceunleashed`. That writes over the recorded clips; installing the mod again brings them back.
 
-**Weather** is picked under **Start**, and what was there before comes back after the stage.
+**The conditions** are three rows under **Start**, each by itself:
+
+- **Time of day**, from dawn to night. The clock stands still while the stage is on.
+- **Weather**, the game's own kinds.
+- **Road**: dry, damp, wet or soaked, whatever the weather. A damp road takes a tenth of the car's grip, a wet one a fifth,
+  a soaked one about a third, and the rivals' times allow for it. Under a sky without rain it rains until the lights go
+  green, to wet the road. "As it is" and "Dry" change nothing about the car. Each kind of road has its own best times.
+
+A championship can go from morning to night, and change its road from stage to stage. The time and the weather there were
+before come back after the stage.
 
 A stage's pace notes, splits and width can be changed in its file. How is in [docs/RALLY.md](docs/RALLY.md).
 

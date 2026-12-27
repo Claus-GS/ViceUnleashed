@@ -307,6 +307,17 @@ PAGES.camera = {title = "Camera", draw = function()
   row.label("On a bike the game's own camera stays")
 end}
 
+-- All the cameras on one row, for the short page of a stage: those that the quick button goes through. Cars only.
+function M.cameraRow()
+  if not G or G.S.twoWheels or not G.S.car then return end
+  local H = G.HAND
+  local names = {}
+  for i, n in ipairs(H.CAMS) do names[i] = n:sub(1, 1):upper() .. n:sub(2) end
+  local new = row.pick("Camera", names, H.viewNow(), quick(cfg.view_combo, "Also while you drive: ",
+    "The view for the rest of the stage, and after"))
+  if new then H.viewTo(new) end
+end
+
 PAGES.driftcam = {title = "Drift camera", up = "camera", draw = function()
   row.slider("cam_swing", "Swing", "How far the camera swings out in a slide")
   row.slider("cam_lag", "Swing speed", "How quickly the camera follows a slide")

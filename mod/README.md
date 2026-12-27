@@ -5,7 +5,7 @@ camera and the in-car view of Vice Shift, the wheelies, the bunny hop and the ki
 championship and the pace notes of Vice Rally, and the air camera of Vice Flight. One menu, one plugin, and no part gets
 in another's way.
 
-This is version 1.3.0. It passes its offline tests and has been driven, ridden and flown in the game.
+This is version 1.4.0. It passes its offline tests. What is new in it has not been driven in the game yet.
 
 ## What you need
 
@@ -62,7 +62,7 @@ Check **What you need** above, then close the game.
 2. Put this one in:
 
    ```
-   install.bat -Mod path\to\ViceUnleashed-1.3.0.zip
+   install.bat -Mod path\to\ViceUnleashed-1.4.0.zip
    ```
 
 By hand: copy `asi\ViceUnleashed.asi` into the mods folder (the one with `ViceHook.dll`), and the folder
@@ -141,8 +141,8 @@ with a car or a bike.
 3. The clock is at the top left, the corners ahead at the top centre, the next two checkpoints on the minimap.
 
 **While a stage runs, only the driving works.** That is shifting, the clutch, the handbrake and starting the engine, and
-on a bike the wheelies and the hop. The spawn point, the quick buttons and switching the engine off by hand do nothing
-until the stage is over. The menu button opens one short page: back on the road, start again, leave or retire. Driving
+on a bike the wheelies and the hop. The spawn point, automatic/manual and switching the engine off by hand do
+nothing until the stage is over. The camera can be changed, with R1 + R3 or on the stage's page. The menu button opens one short page: back on the road, start again, leave or retire. Driving
 to a start of the championship is not part of the stage, so everything works on the way.
 
 **The co-driver's voice** is a real recording and comes with the mod. Its switch is in the menu under **Rally**, in
@@ -150,7 +150,16 @@ to a start of the championship is not part of the stage, so everything works on 
 helmet's headset. There is nothing to make or run. For a Windows voice in its place, run `make-voice.ps1 -Replace` in PowerShell in
 `scripts\viceunleashed`. That writes over the recorded clips; installing the mod again brings them back.
 
-**Weather** is picked under **Start**, and what was there before comes back after the stage.
+**The conditions** are three rows under **Start**, each by itself:
+
+- **Time of day**, from dawn to night. The clock stands still while the stage is on.
+- **Weather**, the game's own kinds.
+- **Road**: dry, damp, wet or soaked, whatever the weather. A damp road takes a tenth of the car's grip, a wet one a fifth,
+  a soaked one about a third, and the rivals' times allow for it. Under a sky without rain it rains until the lights go
+  green, to wet the road. "As it is" and "Dry" change nothing about the car. Each kind of road has its own best times.
+
+A championship can go from morning to night, and change its road from stage to stage. The time and the weather there were
+before come back after the stage.
 
 A stage's pace notes, splits and width can be changed in its file. How is in `RALLY.md` beside this file.
 
