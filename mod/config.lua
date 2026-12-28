@@ -301,8 +301,8 @@ return {
   air = {
     -- camera = false,       -- the game's own camera
     -- helicopter = {look = 9, below = 9, distance = 1.2},   -- degrees down, degrees the aircraft is under the middle,
-    -- plane = {look = -8, below = 11, distance = 0.55,      -- times as far back as the game's own,
-    --   lens = 10,          -- degrees wider than the game's lens,
+    -- plane = {look = -5, below = 11, distance = 0.55,      -- times as far back as the game's own,
+    --   lens = 6,           -- degrees wider than the game's lens,
     --   swing = 50,         -- how far the view falls behind (0 %: least, 100 %: loose; more in stunts),
     --   fixed = 0,          -- 1: bolted to the aircraft, the horizon turns with every move,
     --   height_lock = 100}, -- 100 %: the aircraft keeps its height in the picture; lower: it rises and sinks in it

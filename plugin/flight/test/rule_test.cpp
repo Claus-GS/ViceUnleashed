@@ -179,14 +179,14 @@ int main() {
             return a;
         });
         const Seen& f = when(fast, 29);
-        CHECK(near(f.ours.dist / f.game.dist, 0.55f * 1.25f, 0.01f) && near(f.shot.lens, 67.6f, 0.05f),
+        CHECK(near(f.ours.dist / f.game.dist, 0.55f * 1.25f, 0.01f) && near(f.shot.lens, 63.6f, 0.05f),
               "a plane at full speed: %.2f times the distance, the lens %.1f", f.ours.dist / f.game.dist, f.shot.lens);
         const auto up = fly(Stock(), plane(), 30, [](float) {
             Flying a;
             a.speed = 60, a.climb = 60 * std::tan(20 * kDeg), a.pitch = 20 * kDeg;
             return a;
         });
-        CHECK(near(when(up, 29).ours.pitch, 20 * kDeg, 0.4f * kDeg), "a plane climbing 20 degrees: the view goes %.1f up",
+        CHECK(near(when(up, 29).ours.pitch, 17 * kDeg, 0.4f * kDeg), "a plane climbing 20 degrees: the view goes %.1f up",
               when(up, 29).ours.pitch / kDeg);
         const auto lift = fly(Stock(), helicopter(), 30, [](float) {
             Flying a;
@@ -401,6 +401,41 @@ int main() {
                 CHECK(there < 3 && after < 55, "a look %s in a flip: the game's view, %.1f off; %.0f behind the aircraft after it",
                       look == 1 ? "behind" : "by the stick", there, after);
         }
+        // The mod says when it flies a stunt: the view goes along from its first move, so it never has to catch up. And the
+        // aircraft moves in the picture while it turns: up in a backflip, to its own side in a roll, and not far.
+        for (const bool heli : {false, true}) for (const bool roll : {false, true}) {
+            Rule rule;
+            const float dt = 1 / 60.f, over = roll ? 5.f : 7.f;
+            float turns = 0, craft = 0, near0 = 1e9f, far0 = 0, low = 9, high = -9, right = 0, zoom = 0;
+            Axes was{}, wasA{};
+            Vec turning{};
+            float dist = 0;
+            for (int i = 0; i * dt < 8 + over + 4; i++) {
+                const float t = i * dt, by = kTurn * eased(t, 8, over);
+                const Axes a = roll ? axes(0.4f, 0, -by) : wheel(by), cam = axes(0, -8 * kDeg, 0);  // (to the right)
+                Frame f;
+                f.right = cam.right, f.forward = cam.forward, f.up = cam.up, f.to = f.forward * 18.f - f.up * 2.f;
+                f.aRight = a.right, f.aForward = a.forward, f.dt = i ? dt : 0.f, f.height = 300, f.moved = a.forward * (30 * dt);
+                f.stunt = t > 8 && t < 8 + over;
+                const Shot o = rule.step(f, heli ? helicopter() : plane());
+                const Axes now{o.right, o.forward, o.up};
+                const Picture p = measure(o.right, o.forward, o.up, o.to);
+                if (t > 7) {
+                    turning = turning + (turnFrom(was, now) * (1 / dt) - turning) * share(dt, 0.03f);
+                    turns = std::max(turns, length(turning) / kDeg);
+                    craft = std::max(craft, length(turnFrom(wasA, a)) / dt / kDeg);
+                    near0 = std::min(near0, p.dist), far0 = std::max(far0, p.dist), zoom = std::max(zoom, std::fabs(p.dist - dist) / dt);
+                    low = std::min(low, p.below / kDeg), high = std::max(high, p.below / kDeg), right = std::max(right, p.side / kDeg);
+                }
+                was = now, wasA = a, dist = p.dist;
+            }
+            const float rest = (heli ? 9.f : 11.f);
+            CHECK(turns < 1.06f * craft && far0 < 1.35f * near0 && zoom < 4 &&
+                      (roll ? right > 3 && right < 10 : low < rest - 3 && low > rest - 11),
+                  "a %s in a %s: it turns at %.0f, the view at %.0f; %.1f to %.1f m off; %.1f degrees %s in the picture",
+                  roll ? "roll" : "flip", heli ? "helicopter" : "plane", craft, turns, near0, far0, roll ? right : rest - low,
+                  roll ? "aside" : "up");
+        }
         // turned about on the spot faster than the game's camera follows: no look either
         {
             Rule rule;
@@ -524,7 +559,7 @@ int main() {
         }
         CHECK(tilted < 5 * kDeg, "two loops: the wings %.1f degrees off level in the picture at most", tilted / kDeg);
         CHECK(jump < 0.1f, "with the distance steady: %.3f m in a frame at most", jump);
-        CHECK(near(end.pitch, 8 * kDeg, 0.5f * kDeg) && near(end.roll, 0, 0.5f * kDeg), "and the wanted picture after them (%.1f up)", end.pitch / kDeg);
+        CHECK(near(end.pitch, 5 * kDeg, 0.5f * kDeg) && near(end.roll, 0, 0.5f * kDeg), "and the wanted picture after them (%.1f up)", end.pitch / kDeg);
     }
     // ---- a take-off isn't a landing: low and slow, but going up
     {

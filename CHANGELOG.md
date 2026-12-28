@@ -9,7 +9,8 @@
   stunt begins below the height you set under it (10 to 500 m).
 - **A new air camera.** It hangs on the aircraft and no longer on the game's own camera, which falls behind and swings back.
   In a loop, a roll or a climb straight up it goes round with the aircraft and keeps its distance, upside down and all.
-  In a stunt it trails softly behind the turn, up to a point, and comes to rest without swinging past.
+  In a stunt it sets off with the aircraft's first move, trails softly behind the turn, lets the aircraft move a little in
+  the picture, and comes to rest without swinging past.
 - **Free or fixed**: a level horizon, or a camera bolted to the aircraft. New too: **Swing**, **Height lock** and
   **Wider lens**. Planes and helicopters each have their own, and every row says what it does.
 - **A plane's camera sits low, right behind the tail**: about half as far off as the game's own, which makes the plane half

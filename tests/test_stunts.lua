@@ -240,3 +240,20 @@ test("the menu: a switch, the limit, and its height only once that is on; X and 
   local kept = fake.files["store.json"]
   ok(kept:find('"stunt_limit":true', 1, true) and kept:find('"stunts":false', 1, true), kept)
 end)
+
+test("the air camera is told of a stunt, from its first move to its last", function()
+  local a = H.start()
+  local from = #fake.emitted + 1
+  local function said()
+    local v
+    for i = from, #fake.emitted do
+      local e = fake.emitted[i]
+      if e.name == "viceunleashed:air_state" then v = fake.mod_vh.json.decode(e.json).stunt end
+    end
+    return v
+  end
+  a.secs(0.5) eq(said(), 0, "flying along")
+  a.stick(0, -1) a.secs(0.2) eq(said(), 1, "at once")
+  a.secs(2) eq(said(), 1, "all the way")
+  a.let() a.secs(5) eq(a.S.st, nil, "over") eq(said(), 0, "and told so")
+end)

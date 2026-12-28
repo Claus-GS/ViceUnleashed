@@ -268,7 +268,7 @@ Vec between(const Packed& from, const Packed& to) {
 constexpr uint32_t kStaleMs = 500;  // of the game's time: a word older than this no longer counts
 struct Word {
     int kind = 0;  // 1 a helicopter, 2 a plane
-    bool on = false, looking = false;
+    bool on = false, looking = false, stunt = false;
     float height = -1;
     uint32_t ms = 0, count = 0;  // the game's time when it came; which one it is
     airfx::Settings set;
@@ -386,7 +386,7 @@ Why placeCamera(uint8_t* frame, uintptr_t from) {
     // between two of them.
     if (w.count != k.wordCount) k.wordCount = w.count, k.ground_ = w.height >= 0, k.ground = body.at.z - w.height;
     f.height = k.ground_ ? std::max(body.at.z - k.ground, 0.f) : -1.f;
-    f.looking = w.looking, f.wanted = why == PLACED;
+    f.looking = w.looking, f.stunt = w.stunt, f.wanted = why == PLACED;
 
     const airfx::Shot o = k.rule.step(f, w.set);
     if (k.rule.fed()) g_fed.store(true, std::memory_order_relaxed);
@@ -606,7 +606,7 @@ void onState(const char*, const char* json, void*) {
     Word w;
     const int kind = static_cast<int>(field(json, "kind", 0));
     w.kind = kind == 1 || kind == 2 ? kind : 0;
-    w.on = w.kind && field(json, "on", 0) > 0, w.looking = field(json, "look", 0) > 0;
+    w.on = w.kind && field(json, "on", 0) > 0, w.looking = field(json, "look", 0) > 0, w.stunt = field(json, "stunt", 0) > 0;
     w.height = static_cast<float>(std::clamp(field(json, "high", -1), -1.0, 5000.0));
     if (pGameBase) memcpy(&w.ms, static_cast<uint8_t*>(pGameBase()) + kGameMs, 4);
     if (w.kind) w.set = g_set[w.kind - 1];
@@ -629,7 +629,7 @@ void onSet(const char*, const char* json, void*) {
     const auto number = [json](float& v, const char* name, float low, float high, float unit = 1) {
         v = std::clamp(static_cast<float>(field(json, name, double(v / unit))), low, high) * unit;
     };
-    number(s.look, "look", -10, 40, kDeg), number(s.below, "below", -10, 25, kDeg), number(s.back, "back", 0.5f, 3);
+    number(s.look, "look", -10, 40, kDeg), number(s.below, "below", -10, 25, kDeg), number(s.back, "back", 0.35f, 3);
     number(s.lowLook, "low_look", -10, 60, kDeg), number(s.lowBelow, "low_below", -10, 25, kDeg);
     number(s.lowHigh, "low_high", 1, 300), number(s.lowFull, "low_full", 0, 300);
     number(s.lowFast, "low_fast", 1, 200), number(s.lowSlow, "low_slow", 0, 200);

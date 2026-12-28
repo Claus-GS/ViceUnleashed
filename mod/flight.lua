@@ -10,6 +10,7 @@
 --   host.plugin, host.events     (may be left out) the DLL the camera is in, and what its messages begin with
 --   host.seat()                  (may be left out) the player, the vehicle he uses and whether he is at its controls
 --   host.aside()                 (may be left out) true: the camera is the game's own for now, and eases there and back
+--   host.stunting()              (may be left out) true: a stunt is being flown, and the view goes round with it
 --   part.frame(now, pad)         on every frame. pad: vh.pad()'s answer, asked for only while part.flying() isn't nil
 --   part.shown(now), .status(now), .get, .set, .range, .preset, .switch, .reset, .kindOf
 --                                for the host's menu pages: it draws them its own way, and says shown() on every
@@ -41,8 +42,8 @@ local KIND_NUMBER = {helicopter = 1, plane = 2}  -- (the plugin's)
 
 -- The picture's settings: {name here, helicopter's, plane's, least, most, the menu's step}
 local PICTURE = {
-  {"look", 9, -8, -10, 35, 1}, {"below", 9, 11, 0, 20, 1}, {"distance", 1.2, 0.55, 0.4, 2.5, 0.05},
-  {"lens", 0, 10, -15, 25, 1},
+  {"look", 9, -5, -10, 35, 1}, {"below", 9, 11, 0, 20, 1}, {"distance", 1.2, 0.55, 0.4, 2.5, 0.05},
+  {"lens", 0, 6, -15, 25, 1},
   {"landing_look", 20, 9, -5, 50, 1}, {"landing_below", 11, 9, 0, 20, 1},
   {"landing_height", 40, 50, 2, 300, 5}, {"landing_speed", 25, 45, 1, 200, 5},
   {"fast_tilt", -2, 0, -20, 20, 1}, {"fast_distance", 1.15, 1.25, 1, 2, 0.05}, {"fast_lens", 5, 8, 0, 20, 1},
@@ -65,7 +66,7 @@ local TOP = {duster = 53}
 -- Ready-made pictures: the settings each has of its own, {a helicopter's, a plane's}. "Normal" is the built-in one.
 -- (A plane's are unlike the game's own camera on purpose: that one is 16 to 20 m behind and some 14 degrees above.)
 local PRESETS = {
-  {"Close", {look = {8, -9}, below = {7, 12}, distance = {1.0, 0.45}, lens = {0, 10}, bank = {0, 70}}},
+  {"Close", {look = {8, -6}, below = {7, 12}, distance = {1.0, 0.45}, lens = {0, 6}, bank = {0, 70}}},
   {"Normal", {}},
   {"Far", {look = {11, 3}, below = {8, 5}, distance = {1.6, 1.6}, lens = {0, 0}, bank = {0, 15}}},
   {"Cinematic", {look = {5, -7}, below = {6, 10}, distance = {1.4, 1.5}, lens = {0, -12},
@@ -186,7 +187,7 @@ local function sendState(now, height)
   emit("state", {
     kind = cfg.camera and KIND_NUMBER[S.kind] or 0,  -- (off: the plugin keeps out of the game)
     on = cfg.camera and not S.aside and 1 or 0, first = cfg.first and 1 or 0,
-    look = S.look and 1 or 0, high = height or -1,
+    look = S.look and 1 or 0, stunt = S.stunt and 1 or 0, high = height or -1,
     say = (now - S.pageAt < 300 or not S.status) and 1 or 0,
   })
 end
@@ -277,10 +278,11 @@ end
 local function flightFrame(now, pad)
   local look = looking(now, pad)
   local aside = host.aside ~= nil and host.aside() == true
-  if look ~= S.look or aside ~= S.aside or now - S.saidAt >= 100 then
+  local stunt = host.stunting ~= nil and host.stunting() == true
+  if look ~= S.look or aside ~= S.aside or stunt ~= S.stunt or now - S.saidAt >= 100 then
     findCraft(now)
     if not S.flying then return end
-    S.look, S.aside = look, aside
+    S.look, S.aside, S.stunt = look, aside, stunt
     local h = try("ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND", S.car, false)
     sendState(now, type(h) == "number" and h == h and h >= 0 and h < 5000 and h or nil)
     askPlugin(now)

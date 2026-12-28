@@ -523,6 +523,7 @@ function P.rest()
   P.stop()
   S.car, S.kind, S.name, S.lookedAt = nil, nil, nil, -1e9
 end
+function P.stunting() return S.st ~= nil end  -- one is on, up to its last turn
 function P.inside() return S, cfg end  -- (for the tests)
 
 function M.start(h)

@@ -64,10 +64,10 @@ struct Settings {
 inline Settings helicopter() { return {}; }
 inline Settings plane() {
     Settings s;
-    s.look = -8 * kDeg, s.below = 11 * kDeg, s.back = 0.55f, s.lens = 10, s.swing = 0.5f;
+    s.look = -5 * kDeg, s.below = 11 * kDeg, s.back = 0.55f, s.lens = 6, s.swing = 0.5f;
     s.lowLook = 9 * kDeg, s.lowBelow = 9 * kDeg;
     s.lowHigh = 50, s.lowFull = 20, s.lowFast = 45, s.lowSlow = 35;
-    s.fastLook = -8 * kDeg, s.fastBack = 1.25f, s.fastLens = 8;
+    s.fastLook = -5 * kDeg, s.fastBack = 1.25f, s.fastLens = 8;
     s.fastFrom = 45, s.fastFull = 90;
     s.climb = 0.6f, s.climbMost = 15 * kDeg;
     s.bank = 0.6f;
@@ -83,6 +83,7 @@ struct Frame {  // what the game shows, and the aircraft on this very frame
     float dt = 0;               // how long that took; 0: the same frame again, or the game is paused
     float height = -1;          // over the ground; under 0: not known
     bool looking = false;       // the player looks round
+    bool stunt = false;         // the mod is flying a stunt for the player
     bool wanted = true;         // false: ease back to the game's own picture
 };
 
@@ -272,12 +273,15 @@ public:
         ours = turnBy(ours, turnFrom(ours, own) * mine);
         out.right = ours.right, out.forward = ours.forward, out.up = ours.up;
         const float most = 35 * kDeg;
-        const float beta = mix(std::clamp(g.below + drop_ * w, std::min(g.below, -most), std::max(g.below, most)), aimBelow_, mine);
-        const float aside = mix(std::clamp(g.side + side_ * w, std::min(g.side, -most), std::max(g.side, most)), 0.f, mine);
+        // In a stunt the aircraft moves ahead of the view in the picture as well, up in a backflip, aside in a roll.
+        const float give = ride_.at * (1 - fixed_);
+        const float rise = kGive * std::tanh(kGiveUp * lead_.x / kGive) * give, lean = kGive * std::tanh(kGiveAside * lead_.y / kGive) * give;
+        const float beta = mix(std::clamp(g.below + drop_ * w, std::min(g.below, -most), std::max(g.below, most)), aimBelow_ - rise, mine);
+        const float aside = mix(std::clamp(g.side + side_ * w, std::min(g.side, -most), std::max(g.side, most)), lean, mine);
         const float d = mix(g.dist, mix(away(g.dist), away(calmDist_), hold_.at), w);
         out.to = out.forward * d - out.up * (d * std::tan(beta)) + out.right * (d * std::tan(aside));
-        const float give = 0.2f * d * s.loose * (1 - fixed_);  // (at most that far: it stays in the picture)
-        if (give > 0.01f) out.to.z -= mine * give * std::tanh(riseB_ * s.loose / give);
+        const float reach = 0.2f * d * s.loose * (1 - fixed_);  // (at most that reach: it stays in the picture)
+        if (reach > 0.01f) out.to.z -= mine * reach * std::tanh(riseB_ * s.loose / reach);
         // never under the ground, nor lower than the game's own where that is low already
         if (f.height >= 0) out.to.z = std::min(out.to.z, std::max(f.to.z, f.height - kClear));
         if (s.shake > 0) tremble(out, s.shake * fast_ * fast_ * w, dt);
@@ -299,10 +303,12 @@ private:
     static constexpr float kClear = 1.2f;  // metres the camera keeps over the ground
     static constexpr float kAhead = 0.45f;      // seconds a stunt is seen coming
     static constexpr float kStuntBack = 0.1f;   // the share further back in one
-    static constexpr float kStuntNear = 0.8f;   // and never nearer than this share of the game's own distance
+    static constexpr float kStuntNear = 0.62f;   // and never nearer than this share of the game's own distance
     static constexpr float kTrail = 45 * kDeg;       // degrees behind at which it is pulled twice as hard, in flight
     static constexpr float kStuntTrail = 26 * kDeg;      // and in a stunt, with this much more at a swing of 100 %
     static constexpr float kStuntTrailSwing = 16 * kDeg;
+    static constexpr float kGive = 10 * kDeg;            // the most the aircraft moves in the picture for that,
+    static constexpr float kGiveUp = 0.45f, kGiveAside = 0.25f;  // and the share of the angle it is ahead by
     static constexpr float kStuntLoose = 0.14f; // seconds the view hangs further behind in one, twice over
     static constexpr float kLoose = 0.35f;      // seconds, twice: the height's
     static constexpr float kFedTime = 1.5f;     // seconds
@@ -323,7 +329,8 @@ private:
     // game's own camera does well: it follows the aircraft round, upside down and all, a little behind.
     //
     // What must not be is a change from one view to the other while they are far apart: that is a swing. So it begins
-    // early, by where the aircraft will be in half a second at the rate it turns now, and the level view is back
+    // early, by where the aircraft will be in half a second at the rate it turns now (or, as the mod flies a stunt, with
+    // its first move: the view needn't catch up then), and the level view is back
     // only once the aircraft is the right way up and the two views are close.
     void stunt(const Frame& f, const Settings& s, float dt) {
         const Vec nose = f.aForward, side = f.aRight;
@@ -339,7 +346,7 @@ private:
             const Vec axis = spin_ * (1 / rate);
             then = attitude(turned(nose, axis, soon), turned(side, axis, soon));
         }
-        if (now > 1 || then > 1) over_ = true, rest_ = near_ = 0;
+        if (now > 1 || then > 1 || f.stunt) over_ = true, rest_ = near_ = 0;
         if (over_) {
             const bool calm = rate < 45 * kDeg;  // (level for a moment between two loops isn't the end of them)
             rest_ = calm && now < 0.65f && then < 0.8f ? rest_ + dt : 0;
@@ -373,6 +380,7 @@ private:
         const float time = 0.02f + loose / (1 + strain * strain);
         soft_ = fresh ? craft : turnBy(soft_, turnFrom(soft_, craft) * share(dt, time));
         hang_ = fresh ? craft : turnBy(hang_, turnFrom(hang_, soft_) * share(dt, time));
+        lead_ = turnFrom(hang_, craft);
         const float off = std::acos(std::clamp(dot(f.forward, hang_.forward), -1.f, 1.f));
         const bool look = looksAway(f, off, fresh, dt);
         unlooked_ = look ? 0.f : unlooked_ + dt;
@@ -488,6 +496,7 @@ private:
     Between hung_, looked_;
     Axes soft_, hang_;
     Vec spin_, noseWas_, sideWas_, viewWas_;
+    Vec lead_;                  // how far the aircraft has turned ahead of the view that hangs on it
     float quick_ = 0;           // a look round or behind
     bool aside_ = false, behind_ = false, turning_ = false;
     Vec addTurn_, addTo_;       // what ours adds to the game's picture

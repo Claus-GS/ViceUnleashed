@@ -59,7 +59,12 @@ function M.frame(now)
   if not (cfg.mod_on and cfg.stunts) or C.rival or C.stuntsTwice then return P.rest() end
   P.frame(now, P.flying() and C.pad() or nil)
 end
-M.stop, M.inside = P.stop, P.inside
+M.inside = P.inside
+C.stunting = P.stunting  -- (for the air camera)
+function M.stop()
+  C.stunting = nil
+  P.stop()
+end
 
 -- The rows on the Aircraft page
 function M.rows()
