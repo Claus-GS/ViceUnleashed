@@ -91,8 +91,8 @@ local function whose()
   return to and A.shown(C.now, to == 2 and "plane" or "helicopter") or kind
 end
 local PRESET_TIPS = {  -- (a helicopter's, a plane's)
-  Close = {"Close behind, no closer than the game's own", "Right behind it, wide, leaning into the turns"},
-  Normal = {"A little further back than the game's own", "Low and close, with a wide view"},
+  Close = {"Close behind, no closer than the game's own", "Right on its tail, leaning into the turns"},
+  Normal = {"A little further back than the game's own", "Low and close behind its tail"},
   Far = {"Well back, with more of the ground in view", "Well back, with a nearly level horizon"},
   Cinematic = {"Low and slow, leaning into the turns", "Far back through a long lens, slow and soft"}}
 -- The ready-made pictures. One whose sliders were moved since is the player's own.
@@ -161,7 +161,7 @@ end}
 
 M.pages.airmoves = {title = "Movement", up = "air", status = status, draw = function()
   local kind = whose()
-  slider(kind, "swing", "Swing", "How far the view falls behind. 0: hardly at all", " %")
+  slider(kind, "swing", "Swing", "How far the view trails, in stunts too. 0: least", " %")
   slider(kind, "height_lock", "Height lock", "100: it keeps its height. Lower: it rises and sinks", " %")
   slider(kind, "climb", "Follow climbs", "How far the view tilts in a climb or a dive", " %")
   slider(kind, "bank", "Tilt the horizon", "How far the horizon leans in a turn. 0: level", " %")

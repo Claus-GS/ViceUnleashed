@@ -41,13 +41,13 @@ local KIND_NUMBER = {helicopter = 1, plane = 2}  -- (the plugin's)
 
 -- The picture's settings: {name here, helicopter's, plane's, least, most, the menu's step}
 local PICTURE = {
-  {"look", 9, -4, -10, 35, 1}, {"below", 9, 8, 0, 20, 1}, {"distance", 1.2, 0.75, 0.5, 2.5, 0.05},
-  {"lens", 0, 12, -15, 25, 1},
+  {"look", 9, -8, -10, 35, 1}, {"below", 9, 11, 0, 20, 1}, {"distance", 1.2, 0.55, 0.4, 2.5, 0.05},
+  {"lens", 0, 10, -15, 25, 1},
   {"landing_look", 20, 9, -5, 50, 1}, {"landing_below", 11, 9, 0, 20, 1},
   {"landing_height", 40, 50, 2, 300, 5}, {"landing_speed", 25, 45, 1, 200, 5},
   {"fast_tilt", -2, 0, -20, 20, 1}, {"fast_distance", 1.15, 1.25, 1, 2, 0.05}, {"fast_lens", 5, 8, 0, 20, 1},
   {"fast_from", 30, 45, 0, 200, 5}, {"fast_full", 55, 90, 5, 300, 5},
-  {"climb", 25, 60, 0, 100, 5}, {"bank", 0, 40, 0, 100, 5}, {"smoothing", 1, 1, 0.4, 4, 0.2},
+  {"climb", 25, 60, 0, 100, 5}, {"bank", 0, 60, 0, 100, 5}, {"smoothing", 1, 1, 0.4, 4, 0.2},
   {"swing", 10, 50, 0, 100, 5},
   {"fixed", 0, 0, 0, 1, 1}, {"height_lock", 100, 100, 0, 100, 5}, {"shake", 0, 0, 0, 100, 10},
 }
@@ -63,9 +63,9 @@ end
 local TOP = {duster = 53}
 
 -- Ready-made pictures: the settings each has of its own, {a helicopter's, a plane's}. "Normal" is the built-in one.
--- (A plane's are unlike the game's own camera on purpose: that one is 16 to 20 m behind and some 12 degrees above.)
+-- (A plane's are unlike the game's own camera on purpose: that one is 16 to 20 m behind and some 14 degrees above.)
 local PRESETS = {
-  {"Close", {look = {8, -3}, below = {7, 7}, distance = {1.0, 0.6}, lens = {0, 15}, bank = {0, 50}}},
+  {"Close", {look = {8, -9}, below = {7, 12}, distance = {1.0, 0.45}, lens = {0, 10}, bank = {0, 70}}},
   {"Normal", {}},
   {"Far", {look = {11, 3}, below = {8, 5}, distance = {1.6, 1.6}, lens = {0, 0}, bank = {0, 15}}},
   {"Cinematic", {look = {5, -7}, below = {6, 10}, distance = {1.4, 1.5}, lens = {0, -12},

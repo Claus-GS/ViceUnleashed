@@ -474,11 +474,11 @@ int main() {
     // ---- a plane, its landing, the settings, the lens
     c.kind = 2, c.z = 400;
     c.fly(8, 95);
-    CHECK(near_(c.shows().pitch, 4 * kDeg, 0.2f * kDeg) && near_(c.lens(), 69.6f, 0.1f), "a plane at full speed: %.1f down, the lens %.1f",
+    CHECK(near_(c.shows().pitch, 8 * kDeg, 0.2f * kDeg) && near_(c.lens(), 67.6f, 0.1f), "a plane at full speed: %.1f down, the lens %.1f",
           -c.shows().pitch / kDeg, c.lens());
     c.bank = 40 * kDeg;
     c.fly(4, 60);
-    CHECK(near_(c.shows().roll, 16 * kDeg, 0.1f * kDeg), "banked 40: the horizon keeps %.1f", c.shows().roll / kDeg);
+    CHECK(near_(c.shows().roll, 24 * kDeg, 0.1f * kDeg), "banked 40: the horizon keeps %.1f", c.shows().roll / kDeg);
     c.bank = 0;
     onSet("viceflight:set", "{\"kind\":2,\"look\":12,\"below\":3,\"back\":1,\"lens\":0,\"fast_lens\":0,\"bank\":99,\"climb\":\"x\"}", nullptr);
     c.fly(6, 45);
@@ -487,7 +487,7 @@ int main() {
     CHECK(g_set[1].bank == 1 && g_set[1].climb == airfx::plane().climb && near_(g_set[0].look, 9 * kDeg, 1e-5f),
           "a number out of bounds is held to them, one that isn't a number is passed over, the helicopter's stay");
     onSet("viceflight:set", "{\"kind\":2}", nullptr);
-    CHECK(near_(g_set[1].look, -4 * kDeg, 1e-5f), "and nothing named: the starting values again");
+    CHECK(near_(g_set[1].look, -8 * kDeg, 1e-5f), "and nothing named: the starting values again");
     c.kind = 1, c.z = 5;
     c.fly(6, 2);
     CHECK(near_(c.shows().pitch, -20 * kDeg, 0.3f * kDeg) && near_(c.shows().below, 11 * kDeg, 0.3f * kDeg),

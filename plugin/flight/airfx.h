@@ -64,13 +64,13 @@ struct Settings {
 inline Settings helicopter() { return {}; }
 inline Settings plane() {
     Settings s;
-    s.look = -4 * kDeg, s.below = 8 * kDeg, s.back = 0.75f, s.lens = 12, s.swing = 0.5f;
+    s.look = -8 * kDeg, s.below = 11 * kDeg, s.back = 0.55f, s.lens = 10, s.swing = 0.5f;
     s.lowLook = 9 * kDeg, s.lowBelow = 9 * kDeg;
     s.lowHigh = 50, s.lowFull = 20, s.lowFast = 45, s.lowSlow = 35;
-    s.fastLook = -4 * kDeg, s.fastBack = 1.25f, s.fastLens = 8;
+    s.fastLook = -8 * kDeg, s.fastBack = 1.25f, s.fastLens = 8;
     s.fastFrom = 45, s.fastFull = 90;
     s.climb = 0.6f, s.climbMost = 15 * kDeg;
-    s.bank = 0.4f;
+    s.bank = 0.6f;
     return s;
 }
 
@@ -187,7 +187,8 @@ public:
         const float along = std::clamp(path_ * s.climb, -s.climbMost, s.climbMost) * smooth((v - 5) / 10) * (1 - low_);
         const float pitch = along - mix(mix(s.look, s.fastLook, fast_), s.lowLook, low_);
         const float below = mix(s.below, s.lowBelow, low_);
-        const float back = s.back * mix(1.f, s.fastBack, fast_);
+        const float set = s.back * mix(1.f, s.fastBack, fast_);
+        const float back = mix(set, std::max(set, kStuntNear), ride_.at * (1 - fixed_));  // (room for a stunt)
 
         // Looking round: the stick, or a view that is well off the nose (a look behind). The trims hold until it is
         // over, and then take up again gently, so that a look let go of isn't snatched back. They hold on the way out too:
@@ -298,6 +299,11 @@ private:
     static constexpr float kClear = 1.2f;  // metres the camera keeps over the ground
     static constexpr float kAhead = 0.45f;      // seconds a stunt is seen coming
     static constexpr float kStuntBack = 0.1f;   // the share further back in one
+    static constexpr float kStuntNear = 0.8f;   // and never nearer than this share of the game's own distance
+    static constexpr float kTrail = 45 * kDeg;       // degrees behind at which it is pulled twice as hard, in flight
+    static constexpr float kStuntTrail = 26 * kDeg;      // and in a stunt, with this much more at a swing of 100 %
+    static constexpr float kStuntTrailSwing = 16 * kDeg;
+    static constexpr float kStuntLoose = 0.14f; // seconds the view hangs further behind in one, twice over
     static constexpr float kLoose = 0.35f;      // seconds, twice: the height's
     static constexpr float kFedTime = 1.5f;     // seconds
     static constexpr int kFedFrames = 10;
@@ -358,17 +364,36 @@ private:
     // never goes past. And how much of the picture that view has: all of it, but for a look round or behind.
     void follow(const Frame& f, const Settings& s, float dt) {
         const Axes craft{f.aRight, f.aForward, cross(f.aRight, f.aForward)};
-        const float time = 0.02f + 0.22f * s.swing * (1 - fixed_);
+        // In a stunt it hangs looser, or the aircraft would stand still on the screen and the world turn around it. It trails
+        // freely at first and is pulled along ever harder the further behind it is: movement, but never a swing.
         const bool fresh = frames_ < 4;
+        const float loose = mix(0.22f * s.swing, kStuntLoose + 0.24f * s.swing, ride_.at) * (1 - fixed_);
+        const float trail = mix(kTrail, kStuntTrail + kStuntTrailSwing * s.swing, ride_.at);
+        const float far = fresh ? 0.f : length(turnFrom(craft, hang_)) / trail;
+        const float time = 0.02f + loose / (1 + far * far);
         soft_ = fresh ? craft : turnBy(soft_, turnFrom(soft_, craft) * share(dt, time));
         hang_ = fresh ? craft : turnBy(hang_, turnFrom(hang_, soft_) * share(dt, time));
         const float off = std::acos(std::clamp(dot(f.forward, hang_.forward), -1.f, 1.f));
-        // (in a stunt the game's camera itself may be far behind)
-        const bool look = f.looking || off > (over_ ? 100 : 60) * kDeg;
+        const bool look = looksAway(f, off, fresh, dt);
         unlooked_ = look ? 0.f : unlooked_ + dt;
         if (fresh) hold_ = {look ? 0.f : 1.f, 0};
-        else if (off > 110 * kDeg) hold_ = {};  // (a look behind is a cut)
+        else if (look && off > 110 * kDeg) hold_ = {};  // (a look behind is a cut)
         else hold_.go(unlooked_ > 0.3f ? 1.f : 0.f, unlooked_ > 0.3f ? 3.5f : 14.f, dt);
+    }
+    // Does the player look elsewhere? By the stick, and for as long as the view is well off after it; or behind, when the
+    // game's camera is there at once. A camera that is far off without either has only fallen behind the aircraft, as it
+    // does by up to 130 degrees over the top of a loop: that is no look, and going over to it there throws the view about.
+    bool looksAway(const Frame& f, float off, bool fresh, float dt) {
+        const float step = std::acos(std::clamp(dot(f.forward, viewWas_), -1.f, 1.f));
+        const bool quick = !fresh && dt > 0 && step > 5 * dt + 0.02f && !f.looking && !aside_;
+        viewWas_ = f.forward;
+        const bool wide = off > 60 * kDeg;
+        if (quick && !(quick_ > 0)) turning_ = !behind_, behind_ = false;  // (there, or back again)
+        quick_ = quick ? 0.25f : std::max(quick_ - dt, 0.f);
+        // (in a stunt the aircraft itself comes round to where the player looks: only the way back ends it there)
+        behind_ = (quick_ > 0 ? turning_ : behind_) && (wide || over_);
+        aside_ = f.looking || (wide && (fresh || (aside_ && !over_)));
+        return aside_ || behind_;
     }
     static Axes levelView(const Axes& a, float pitch, float roll) {
         Vec r, u;
@@ -462,7 +487,9 @@ private:
     Eased ride_, hold_;
     Between hung_, looked_;
     Axes soft_, hang_;
-    Vec spin_, noseWas_, sideWas_;
+    Vec spin_, noseWas_, sideWas_, viewWas_;
+    float quick_ = 0;           // a look round or behind
+    bool aside_ = false, behind_ = false, turning_ = false;
     Vec addTurn_, addTo_;       // what ours adds to the game's picture
     float addLens_ = 0, fed_ = 0;
     int frames_ = 0, lensFed_ = 0;
