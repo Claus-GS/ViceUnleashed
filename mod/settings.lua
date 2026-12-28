@@ -5,7 +5,7 @@
 local M = {}
 
 local TAG = "ViceUnleashed"
-M.VERSION = "1.5.0"
+M.VERSION = "1.6.0"
 
 M.DEFAULTS = {
   -- the whole mod
@@ -20,6 +20,8 @@ M.DEFAULTS = {
   native_gears = false, hard_limiter = false, clutch = false, clutch_kick = 1.5,
   launch_control = true, launch_boost = 1.6, neutral = false,
   -- drifting and brakes (cars)
+  drag = false, drag_angle = 14, drag_difficulty = 4, drag_steering = 1.0, drag_flip = false,
+  drag_cam = true, drag_cam_angle = 30, drag_cam_distance = 5.5, drag_cam_height = 0.5,
   handbrake_assist = true, left_foot_brake = 3.5, brake_strength = 1.0, drift_score = true,
   spawn_point = true, spawn_fix = true,
   -- buttons and keys
@@ -80,7 +82,9 @@ M.RANGES = {
   neck_bumper_height = {-0.5, 0.5}, neck_bumper_forward = {-1, 1},
   buzz_strength = {0.25, 3}, buzz_peak = {1, 255},
   panel_x = {0, 0.95}, panel_y = {0, 0.95}, panel_scale = {0.5, 2}, panel_style = {1, 6},
-  balance_point = {26, 60}, balance_point_bicycle = {26, 60}, balance_point_quad = {26, 55},
+  balance_point = {20, 60}, balance_point_bicycle = {20, 60}, balance_point_quad = {20, 55},
+  drag_angle = {8, 45}, drag_difficulty = {1, 10}, drag_steering = {0, 2}, drag_cam_angle = {-90, 90},
+  drag_cam_distance = {3, 12}, drag_cam_height = {0, 3},
   wheelie_difficulty = {1, 10}, balance_difficulty = {0.3, 2.5}, balance_assist = {0, 100},
   wheelie_steering = {0, 2},
   hop_height = {0.2, 2.5}, hop_height_bicycle = {0.2, 2.5}, hop_height_quad = {0.2, 2.5},
@@ -104,7 +108,7 @@ local CHOICES = {units = {kmh = true, mph = true}, rally_call_order = {number = 
   rally_road_attack = setmetatable({random = true}, {__index = ROAD}),
   rally_road_rally = setmetatable({random = true}, {__index = ROAD})}
 local WHOLE = {"gears", "bike_gears", "panel_style", "neck_view", "wheelie_difficulty", "rally_hud", "rally_look",
-  "rally_call_lead", "rally_countdown", "rally_rival_pace", "rally_level", "stunt_height"}
+  "rally_call_lead", "rally_countdown", "rally_rival_pace", "rally_level", "stunt_height", "drag_difficulty"}
 
 -- What the menu changes and store.json keeps. Anything else in the store's "menu" is passed over.
 M.MENU_KEYS = {}
@@ -118,7 +122,9 @@ for k in ([[mod_on units ignition starter_sound ignition_off
   neck_push neck_bumps neck_seat_height neck_seat_forward neck_slide_speed neck_slide_from neck_track_speed
   neck_steer_speed neck_view neck_hood_height neck_hood_forward neck_bumper_height neck_bumper_forward
   wheelies wheelie_guide wheelie_assist stoppie_assist wheelie_difficulty loop_out wheelie_steering hop hop_height
-  hop_height_bicycle hop_height_quad gear_panel panel_style balance_dial wheelie_length
+  hop_height_bicycle hop_height_quad balance_point balance_point_bicycle balance_point_quad
+  drag drag_angle drag_difficulty drag_steering drag_flip drag_cam drag_cam_angle drag_cam_distance drag_cam_height
+  gear_panel panel_style balance_dial wheelie_length
   pad_up pad_down pad_clutch pad_menu pad_view pad_toggle key_up key_down key_clutch key_menu key_view key_toggle
   key_ignition key_lean_back key_lean_forward key_hop key_stunt
   stunts stunt_limit stunt_height
@@ -146,6 +152,7 @@ M.XBOX_NAME = {a = "A", b = "B", x = "X", y = "Y", lb = "LB", rb = "RB", ls = "L
 -- the two by themselves (balance_assist, balance_difficulty); the menu then shows the difficulty nearest to them.
 local LEVELS = {{100, 0.3}, {70, 0.3}, {45, 0.3}, {35, 0.6}, {30, 1.0}, {20, 1.2}, {10, 1.5}, {5, 1.8}, {0, 2.1},
   {0, 2.5}}
+M.LEVELS = LEVELS
 M.LEVEL_NAME = {"holds itself on the throttle", "very easy", "easy", "fairly easy", "normal", "tricky", "hard",
   "very hard", "expert", "all yours, and lively"}
 

@@ -25,6 +25,14 @@ Each part says which buttons it wants kept from the game in this frame, and `cor
 all of them and the car's speed cap. If the messages stop, because the game is paused or the mod failed, the plugin gives
 everything back after 0.4 s.
 
+## A car's wheelie
+
+With "Drag wheelies" on, `wheelie.lua` runs in a car as well, from a launch until the front is down again. Waiting for one it
+reads the pedals and nothing else. The needle, the dial and the pushes are the bikes'; what a car has of its own is in
+`KIND.car` and the section "the drag wheelie". It holds in the offline model with a third to three times the push a car is
+reckoned to need; the real figure isn't measured yet. `C.drag` tells `gears.lua` that a run is on, and it places the wheelie
+camera: the drift camera with another distance, height and side, so the plugin needed no change.
+
 ## A running stage
 
 From the start line to the finish only the driving works: shifting, the clutch, the handbrake, starting the engine, and on

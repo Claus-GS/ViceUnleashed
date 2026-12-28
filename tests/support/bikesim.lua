@@ -71,6 +71,9 @@ local KINDS = {
   motorbike = {name = "akuma", bike = true, ride = 0.6, inertia = {p = 0.35, y = 0.35, r = 0.12}, natural = 52},
   bicycle = {name = "bmx", bike = true, ride = 0.5, inertia = {p = 0.25, y = 0.25, r = 0.08}, natural = 48},
   quad = {name = "blazer4", bike = false, ride = 0.7, inertia = {p = 0.5, y = 0.6, r = 0.35}, natural = 40},
+  -- a car, for its drag wheelie: heavy at its ends, turning about its back axle 1.3 m behind its middle
+  car = {name = "banshee", bike = false, ride = 0.45, inertia = {p = 3.04, y = 1.9, r = 0.35}, natural = 68,
+    fall = 2.4, doors = 2},
 }
 
 -- The tests named test_bike_* look at the bikes' half by itself, with the gears left to the game (manual_bikes =
@@ -112,13 +115,17 @@ function H.sim(opts)
   N["PED::IS_PED_ON_ANY_BIKE"] = function()
     return opts.gameSaysBike ~= false and kind.bike and fake.player_vehicle == bike
   end
-  N["VEHICLE::GET_NUMBER_OF_VEHICLE_DOORS"] = function() return opts.doors or 0 end
+  N["VEHICLE::GET_NUMBER_OF_VEHICLE_DOORS"] = function() return opts.doors or kind.doors or 0 end
   N["ENTITY::GET_ENTITY_COORDS"] = function(e) return {x = e.pos.x, y = e.pos.y, z = e.pos.z} end
   N["ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS"] = function(e, o)
     local p = e.pos
     return add(p, add(scale(st.R, o.x), add(scale(st.F, o.y), scale(st.U, o.z))))
   end
   N["ENTITY::GET_ENTITY_SPEED"] = function() return math.sqrt(dot(st.v, st.v)) end
+  if opts.kind == "car" then
+    N["ENTITY::GET_ENTITY_FORWARD_VECTOR"] = function() return {x = st.F.x, y = st.F.y, z = st.F.z} end
+    N["CAM::IS_GAMEPLAY_CAM_RENDERING"] = function() return true end
+  end
   -- st.blip: frames for which the game says "in the air" though the bike stands on a wheel (a bump)
   N["ENTITY::IS_ENTITY_IN_AIR"] = function() return st.air or st.blip > 0 end
   N["VEHICLE::IS_VEHICLE_ON_ALL_WHEELS"] = function() return not st.air and math.abs(st.pitch) < 0.5 * RAD end
@@ -315,7 +322,7 @@ function H.sim(opts)
           local pitch = st.pitch
           local wp = st.w.p
           if pitch > 0 or wp > 0 then
-            local alpha = -G / 1.1 * math.sin(st.natural - pitch) + st.gameLift * t * (-(pad.ly or 0) + 0.3)
+            local alpha = -G / (kind.fall or 1.1) * math.sin(st.natural - pitch) + st.gameLift * t * (-(pad.ly or 0) + 0.3)
             if b > 0 then alpha = alpha - 9 * b * 0.6 end
             wp = wp + alpha * dt
           elseif pitch < 0 or wp < 0 then

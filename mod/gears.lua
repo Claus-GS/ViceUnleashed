@@ -143,6 +143,7 @@ end
 -- speed as the camera came back after the phone or the weapon wheel).
 local function camOff()
   S.swing, S.easedAim, S.prevNose, S.snap, S.lookS = nil, nil, nil, nil, nil
+  S.dragK, S.dragLook = nil, nil
   if S.one then
     S.one = nil
     pcall(vh.emit, C.EV .. "chase", {on = 0})
@@ -185,7 +186,15 @@ local function rideTick()
       S.ride, math.abs(RIDE - S.ride), S.ride < RIDE and "higher on it" or "lower on it"))
   end
 end
-local function camH() return cfg.cam_height + RIDE - (S.ride or RIDE) end
+-- (the drag wheelie's camera is the drift camera with a place of its own: S.dragK says how far the view has gone
+-- over to it, 0 to 1)
+function HAND.dragMix(drift, own)
+  local k = S.dragK or 0
+  return drift + (own - drift) * k * k * (3 - 2 * k)
+end
+-- The wheelie camera wanted now: "run", "after" (the view on its way back), or nil. wheelie.lua says when (C.drag).
+function HAND.dragCam() return cfg.drag_cam and C.drag or nil end
+local function camH() return HAND.dragMix(cfg.cam_height, cfg.drag_cam_height) + RIDE - (S.ride or RIDE) end
 local function aimAt() return {x = 0, y = 0, z = 0.7 + RIDE - (S.ride or RIDE)} end
 
 -- ---- this side's own swing ----
@@ -198,6 +207,7 @@ local function aimAt() return {x = 0, y = 0, z = 0.7 + RIDE - (S.ride or RIDE)} 
 -- the aim is the other way round, and the view would flip to the car's other side and back. So the swing is never
 -- further behind its aim than this, and is carried along from there.
 HAND.FAR = math.rad(120)
+HAND.DRAG_S = 0.9  -- seconds the wheelie camera takes to get to its place, and back
 
 -- A critically damped spring on an angle: at Y with speed V, pulled towards TARGET for DT seconds at stiffness K.
 -- Solved exactly, so a long frame can't make it overshoot.
@@ -231,11 +241,22 @@ local GRADE_LEN, GRADE_RATE, GRADE_FADE = 4, 3, 30  -- metres, a second, metres
 HAND.GRADE_FAST = 1
 local GRADE_MAX = 0.6                                -- (31 degrees)
 
-local function gradeTick(pos, dt)
+HAND.REAR = 1.3  -- metres from a car's middle to its back axle, about
+local function gradeTick(pos, dt, fv)
   if not cfg.cam_follow_road or not pos or type(pos.z) ~= "number" then S.grade = nil return end
   local G = S.grade
+  -- in a drag wheelie the car's middle rises with its nose, and that is no hill: the slope is learnt from its back
+  -- axle, which stays on the road
+  local rear = C.drag == "run" and fv ~= nil
+  if rear then
+    pos = {x = pos.x - HAND.REAR * fv.x, y = pos.y - HAND.REAR * fv.y, z = pos.z - HAND.REAR * (fv.z or 0)}
+  end
+  if G and G.rear ~= rear then
+    G.rear, G.at, G.t = rear, {x = pos.x, y = pos.y, z = pos.z}, 0
+    return
+  end
   if not G then
-    S.grade = {x = 0, y = 0, at = {x = pos.x, y = pos.y, z = pos.z}, t = 0}
+    S.grade = {rear = rear, x = 0, y = 0, at = {x = pos.x, y = pos.y, z = pos.z}, t = 0}
     return
   end
   G.t = G.t + dt
@@ -245,7 +266,8 @@ local function gradeTick(pos, dt)
   -- frame of a tenth of a second, a hitch as traffic loads, is six: the slope was forgotten and the camera dropped
   -- or rose by all the road's rise at once, 0.9 m in half a second in his recording of Dec 21, 1:26 AM)
   local far = 5 + (S.speed or 0) * 1.0
-  if not S.onWheels or d2 > far * far then  -- in the air, or put somewhere else: nothing to learn from that step
+  if not (S.onWheels or (rear and C.wheelie)) or d2 > far * far then
+    -- (in the air, or put somewhere else: nothing to learn from that step)
     G.at, G.t = {x = pos.x, y = pos.y, z = pos.z}, 0
     if d2 > far * far then G.x, G.y = 0, 0 end
     return
@@ -635,7 +657,8 @@ function HAND.one(now, sw, snap)
   end
   m.yaw, m.rate, m.look, m.anew = wrap(sw.y + (snap or 0)), sw.v, snap or 0, O.anew
   m.looks = S.lookS or HAND.LOOK_S  -- (seconds the view takes to swing round to a look, or back from it)
-  m.dist, m.height, m.aim, m.fov = cfg.cam_distance, camH(), aimAt().z, cfg.cam_fov
+  m.dist, m.height = HAND.dragMix(cfg.cam_distance, cfg.drag_cam_distance), camH()
+  m.aim, m.fov = aimAt().z, cfg.cam_fov
   m.gx, m.gy, m.tvx, m.tvy = G and G.x or 0, G and G.y or 0, S.tvx or 0, S.tvy or 0
   -- the rule's numbers, as they are now (chasefx.h has the same ones as built)
   m.swing, m.lag, m.ease, m.far = cfg.cam_swing, cfg.cam_lag, HAND.EASE_AIM, HAND.FAR
@@ -697,7 +720,8 @@ end
 
 -- The drift camera on this side: whether it may show, the looks, this side's own swing, and the word to the plugin.
 local function camTick(pos, fv, dt, pad, now)
-  if not (cfg.drift_cam and S.camOk and pos and fv) then  -- (in race mode too: his word, Dec 23, 3:43 AM)
+  local drag = HAND.dragCam()
+  if not ((cfg.drift_cam or drag) and S.camOk and pos and fv) then  -- (in race mode too: his word, Dec 23, 3:43 AM)
     if S.one then camOff() end
     return
   end
@@ -738,6 +762,11 @@ local function camTick(pos, fv, dt, pad, now)
     S.side = 0
   end
   if not S.one and not camAllowed(now) then return end
+  -- the wheelie camera: eased over to from the drift camera and back; by itself it is there whole (the plugin eases
+  -- the view from the game's own and back)
+  local dk = drag == "run" and 1 or 0
+  if not S.one or not cfg.drift_cam then S.dragK = drag and 1 or 0
+  else S.dragK = clamp((S.dragK or 0) + clamp(dk - (S.dragK or 0), -dt / HAND.DRAG_S, dt / HAND.DRAG_S), 0, 1) end
   -- where to look from (from a quick travel estimate: the spring smooths it)
   local tw, slide = swingTarget(nose, S.tvx, S.tvy)
   tw = HAND.dead(tw, 0, dt, math.abs(slide) < HAND.DEAD_SLIDE and math.abs(S.noseRate or 0) < HAND.DEAD_TURN)
@@ -772,8 +801,12 @@ local function camTick(pos, fv, dt, pad, now)
   -- and back from to where the view has got to meanwhile. To behind and back from there it swings at one pace,
   -- whatever turned it (BACK_S), to a side and back at another.
   local snap = behind and math.pi or (S.side or 0) ~= 0 and S.side * HAND.SIDE or nil
+  -- (the wheelie camera's place to the side is such a look too, a slow one)
+  local round = drag == "run" and cfg.drag_cam_angle ~= 0 and math.rad(cfg.drag_cam_angle) or nil
+  local slow = not snap and (round or S.dragLook) ~= nil and (S.snap == nil or S.snap == S.dragLook)
+  if not snap then snap, S.dragLook = round, round end
   if snap ~= S.snap or not S.lookS then
-    S.lookS = (behind or S.snap == math.pi) and HAND.BACK_S or HAND.LOOK_S
+    S.lookS = (behind or S.snap == math.pi) and HAND.BACK_S or slow and HAND.DRAG_S or HAND.LOOK_S
     S.snap = snap
   end
   -- At drift speeds the aim is eased into the spring (a first-order lag of an eighth of a second), so a swing into,
@@ -3304,10 +3337,11 @@ local function tick(now, dt)
 
   local pad = C.pad()
   standAside(now, car, speed, pad, pos)
-  gradeTick(pos, dt)
+  gradeTick(pos, dt, fv)
   -- (Not with the phone out: from the hood or the bumper it can't be seen, so the game has its own view back until
   -- the phone is put away. The drift camera stands aside for it as well: camTick.)
-  HAND.IN.want = cfg.cam_inside and S.ready and S.camOk and not S.twoWheels and not S.aside and not C.phoneOpen()
+  HAND.IN.want = cfg.cam_inside and not HAND.dragCam() and S.ready
+    and S.camOk and not S.twoWheels and not S.aside and not C.phoneOpen()
   do
     -- No longer wanted, with the game in first person at the plugin's asking: the drift camera waits for the plugin's
     -- word that the game's own view is in third person again, a second at most (HAND.inside). His report, Dec 23,
@@ -3506,7 +3540,7 @@ function M.frame(now)
   local dt = frameClock(now)
   tick(now, dt)
   HAND.insideTick(now)
-  C.aside = S.aside
+  C.aside, C.clutchIn = S.aside, S.clutchIn
 end
 -- Everything back to the game (the mod reloaded, or stopped after an error).
 function M.stop()

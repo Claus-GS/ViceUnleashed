@@ -35,11 +35,14 @@ local STEP = {gears = 1, bike_gears = 1, spacing = 0.05, top_speed_scale = 0.05,
   cam_distance = 0.25, cam_height = 0.1, cam_fov = 1, neck_track_distance = 5, neck_seat_height = 0.01,
   neck_seat_forward = 0.01, neck_hood_height = 0.05, neck_hood_forward = 0.05, neck_bumper_height = 0.05,
   neck_bumper_forward = 0.05, wheelie_difficulty = 1, hop_height = 0.1, hop_height_bicycle = 0.1,
-  hop_height_quad = 0.1, stunt_height = 10}
+  hop_height_quad = 0.1, stunt_height = 10, balance_point = 1, balance_point_bicycle = 1, balance_point_quad = 1,
+  drag_angle = 1, drag_difficulty = 1, drag_cam_angle = 5, drag_cam_distance = 0.25, drag_cam_height = 0.1}
 local UNIT = {shift_time = " s", cam_distance = " m", cam_height = " m", cam_fov = "\u{B0}", neck_track_distance = " m",
   neck_seat_height = " m", neck_seat_forward = " m", neck_hood_height = " m", neck_hood_forward = " m",
   neck_bumper_height = " m", neck_bumper_forward = " m", hop_height = " m", hop_height_bicycle = " m",
-  hop_height_quad = " m", stunt_height = " m"}
+  hop_height_quad = " m", stunt_height = " m", balance_point = "\u{B0}", balance_point_bicycle = "\u{B0}",
+  balance_point_quad = "\u{B0}", drag_angle = "\u{B0}", drag_cam_angle = "\u{B0}", drag_cam_distance = " m",
+  drag_cam_height = " m"}
 
 local function clamp(x, a, b) if x < a then return a elseif x > b then return b end return x end
 local function number(v)
@@ -202,6 +205,26 @@ PAGES.cars = {title = "Cars", draw = function()
     row.page("gearing", "Gear settings", "How many gears, how long, stalling, the clutch")
     row.page("drift", "Brakes and drift", "Brakes, engine braking, the handbrake")
   end
+  row.page("drag", "Drag racing", "Launch the car into a wheelie and hold it", cfg.drag and "On" or "Off")
+end}
+
+PAGES.drag = {title = "Drag racing", up = "cars", draw = function()
+  if row.switch("drag", "Drag wheelies", "Stand still: brake + throttle, let the brake go") then keys.bind() end
+  if not cfg.drag then return end
+  row.slider("drag_angle", "Wheelie angle", "How high the nose rides. Over 20: tail may scrape")
+  row.slider("drag_difficulty", "Difficulty", "Now: " .. SET.LEVEL_NAME[cfg.drag_difficulty])
+  row.percent("drag_steering", "Wheelie steering", "How well you turn with the front up. 0: as in the game")
+  row.switch("drag_flip", "Flip over when too far back", "Off: the front only drops, the car never flips")
+  row.switch("drag_cam", "Wheelie camera", "Low and from the side while the front is up")
+  if cfg.drag_cam then
+    row.page("dragcam", "Wheelie camera settings", "Its angle, distance and height")
+  end
+end}
+
+PAGES.dragcam = {title = "Wheelie camera", up = "drag", draw = function()
+  row.slider("drag_cam_angle", "Angle", "0: straight behind. Minus: the car's left side")
+  row.slider("drag_cam_distance", "Distance", "How far from the car the camera sits")
+  row.slider("drag_cam_height", "Height", "How high above the car the camera sits")
 end}
 
 PAGES.key = {title = "The key", up = "cars", draw = function()
@@ -268,6 +291,9 @@ PAGES.bikes = {title = "Bikes", draw = function()
       SET.applyLevel()
     end
     row.percent("wheelie_steering", "Wheelie steering", "How well you turn with the front up. 0: as in the game")
+    local on = W and W.S.kind and W.S.kind.name
+    row.slider(on == "bicycle" and "balance_point_bicycle" or on == "quad" and "balance_point_quad" or "balance_point",
+      "Wheelie angle", "Over 35\u{B0} you lose speed, over 45\u{B0} nearly all pull")
     row.page("wheelie", "Wheelie help", "Getting the front up, and flipping over")
   end
   row.switch("hop", "Bunny hop", W and W.S.keys and "Hold its key for a higher hop, let go to jump" or

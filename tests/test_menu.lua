@@ -21,6 +21,7 @@ local function open(config, more)
 end
 -- every page, by the way to it, with everything on that opens one
 local ALL = {{}, {"Cars >"}, {"Cars >", "Gear settings >"}, {"Cars >", "Brakes and drift >"}, {"Bikes >"},
+  {"Cars >", "Drag racing >"}, {"Cars >", "Drag racing >", "Wheelie camera settings >"},
   {"Bikes >", "Wheelie help >"}, {"Camera >"}, {"Camera >", "In-car view settings >"},
   {"Camera >", "In-car view settings >", "Following >"}, {"Camera >", "In-car view settings >", "Head and position >"},
   {"Screen >"}, {"Cars >", "Key settings >"}, {"Options >"}, {"Options >", "Buttons >"},
@@ -42,7 +43,7 @@ test("what belongs to a car is only on the Cars page, what belongs to a bike onl
   for _, s in ipairs({"Kick", "heelie", "hop", "Hop"}) do ok(not has(s), "cars: no " .. s) end
   w.go("Bikes >")
   for _, s in ipairs({"Kick to start", "Gears", "Wheelies", "Bunny hop"}) do
-    ok(label(s), "bikes: " .. s)
+    ok(w.seek(s), "bikes: " .. s)
   end
   for _, s in ipairs({"key", "Race", "rift", "amera"}) do ok(not has(s), "bikes: no " .. s) end
 end)
@@ -63,7 +64,7 @@ test("the same switch on the two pages is two switches: a car's gears and a bike
 end)
 
 test("looking through every page changes nothing, every page fits the screen, and every row says what it does", function()
-  local w = open(C.with({cam_inside = true, clutch = true, ignition = true}))
+  local w = open(C.with({cam_inside = true, clutch = true, ignition = true, drag = true}))
   for _, way in ipairs(ALL) do
     ok(w.go(table.unpack(way)), "to " .. (way[#way] or "the first page"))
     -- down through its rows with the keys, once round: each one the cursor is on has a line at the foot
@@ -315,4 +316,39 @@ test("without its fonts, its pictures or rounded boxes the menu is there all the
   w.step(3, 1)
   w.key("RIGHT")
   ok(w.store():find('"drift_cam":true', 1, true), "worked: " .. w.store())
+end)
+
+test("Drag racing is a page of the Cars page: one switch, and the rest once it is on", function()
+  local w = open()
+  ok(w.go("Cars >", "Drag racing >"), "there, by its name")
+  ok(label("Drag wheelies") and not label("Wheelie angle"), "off as it comes")
+  w.click("Drag wheelies")
+  for _, s in ipairs({"Wheelie angle", "Difficulty", "Wheelie camera", "Wheelie camera settings"}) do
+    ok(w.seek(s), s)
+  end
+  ok(w.store():find('"drag":true', 1, true), w.store())
+  w.go("Cars >", "Drag racing >")
+  fake.mouse_state = nil
+  w.key("DOWN")
+  w.key("RIGHT", 3)
+  ok(w.label("Wheelie angle: 17\u{B0}"), "three degrees up")
+  ok(w.store():find('"drag_angle":17', 1, true), w.store())
+end)
+
+test("the wheelie angle on the Bikes page is the bike's he is on", function()
+  for kind, key in pairs({motorbike = "balance_point", quad = "balance_point_quad", bicycle = "balance_point_bicycle"}) do
+    fake.reset()
+    local w = B.sim({kind = kind})
+    w.step(5, 0)
+    fake.press("F12")
+    w.step(3, 0)
+    w.go("Bikes >")
+    fake.mouse_state = nil
+    local n = 0
+    while not (w.hot() or ""):find("Wheelie angle", 1, true) and n < 20 do w.key("DOWN") n = n + 1 end
+    ok(w.hot():find("Wheelie angle", 1, true), kind .. ": " .. tostring(w.hot()))
+    w.key("RIGHT")
+    local want = kind == "quad" and 31 or 33
+    ok(w.store():find('"' .. key .. '":' .. want, 1, true), kind .. ": " .. w.store())
+  end
 end)

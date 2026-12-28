@@ -1,7 +1,8 @@
 -- Wheelies, stoppies, the bunny hop and the kickstart: Vice Wheelie, on this mod's base (core.lua).
 -- https://github.com/Claus-GS/ViceWheelie (MIT licence)
 --
--- Motorbikes, quads and bicycles only (core.lua says which is one): in a car nothing here runs. What it does:
+-- Motorbikes, quads and bicycles only (core.lua says which is one): in a car nothing here runs, but for the drag
+-- wheelie, if it is switched on (the section "the drag wheelie"). What it does:
 --   * Wheelies and stoppies with a balance dial, as in a skating game's manual. Once the front is up the mod holds
 --     the bike at the angle the needle says; keep the needle on the green spot with the throttle, the brake and the
 --     left stick. The spot goes with the speed, and the needle gets livelier the longer the wheelie lasts. Off the
@@ -38,6 +39,10 @@ local KIND = {
   motorbike = {name = "motorbike", arm = 0.75, hopKey = "hop_height", bpKey = "balance_point"},
   bicycle = {name = "bicycle", arm = 0.55, hopKey = "hop_height_bicycle", bpKey = "balance_point_bicycle"},
   quad = {name = "quad", arm = 0.85, hopKey = "hop_height_quad", bpKey = "balance_point_quad"},
+  -- (a car, for the drag wheelie alone. Longer and heavier at its ends than a bike, it turns less for the same push:
+  -- GAIN and YAW, rad/s for 1 m/s at each end, are worked out from a car's measures and not yet seen in the game)
+  car = {name = "car", arm = 1.3, bpKey = "drag_angle", gain = 0.85, yaw = 1.5, yawMost = 0.25, least = 3.5,
+    keep = 0.95},
 }
 
 local INPUT_ACCELERATE = vh.joaat("INPUT_VEH_ACCELERATE")
@@ -79,7 +84,9 @@ local S = {
   -- controller was last read
   guide = nil, padAt = nil,
   -- the line under the dial when a wheelie is over, and the longest ones (metres, kept in store.json)
-  shown = nil, best = {wheelie = 0, stoppie = 0},
+  shown = nil, best = {wheelie = 0, stoppie = 0, drag = 0},
+  -- a car's drag wheelie: the launch it waits for, or the run that is on
+  drag = nil,
   -- the kickstart: the bike that waits for its kick; seen on foot; the bike he was seen getting on
   kick = nil, onFoot = false, fresh = false,
   paused = false,
@@ -88,7 +95,7 @@ local S = {
 do
   local b = vh.store.get("best", {})
   if type(b) == "table" then
-    for _, k in ipairs({"wheelie", "stoppie"}) do
+    for _, k in ipairs({"wheelie", "stoppie", "drag"}) do
       if type(b[k]) == "number" and b[k] == b[k] and b[k] > 0 then S.best[k] = b[k] end
     end
   end
@@ -209,7 +216,8 @@ local function pitchRamp(car, goal, rate, dt)
   -- through. Back at the angle, some of it is let go.)
   local carried = math.abs(S.pitch) > math.abs(pc.target) and math.abs(e) > 10 * RAD  -- (far over the angle)
   pc.i = clamp(pc.i + PC.KI * (carried and 0.35 or 1) * e * dt, -PC.I_MOST, PC.I_MOST)
-  if pc.eWas and pc.eWas * e < 0 then pc.i = pc.i * 0.6 end  -- (back at the angle: some of it is let go)
+  -- (back at the angle: some of it is let go)
+  if pc.eWas and pc.eWas * e < 0 then pc.i = pc.i * (S.kind.keep or 0.6) end
   pc.eWas = e
   local alpha = clamp(PC.KP * e - PC.KD * S.w.p + pc.i, -ALPHA_MOST, ALPHA_MOST)
   if math.abs(S.roll) > ROLL_MOST then return end
@@ -219,7 +227,7 @@ local function pitchRamp(car, goal, rate, dt)
   -- turned round or learnt from it.
   S.restFor = math.max(0, (S.restFor or 0) - dt)
   if S.restFor > 0 then return end
-  local u = clamp(alpha * dt / GROUND_GAIN, -GROUND_MOST, GROUND_MOST)
+  local u = clamp(alpha * dt / (S.kind.gain or GROUND_GAIN), -GROUND_MOST, GROUND_MOST)
   local hard = math.abs(pc.last or 0) > 0.1
   local wrong = hard and (math.abs(S.w.r) > 1.5 or (e * S.w.p < 0 and math.abs(S.w.p) > 1.5 and math.abs(e) > 10 * RAD))
   pc.bad = wrong and (pc.bad or 0) + dt or math.max(0, (pc.bad or 0) - dt * 0.5)
@@ -349,7 +357,8 @@ local STEER = {
 }
 STEER.LR = vh.joaat("INPUT_VEH_MOVE_LR")
 -- leaning into the turn by so much the nose is pushed less, and no more (a quad has no business leaning)
-STEER.LEAN = {motorbike = {20 * RAD, 32 * RAD}, bicycle = {20 * RAD, 32 * RAD}, quad = {10 * RAD, 20 * RAD}}
+STEER.LEAN = {motorbike = {20 * RAD, 32 * RAD}, bicycle = {20 * RAD, 32 * RAD}, quad = {10 * RAD, 20 * RAD},
+  car = {10 * RAD, 20 * RAD}}
 
 -- the stick (or the keys), -1 (left) to 1 (right), its dead middle taken out
 function STEER.stick(pad)
@@ -365,7 +374,8 @@ local function fade(x, low, high) return clamp((high - x) / (high - low), 0, 1) 
 
 function STEER.tick(now, dt, car, pad)
   local wh, o = S.wh, S.prevO
-  if not (wh and wh.kind == "wheelie" and o) or cfg.wheelie_steering <= 0 or S.guide or S.noRot
+  local share = S.kind == KIND.car and cfg.drag_steering or cfg.wheelie_steering
+  if not (wh and wh.kind == "wheelie" and o) or share <= 0 or S.guide or S.noRot
      or now < (S.steerRest or 0) or (S.restFor or 0) > 0 then
     S.steer = nil
     return
@@ -381,7 +391,7 @@ function STEER.tick(now, dt, car, pad)
   -- the turn asked for (rad/s, to the right), eased in and out
   local x = STEER.stick(pad)
   local held = x ~= 0
-  local most = math.min(STEER.LAT * cfg.wheelie_steering / math.max(v, 3), STEER.RATE)
+  local most = math.min(STEER.LAT * share / math.max(v, 3), STEER.RATE)
   local goal = x * most * math.min(1, wh.t / STEER.UP)
   local ease = not held and STEER.OUT or S.keys and STEER.IN_KEYS or STEER.IN
   st.want = st.want + (goal - st.want) * math.min(1, dt / ease)
@@ -403,7 +413,8 @@ function STEER.tick(now, dt, car, pad)
     local lean = STEER.LEAN[S.kind.name]
     alpha = alpha * fade(S.roll * dir, lean[1], lean[2]) * fade(slip * dir, STEER.SLIP0, STEER.SLIP1)
   end
-  local u = clamp(alpha * flat * dt / STEER.GAIN, -STEER.MOST, STEER.MOST)
+  local most1 = S.kind.yawMost or STEER.MOST
+  local u = clamp(alpha * flat * dt / (S.kind.yaw or STEER.GAIN), -most1, most1)
   -- The watch: pushed one way for half a second and turning the other, the pushes aren't doing what they are for.
   -- They rest for the moment, and the log says so.
   local wrong = u * dir > 0.005 and turning * dir < -0.35
@@ -469,6 +480,8 @@ local WH_MIN = 7 * RAD       -- the front this far up (or the back, for a stoppi
 -- the green spot's doing, not a setting's.
 local STOPPIE_MID = 0.6      -- a stoppie's dial is about this share of the wheelie's middle angle
 local function meterSpan(mid, stoppie)
+  -- (a car's dial is a low one: over some 20 degrees most cars stand on their back bumper)
+  if S.kind == KIND.car then return clamp(mid - 5 * RAD, 4 * RAD, 16 * RAD) end
   if stoppie then return clamp(mid - 11 * RAD, 8 * RAD, 16 * RAD) end
   return clamp(mid - 14 * RAD, 12 * RAD, 25 * RAD)
 end
@@ -550,8 +563,15 @@ local function wobble(t, seed)
   return 0.55 * math.sin(t * 1.7 + seed) + 0.3 * math.sin(t * 3.1 + seed * 2.3) + 0.15 * math.sin(t * 5.3 + seed * 0.7)
 end
 
+-- How lively the needle is, and how much of the balancing the mod does (%): the bikes' or the drag car's
+local function lively() return S.kind == KIND.car and SET.LEVELS[cfg.drag_difficulty][2] or cfg.balance_difficulty end
+local function helped() return S.kind == KIND.car and SET.LEVELS[cfg.drag_difficulty][1] or cfg.balance_assist end
+
 -- 0 at the easy difficulties (1 to 3) to 1 at the top one
-local function hardness() return clamp((cfg.balance_difficulty - 0.3) / 2.2, 0, 1) end
+local function hardness() return clamp((lively() - 0.3) / 2.2, 0, 1) end
+
+-- This end so far up is a wheelie
+local function least() return S.kind.least and S.kind.least * RAD or WH_MIN end
 
 local function greenHalf() return GREEN_HALF - GREEN_LESS * hardness() end
 
@@ -589,17 +609,18 @@ function WH.result(wh, now, how)
   if wh.t < WH.COUNT_S or how == "over" then return end
   local stoppie = wh.kind == "stoppie"
   if how == "loop" then
-    S.shown = {lost = stoppie and "ENDO" or "LOOPED OUT", untilAt = now + WH.LOST_MS}
+    S.shown = {car = S.kind == KIND.car, lost = stoppie and "ENDO" or "LOOPED OUT", untilAt = now + WH.LOST_MS}
     return
   end
   local m = math.floor(wh.dist + 0.5)
   if m < 1 then return end
-  local was = S.best[wh.kind]
+  local key = S.kind == KIND.car and "drag" or wh.kind
+  local was = S.best[key]
   if m > was then
-    S.best[wh.kind] = m
-    SAVE.later("best", {wheelie = S.best.wheelie, stoppie = S.best.stoppie})
+    S.best[key] = m
+    SAVE.later("best", {wheelie = S.best.wheelie, stoppie = S.best.stoppie, drag = S.best.drag})
   end
-  S.shown = {m = m, stoppie = stoppie, best = m > was, was = was, untilAt = now + WH.SHOW_MS}
+  S.shown = {m = m, stoppie = stoppie, car = S.kind == KIND.car, best = m > was, was = was, untilAt = now + WH.SHOW_MS}
 end
 
 local function wheelieEnd(now, how)
@@ -616,7 +637,9 @@ local function wheelieEnd(now, how)
   end
   WH.result(wh, now, how)
   if how == "loop" then
-    if cfg.loop_out then
+    local flips = cfg.loop_out
+    if S.kind == KIND.car then flips = cfg.drag_flip end
+    if flips then
       S.loopOut = {untilAt = now + LOOP_MS, sign = sign}
       S.quietUntil = now + LOOP_MS + QUIET_MS
     elseif cfg.soft_set_down then
@@ -759,7 +782,7 @@ local function wheelieTick(now, dt, car, pad, throttle, brake)
     return
   end
   wh.airMs = 0
-  if S.onAll and a < WH_MIN * 0.6 then wheelieEnd(now, "down") return end
+  if S.onAll and a < least() * 0.6 then wheelieEnd(now, "down") return end
   if S.speed < (stoppie and 1.2 or 0.8) then wheelieEnd(now, "slow") return end
   if math.abs(S.roll) > 45 * RAD then wheelieEnd(now, "over") return end
   wh.t = wh.t + dt
@@ -785,7 +808,7 @@ local function wheelieTick(now, dt, car, pad, throttle, brake)
   -- the needle
   wh.tm = wh.tm + dt
   local ease = clamp(wh.tm / (EASE_IN * (1 - 0.5 * hardness())), 0.25, 1)
-  local diff = cfg.balance_difficulty
+  local diff = lively()
   -- the green spot on its way (how fast the bike is gaining or losing speed, smoothed over a third of a second)
   if wh.vWas and dt > 0 then
     wh.acc = (wh.acc or 0) + ((S.speed - wh.vWas) / dt - (wh.acc or 0)) * math.min(1, dt / 0.33)
@@ -844,7 +867,7 @@ local function wheelieTick(now, dt, car, pad, throttle, brake)
   -- the wheelie assist: so much of the needle's running away is taken off and a pull to the green spot put in its
   -- place, the wobble and the stick count for less. On the throttle (a stoppie: the brake) the wheelie then holds
   -- by itself; let go and the assist is off and the needle is on its way down.
-  local help = cfg.balance_assist / 100
+  local help = helped() / 100
   if gas <= 0.15 and lean <= 0.2 then help = 0 end
   -- (on the keys the throttle is held all along, so the key that takes this end down is what says "down")
   if S.keys then help = help * (1 - clamp(-lean, 0, 1)) end
@@ -1142,19 +1165,22 @@ function DIAL.back(g, cx, cy)
   end
 end
 
+-- (a car is wider on the screen than a bike: its dial stands further out)
+function DIAL.x(car) return car and math.min(cfg.dial_x + 0.07, 0.95) or cfg.dial_x end
+
 local function drawBalance(g, now)
   local wh = S.wh
-  local cx, cy = cfg.dial_x, cfg.dial_y
+  local cx, cy = DIAL.x(S.kind == KIND.car), cfg.dial_y
   if HAS.layers then
     local w1, h1 = g.W(1), g.H(1)
-    if not DIAL.layer or DIAL.w1 ~= w1 or DIAL.h1 ~= h1 or DIAL.x ~= cx or DIAL.y ~= cy or
+    if not DIAL.layer or DIAL.w1 ~= w1 or DIAL.h1 ~= h1 or DIAL.atX ~= cx or DIAL.atY ~= cy or
        DIAL.backed ~= cfg.dial_back then
       DIAL.backed = cfg.dial_back
       local layer = vh.layer_begin(DIAL.layer)
       if layer then
         DIAL.back(g, cx, cy)
         vh.layer_end()
-        DIAL.layer, DIAL.w1, DIAL.h1, DIAL.x, DIAL.y = layer, w1, h1, cx, cy
+        DIAL.layer, DIAL.w1, DIAL.h1, DIAL.atX, DIAL.atY = layer, w1, h1, cx, cy
       else
         HAS.layers = false
       end
@@ -1440,10 +1466,10 @@ local function drawResult(now)
   if C.paused or C.faded or C.shy or not (cfg.wheelie_length and HAS.draw) then return end
   C.drew = true
   local g = geometry()
-  local cx, y = cfg.dial_x, cfg.dial_y + g.H(DIAL.R + 24)
+  local cx, y = DIAL.x(sh.car), cfg.dial_y + g.H(DIAL.R + 24)
   if sh.lost then return DIAL.write(sh.lost, cx, y + g.H(8), g.H(24), RED, 1) end
   if not sh.big then
-    local what = sh.stoppie and "STOPPIE" or "WHEELIE"
+    local what = sh.stoppie and "STOPPIE" or sh.car and "DRAG WHEELIE" or "WHEELIE"
     sh.big = sh.m .. " m"
     sh.small = sh.best and what .. "  NEW BEST" or what .. "  BEST " .. sh.was .. " m"
   end
@@ -1472,7 +1498,9 @@ local function setUp(car, me)
   local kind, name = KIND[v.kind], v.name
   S.name, S.kind = name, kind
   S.look, S.mayBe = nil, v.look and not v.skip
-  S.skip = kind == nil or v.skip
+  S.skip = kind == nil or v.skip or kind == KIND.car
+  -- (a car the mod is sure of can do drag wheelies, and nothing else here)
+  S.dragCan, S.drag = kind == KIND.car and v.sure and not v.skip, nil
   S.wh, S.lift, S.setDown, S.hop, S.hopPush, S.loopOut = nil, nil, nil, nil, nil, nil
   S.prevO, S.w, S.vz, S.airSince = nil, {p = 0, y = 0, r = 0}, 0, nil
   S.vx, S.vy, S.steer, S.steerRest = 0, 0, nil, nil
@@ -1610,11 +1638,117 @@ local function frameDt(now)
   return ft or (gms and gms / 1000) or step
 end
 
+-- ---- the drag wheelie ----------------------------------------------------------------------------------------------
+-- Cars, with "Drag wheelies" on (cfg.drag). A launch from a standstill brings the front up, and from there it is the
+-- bikes' balance wheelie: the same needle, green spot, throttle, brake and stick, at a car's angles. The launch is the
+-- brake (or the clutch) and the throttle held standing, then the brake let go: the way launch control is worked
+-- (gears.lua), looked at here by itself, so it is the same with the game's automatic.
+-- One launch, one wheelie: once the front is down the car is the game's until the next launch. Not in a rally stage.
+-- S.drag: since (the pedals held since), armed, goAt (launched), up (the front came up), afterAt (it is down again).
+-- C.drag tells gears.lua's wheelie camera: "run" from the launch on, "after" for a moment as the view goes back.
+-- Waiting, a frame costs the pedals and no more: the car itself is only looked at with both of them held.
+local DRAG = {GAS = 0.8, BRAKE = 0.5, LET = 0.2, ARM_MS = 400, STILL = 2,  -- (as launch control has them)
+  FROM = 1.5, RATE = 50 * RAD, WEIGHT = 3.5, GIVE_MS = 3000, AFTER_MS = 900}
+
+-- standing on both pedals, and then letting go: true as the car is launched
+function DRAG.launched(now, car, throttle, brake)
+  local d = S.drag
+  local held = brake > DRAG.BRAKE or C.clutchIn == true
+  if d and d.armed and throttle >= 0.5 then
+    if brake < DRAG.LET and not C.clutchIn then return true end
+    if (try("ENTITY::GET_ENTITY_SPEED", car) or 0) > DRAG.STILL then S.drag = nil end
+    return false
+  end
+  if throttle <= DRAG.GAS or not held or (try("ENTITY::GET_ENTITY_SPEED", car) or 0) > DRAG.STILL then
+    S.drag = nil
+    return false
+  end
+  if not d then
+    S.drag = {since = now}
+  elseif now - d.since >= DRAG.ARM_MS then
+    d.armed = true
+  end
+  return false
+end
+
+function DRAG.say(text, ...)
+  if (DRAG.said or 0) >= 40 then return end
+  DRAG.said = (DRAG.said or 0) + 1
+  vh.log(TAG .. ": drag: " .. string.format(text, ...))
+end
+
+-- the front on its way up after the launch, until it is a wheelie
+function DRAG.lift(now, dt, car, throttle, brake)
+  local d = S.drag
+  d.top = math.max(d.top or 0, S.pitch)
+  local late = now - d.goAt > DRAG.GIVE_MS
+  if throttle < 0.3 or brake > DRAG.BRAKE or late then
+    d.afterAt = now
+    DRAG.say("%s: the front didn't come up (%s; highest %.1f degrees, %.0f km/h, pushes %s)", S.name or "this car",
+      late and "3 s gone" or "the throttle let go", d.top / RAD, S.speed * 3.6, S.noRot and "off" or "on")
+    return
+  end
+  if S.inAir or S.speed < DRAG.FROM then return end
+  if S.pitch > least() and not S.onAll then
+    d.up = true
+    DRAG.say("%s: launched, the front up after %.1f s at %.0f km/h", S.name or "this car", (now - d.goAt) / 1000,
+      S.speed * 3.6)
+    wheelieStart("wheelie", now)
+    return
+  end
+  local mid = balancePoint()
+  -- (about what a car's own weight takes to hold: a launch is over before that share has built up from nothing)
+  S.pc = S.pc or {i = DRAG.WEIGHT, target = S.pitch}
+  pitchRamp(car, mid + liftNeedle() * meterSpan(mid), DRAG.RATE, dt)
+end
+
+function DRAG.tick(now, car)
+  if not (cfg.drag and S.dragCan) or C.locked then
+    if S.drag then S.drag, S.wh, S.setDown, S.loopOut, S.pc = nil, nil, nil, nil, nil end
+    return
+  end
+  local pad = C.pad()
+  local throttle, brake = pedals(pad)
+  if not (S.drag and S.drag.goAt) then
+    if not DRAG.launched(now, car, throttle, brake) then
+      if S.unsaved and S.drag then SAVE.now() end  -- (standing on both pedals: a write isn't felt)
+      return
+    end
+    S.drag = {goAt = now}
+    S.wh, S.setDown, S.loopOut, S.pc, S.pushed, S.steer, S.steerRest = nil, nil, nil, nil, nil, nil, nil
+    S.prevO, S.vx, S.vy, S.vz, S.inAir, S.airSince = nil, 0, 0, 0, false, nil
+    S.comingDown, S.quietUntil, S.restFor, S.guide, S.lastNow, S.lastGt = nil, 0, 0, false, nil, nil
+  end
+  local d = S.drag
+  if d.afterAt then
+    if now - d.afterAt >= DRAG.AFTER_MS then S.drag = nil else C.drag = "after" end
+    return
+  end
+  local dt = frameDt(now)
+  if not motion(car, now, dt) then return end
+  C.drag = "run"
+  KEYS.tick(now, dt, pad, throttle, brake)
+  S.pcUsed = false
+  -- (up, the wheelie has it in the same frame: a frame without a push would forget what holds the front)
+  if not d.up then DRAG.lift(now, dt, car, throttle, brake) end
+  if d.up and not afterWheelie(now, dt, car) then
+    if S.wh then wheelieTick(now, dt, car, pad, throttle, brake)
+    elseif not S.setDown then d.afterAt = now end
+  end
+  STEER.tick(now, dt, car, pad)
+  C.wheelie = S.wh ~= nil
+  if not S.pcUsed then S.pc = nil end
+  hud(now)
+  debugLine(now)
+  recTick(now, dt, pad, throttle, brake)
+end
+
 local function leave(now)
   -- (first of all: with no bike no engine is held off here)
   KICK.leave()
   S.ready = false
   C.wheelie, C.hide.bikes = false, nil
+  C.drag, S.drag = nil, nil
   S.wh, S.lift, S.setDown, S.hop, S.hopPush, S.loopOut = nil, nil, nil, nil, nil, nil
   S.pc, S.pushed = nil, nil
   SAVE.now()
@@ -1646,8 +1780,9 @@ local function tick(now)
     if S.ready then leave(now) end
     return
   end
-  local dt = frameDt(now)  -- (only for a vehicle he drives: nothing else asks)
   if not S.ready then setUp(car, me) end
+  if S.dragCan then S.fresh = false return DRAG.tick(now, car) end
+  local dt = frameDt(now)  -- (only for a vehicle he drives: nothing else asks)
   if S.skip then
     S.fresh = false
     if S.mayBe and lookAgain(car, me, now, dt) then S.ready = false end
@@ -1713,7 +1848,7 @@ end
 
 function M.frame(now)
   S.keyHop = S.ready and not C.menuOpen and KEYS.down("key_hop")
-  C.wheelie = false
+  C.wheelie, C.drag = false, nil
   if C.shy and S.unsaved then SAVE.now() end  -- (the pause menu coming: the way out of the game is through it)
   tick(now)
   drawResult(now)
@@ -1723,12 +1858,12 @@ end
 function M.stop()
   pcall(KICK.leave)
   pcall(SAVE.now)
-  C.wheelie, C.hide.bikes = false, nil
+  C.wheelie, C.drag, C.hide.bikes = false, nil, nil
 end
 M.unload = M.stop
 function M.reset() S.ready = false end  -- (every setting back to config.lua's)
 
-local function ridesOn() return cfg.wheelies or cfg.kickstart end
+local function ridesOn() return cfg.wheelies or cfg.kickstart or cfg.drag end
 keys.on("key_lean_back", "lean back", nil, ridesOn)
 keys.on("key_lean_forward", "lean forward", nil, ridesOn)
 keys.on("key_hop", "hop", nil, function() return cfg.hop end)
@@ -1739,7 +1874,7 @@ M.S, M.hopButton, M.keysSay = S, hopButton, KEYS.says
 function M.state()
   local sh = S.shown
   return {
-    kind = S.kind and S.kind.name,
+    kind = S.kind and (cfg.drag or S.kind ~= KIND.car) and S.kind.name or nil,
     wheelie = S.wh and S.wh.kind, needle = S.wh and S.wh.b, distance = S.wh and S.wh.dist,
     spot = S.wh and S.wh.c, hold = S.wh and S.wh.hold, weight = S.wh and S.wh.weight,
     dial = S.wh and (S.wh.b or S.wh.upB), ideal = S.wh and S.wh.mid, target = S.pc and S.pc.target,
@@ -1748,7 +1883,8 @@ function M.state()
     difficulty = cfg.balance_difficulty,
     hop = S.hop and S.hop.charge, hopGain = S.hopGain, groundGain = GROUND_GAIN,
     shown = sh and {metres = sh.m, lost = sh.lost, best = sh.best == true},
-    best = {wheelie = S.best.wheelie, stoppie = S.best.stoppie},
+    best = {wheelie = S.best.wheelie, stoppie = S.best.stoppie, drag = S.best.drag},
+    drag = C.drag or S.drag and S.drag.armed and "armed" or nil,
     kick = S.kick and {need = S.kick.need, done = S.kick.done, started = S.kick.startedAt ~= nil,
       shown = (S.kick.showUntil or 0) > vh.ticks(), word = KICK.says(S.kick, vh.ticks()), lever = S.kick.y},
   }

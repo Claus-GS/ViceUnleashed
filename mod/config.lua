@@ -89,6 +89,24 @@ return {
                              -- puts the car back there (for trying a drift line over and over)
   spawn_fix = true,          -- going back to the spawn point repairs the car (in the menu too)
 
+  -- ==== DRAG WHEELIES (cars only; the menu's Cars page, Drag racing) ================================================
+  -- Standing, hold the brake and the throttle for a moment, then let the brake go: the car launches and its front comes
+  -- up. From there it is the bikes' balance wheelie: keep the needle on the green with the throttle, the brake and the
+  -- left stick (back = up, forward = down). Not in a rally stage. Best in a car driven by its back wheels: with the
+  -- front up, front wheels drive nothing.
+  drag = false,
+  drag_angle = 14,           -- the angle at the middle of the dial (degrees nose up, 8 to 45). Over some 20 most cars
+                             -- stand on their back bumper
+  drag_difficulty = 4,       -- how hard the wheelie is to keep, 1 to 10, as wheelie_difficulty below
+  drag_steering = 1,         -- how much the car is helped round a bend with its front up (0 to 2)
+  drag_flip = false,         -- true: too far back and the car goes over. false: the front only drops
+  drag_cam = true,           -- the wheelie camera: low and from the side, from the launch until the front is down.
+                             -- The camera you had comes back after. Needs ViceUnleashed.asi and game build 1.0.2.1
+  drag_cam_angle = 30,       -- how far round to the side it looks from (degrees; 0 straight behind, under 0 the car's
+                             -- left side, over 0 its right; -90 to 90)
+  drag_cam_distance = 5.5,   -- metres from the car (3 to 12)
+  drag_cam_height = 0.5,     -- metres up (0 to 3), as cam_height
+
   -- ==== WHEELIES, STOPPIES AND THE BUNNY HOP (bikes only) ===========================================================
   wheelies = true,           -- false: no balance wheelies, no assists and no dial: the game's own wheelie
   -- Wheelies and stoppies. Throttle with the left stick pulled back brings the front up, and a small round dial
@@ -116,7 +134,8 @@ return {
                              -- back wheel, and a quad, that didn't turn at all, turns too (a little less). 0: the
                              -- game's own.
                              -- Only in a wheelie the mod carries: on all wheels nothing is changed
-  balance_point = 32,        -- the angle at the middle of a motorbike's dial (degrees nose up). The dial runs
+  balance_point = 32,        -- the angle at the middle of a motorbike's dial (degrees nose up, 20 to 60; the menu's
+                             -- "Wheelie angle" sets the one of the bike you are on). The dial runs
                              -- from a low wheelie to a steep one about it (14 to 50 degrees), and where on it the
                              -- bike rides is the green spot's doing: low when slow, higher when fast. (Not
                              -- steeper: in the game a bike with its nose over 35 degrees has half its drive,

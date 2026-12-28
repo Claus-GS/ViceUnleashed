@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.6.0
+
+- **Drag wheelies in cars**, in the menu under **Cars, Drag racing**. It is off until you switch it on. Standing still, hold
+  the brake and the throttle, then let the brake go: the car launches, its front comes up, and you hold it there on the
+  same balance dial the bikes have, with the throttle, the brake and the left stick. Works with manual gears and with the
+  game's automatic, and off the clutch too.
+- It has its own **wheelie angle**, difficulty, steering and best distance. Too far back the front only drops; a switch
+  lets the car go over instead.
+- **A wheelie camera** for it: low and from the side, from the launch until the front is down. Your own camera comes back
+  after. Its angle, distance and height are in the menu.
+- **Wheelie angle on bikes**: a slider on the **Bikes** page, one each for motorbikes, quads and bicycles. Steep costs
+  speed: over 35 degrees a bike has about half its pull, over 45 next to none.
+- Drag wheelies have only been through the offline tests so far, not the game. They rest in a rally stage. A front-wheel drive
+  car has nothing pulling it while its front is up.
+
 ## 1.5.0
 
 - **Stunts in helicopters and planes.** Hold X (A on an Xbox pad, X on the keyboard) and move the left stick: back is a

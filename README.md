@@ -51,7 +51,7 @@ down you see how far you got, and then you want to beat it.
 
 - **You can steer:** bikes and quads now turn with the front wheel up, and you set how much in the menu
 - **Your best distance is saved**
-- **You set the difficulty**
+- **You set the difficulty** and how steep it is
 - **Stoppies** work the same way, on the front wheel
 - **Kickstart:** hold the throttle, stick up, then flick it down
 - **Bunny hops**, on bicycles too, and manual gears on motorbikes and quads
@@ -67,6 +67,8 @@ second through a long corner and the camera swings out with the car while the sc
   clutch
 - **Drift camera** and an **in-car view** from the driver's seat, hood or bumper
 - **Drift mode** with a score and combos up to x9, or **race mode** for grip driving
+- **Drag wheelies** (new, off at first): launch the car, its front comes up, and you hold it there on the wheelie dial, with
+  a camera of its own. Switch it on under **Cars > Drag racing**
 - **Spawn point:** set it at a corner you like and jump back for another run
 
 ## Planes and helicopters (new)
@@ -104,6 +106,7 @@ fixed the annoying stuff:
 
 | Version | Date | What's new |
 |---|---|---|
+| 1.6.0 | 28 December 2026 | Drag wheelies: launch a car, hold its front up on the dial, with a wheelie camera; and a wheelie angle slider for bikes too |
 | 1.5.0 | 28 December 2026 | Stunts in helicopters and planes, a steadier air camera with first person on R1 + R3, and side-by-sides and scooters taken for what they are |
 | 1.4.0 | 27 December 2026 | Rally stages: the time of day, a road that is dry, damp, wet or soaked whatever the weather, and the camera can be changed in a stage |
 | 1.3.0 | 27 December 2026 | Circle and Square work on the game's race screens and in the map, R1 goes to the game at once again, and a headset sound for the co-driver |
@@ -169,7 +172,7 @@ scores from them aren't carried over.
 (see below), then:
 
 ```
-install.bat -Mod path\to\ViceUnleashed-1.5.0.zip
+install.bat -Mod path\to\ViceUnleashed-1.6.0.zip
 ```
 
 `install.bat -RemoveMod viceunleashed` takes it out again. An update keeps what you set in the menu; `config.lua` is
@@ -182,14 +185,14 @@ replaced, so copy any edits you made to it first.
 - the `scripts\viceunleashed` folder into that mods folder's `scripts` folder, so you end up with
   `mods\scripts\viceunleashed\main.lua`.
 
-Start the game. `ViceHook.log` in the mods folder should soon have a line that says `ViceUnleashed.asi: 1.5.0 loaded` and
-one that says `ViceUnleashed 1.5.0 loaded`.
+Start the game. `ViceHook.log` in the mods folder should soon have a line that says `ViceUnleashed.asi: 1.6.0 loaded` and
+one that says `ViceUnleashed 1.6.0 loaded`.
 
 ## What starts how
 
 | You get in or on | Engine | Gears | Wheelies, hop | Drift camera, in-car view |
 |---|---|---|---|---|
-| A car or a side-by-side | **Turn the key**: left stick round half a circle | manual | never | yes |
+| A car or a side-by-side | **Turn the key**: left stick round half a circle | manual | drag wheelies, when switched on | yes |
 | A motorbike, a scooter or a quad | **Kick it**: hold the throttle, left stick up, then flick it down | manual | yes | no |
 | A bicycle | none | none | yes | no |
 | An electric car | the game's | none | never | yes |
@@ -213,6 +216,7 @@ menu says what it was taken for. If it is ever wrong, put the name from `ViceHoo
 | R1 held, then R3 | `key_view` | Next camera: the game's own, drift, driver's seat, hood, bumper |
 | R3, right stick | | Look behind, look to a side (drift camera) |
 | L1 + D-pad down / up, held | | Set a spawn point / go back to it |
+| Standing: brake + throttle held, then the brake let go (when it is on) | the same | Drag wheelie: throttle up, brake down, left stick (Z / T) trims |
 | **On a bike:** throttle held, left stick up, then flicked down | throttle held, T, then Z | Kick it over |
 | Before the kick: brake, held | brake, held | Walk the bike backwards |
 | Throttle + left stick back | throttle + Z | Wheelie |
@@ -246,7 +250,7 @@ card before a race, for one), and the gear panel is off. Press the clutch or tou
 R1 always goes to the game as well. With no weapon out, R1 at the wheel is the middle finger, so the pairs that begin
 with R1 raise it too.
 
-- **Cars**: the key, gears, race mode, brakes and drifting.
+- **Cars**: the key, gears, race mode, brakes and drifting, and drag racing.
 - **Bikes**: the kickstart, gears, wheelies, the hop.
 - **Rally**: stages, the championship, time attack, your own stages, and their settings.
 - **Aircraft**: the camera for helicopters and planes, with four presets and settings of their own for each of the two, and
@@ -313,6 +317,7 @@ the mod's buttons from the game, and places the drift camera and the in-car view
   your gear.
 - **The drift camera and the in-car view are for cars**, and work in game build 1.0.2.1 only. The drift camera doesn't
   avoid walls, and you can't aim from the car while it is on.
+- **Drag wheelies suit rear-wheel drive cars.** With the front up, front wheels pull nothing. They rest in a rally stage.
 - **The kickstart asks every time you get on**, also on a bike you left running a moment ago.
 - **Don't run it beside** Vice Shift or Vice Wheelie.
 - **The air camera** works in game build 1.0.2.1 only.
