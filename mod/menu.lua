@@ -271,6 +271,14 @@ end}
 local WHEELIES = {"Game's own", "With a dial", "You balance"}
 local WHEELIE_TIPS = {"The game's own, with no dial", "The game's wheelie, the dial as a guide",
   "You hold the balance yourself, on the dial"}
+-- The speed a wheelie is held at, in the units on the screen
+local function wheelieSpeed()
+  local mph = cfg.units == "mph"
+  local per = mph and 1.609344 or 1
+  local got, moved = row.slide("Wheelie speed", math.floor(cfg.wheelie_speed / per + 0.5), mph and 20 or 30,
+    mph and 70 or 120, 5, "The speed a wheelie is held at", mph and " mph" or " km/h")
+  if moved then SET.keep("wheelie_speed", math.floor(got * per + 0.5)) end
+end
 PAGES.bikes = {title = "Bikes", draw = function()
   row.switch("kickstart", "Kick to start", W and W.S.keys and
     "Hold the throttle: lean key forward, then back" or "Hold the throttle: left stick up, then down")
@@ -291,10 +299,7 @@ PAGES.bikes = {title = "Bikes", draw = function()
       SET.applyLevel()
     end
     row.percent("wheelie_steering", "Wheelie steering", "How well you turn with the front up. 0: as in the game")
-    local on = W and W.S.kind and W.S.kind.name
-    row.slider(on == "bicycle" and "balance_point_bicycle" or on == "quad" and "balance_point_quad" or "balance_point",
-      "Wheelie angle", "Over 35\u{B0} you lose speed, over 45\u{B0} nearly all pull")
-    row.page("wheelie", "Wheelie help", "Getting the front up, and flipping over")
+    row.page("wheelie", "Wheelie settings", "The angle, a steady speed, getting the front up")
   end
   row.switch("hop", "Bunny hop", W and W.S.keys and "Hold its key for a higher hop, let go to jump" or
     "Flick the left stick from bottom to top")
@@ -305,7 +310,11 @@ PAGES.bikes = {title = "Bikes", draw = function()
   end
 end}
 
-PAGES.wheelie = {title = "Wheelie help", up = "bikes", draw = function()
+PAGES.wheelie = {title = "Wheelies", up = "bikes", draw = function()
+  row.slider(W and W.angleKey() or "balance_point", "Wheelie angle",
+    "How high the front rides. Over 35\u{B0} you lose speed")
+  row.switch("wheelie_hold_speed", "Hold a medium speed", "A wheelie stays at one speed, to weave with")
+  if cfg.wheelie_hold_speed then wheelieSpeed() end
   row.switch("wheelie_assist", "Wheelie start assist", W and W.S.keys and
     "Always on when you ride on the keyboard" or "Full throttle + stick back lifts the front wheel")
   row.switch("stoppie_assist", "Stoppie start assist", W and W.S.keys and

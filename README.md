@@ -50,6 +50,7 @@ needle on a green spot with the throttle, the brake and the stick, and it gets h
 down you see how far you got, and then you want to beat it.
 
 - **You can steer:** bikes and quads now turn with the front wheel up, and you set how much in the menu
+- **You set the angle**, and a wheelie can hold a medium speed, so you can weave through traffic
 - **Your best distance is saved**
 - **You set the difficulty** and how steep it is
 - **Stoppies** work the same way, on the front wheel
@@ -106,8 +107,8 @@ fixed the annoying stuff:
 
 | Version | Date | What's new |
 |---|---|---|
-| 1.6.0 | 28 December 2026 | Drag wheelies: launch a car, hold its front up on the dial, with a wheelie camera; and a wheelie angle slider for bikes too |
-| 1.5.0 | 28 December 2026 | Stunts in helicopters and planes, a steadier air camera with first person on R1 + R3, and side-by-sides and scooters taken for what they are |
+| 1.6.0 | 28 December 2026 | Drag wheelies: launch a car, hold its front up on the dial, with a wheelie camera |
+| 1.5.0 | 28 December 2026 | Stunts in helicopters and planes, a steadier air camera with first person on R1 + R3, side-by-sides and scooters taken for what they are, the wheelie angle, and a medium speed held in a wheelie |
 | 1.4.0 | 27 December 2026 | Rally stages: the time of day, a road that is dry, damp, wet or soaked whatever the weather, and the camera can be changed in a stage |
 | 1.3.0 | 27 December 2026 | Circle and Square work on the game's race screens and in the map, R1 goes to the game at once again, and a headset sound for the co-driver |
 | 1.2.0 | 26 December 2026 | Bikes and quads turn in a wheelie |

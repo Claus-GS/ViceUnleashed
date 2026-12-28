@@ -10,8 +10,6 @@
   lets the car go over instead.
 - **A wheelie camera** for it: low and from the side, from the launch until the front is down. Your own camera comes back
   after. Its angle, distance and height are in the menu.
-- **Wheelie angle on bikes**: a slider on the **Bikes** page, one each for motorbikes, quads and bicycles. Steep costs
-  speed: over 35 degrees a bike has about half its pull, over 45 next to none.
 - Drag wheelies have only been through the offline tests so far, not the game. They rest in a rally stage. A front-wheel drive
   car has nothing pulling it while its front is up.
 
@@ -36,6 +34,15 @@
 - **Side-by-sides are cars** (the Blast): the key and the car cameras in place of the kickstart. **The Nimbe scooter and the
   Aphid are motorbikes**, with gears and the kickstart; the mod took them for bicycles.
 - A separate Vice Flight or Vice Stunts has to come out: these rest while the other is there.
+- **Wheelie angle**, in the menu under Bikes, Wheelie settings: how high the front rides, 20 to 60 degrees. A motorbike,
+  a quad and a bicycle each keep their own. As it comes nothing is changed: 32 degrees, and 30 on a quad.
+- **Hold a medium speed**, on the same page: a wheelie stays at one speed, so you can weave through traffic with it. The
+  throttle then only holds the balance, and the brake still slows you down. **Wheelie speed** sets how fast, 30 to
+  120 km/h (20 to 70 mph), 60 as it comes. It is off at first.
+- It holds the speed only in a wheelie you balance yourself: not on all wheels, in the air, in a stoppie or in the game's own
+  wheelie.
+- The page was called Wheelie help.
+- Not ridden in the game yet: only through the offline tests.
 
 ## 1.4.0
 

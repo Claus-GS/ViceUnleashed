@@ -134,12 +134,16 @@ return {
                              -- back wheel, and a quad, that didn't turn at all, turns too (a little less). 0: the
                              -- game's own.
                              -- Only in a wheelie the mod carries: on all wheels nothing is changed
-  balance_point = 32,        -- the angle at the middle of a motorbike's dial (degrees nose up, 20 to 60; the menu's
-                             -- "Wheelie angle" sets the one of the bike you are on). The dial runs
-                             -- from a low wheelie to a steep one about it (14 to 50 degrees), and where on it the
-                             -- bike rides is the green spot's doing: low when slow, higher when fast. (Not
-                             -- steeper: in the game a bike with its nose over 35 degrees has half its drive,
-                             -- over 45 next to none, so a steep wheelie only loses speed.)
+  wheelie_hold_speed = false,  -- true: a wheelie is held at one speed, wheelie_speed, to get through traffic with (the
+                             -- menu's "Hold a medium speed"). The throttle then only balances the bike; the brake
+                             -- still slows it. Only in a wheelie the mod carries
+  wheelie_speed = 60,        -- that speed, km/h (30 to 120)
+  balance_point = 32,        -- how high the front rides (the menu's "Wheelie angle", 20 to 60): the angle at the
+                             -- middle of a motorbike's dial (degrees nose up). The dial runs from a low wheelie to
+                             -- a steep one about it (14 to 50 degrees at 32), and where on it the bike rides is
+                             -- the green spot's doing: low when slow, higher when fast. (Steeper is slower: in the
+                             -- game a bike with its nose over 35 degrees has half its drive, over 45 next to none.
+                             -- wheelie_hold_speed helps it along a little.)
   balance_point_bicycle = 32,
   balance_point_quad = 30,
   loop_out = true,           -- the needle off the back end loops the bike out over its back wheel ("Flip over

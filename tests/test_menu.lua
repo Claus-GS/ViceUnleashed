@@ -22,7 +22,7 @@ end
 -- every page, by the way to it, with everything on that opens one
 local ALL = {{}, {"Cars >"}, {"Cars >", "Gear settings >"}, {"Cars >", "Brakes and drift >"}, {"Bikes >"},
   {"Cars >", "Drag racing >"}, {"Cars >", "Drag racing >", "Wheelie camera settings >"},
-  {"Bikes >", "Wheelie help >"}, {"Camera >"}, {"Camera >", "In-car view settings >"},
+  {"Bikes >", "Wheelie settings >"}, {"Camera >"}, {"Camera >", "In-car view settings >"},
   {"Camera >", "In-car view settings >", "Following >"}, {"Camera >", "In-car view settings >", "Head and position >"},
   {"Screen >"}, {"Cars >", "Key settings >"}, {"Options >"}, {"Options >", "Buttons >"},
   {"Options >", "Buttons >", "Keyboard >"}, {"Aircraft >"}, {"Aircraft >", "Cruise >"},
@@ -335,14 +335,15 @@ test("Drag racing is a page of the Cars page: one switch, and the rest once it i
   ok(w.store():find('"drag_angle":17', 1, true), w.store())
 end)
 
-test("the wheelie angle on the Bikes page is the bike's he is on", function()
-  for kind, key in pairs({motorbike = "balance_point", quad = "balance_point_quad", bicycle = "balance_point_bicycle"}) do
+test("the wheelie angle on the Wheelie settings page is the bike's he is on, and a motorbike's in a car", function()
+  for kind, key in pairs({motorbike = "balance_point", quad = "balance_point_quad", bicycle = "balance_point_bicycle",
+    car = "balance_point"}) do
     fake.reset()
     local w = B.sim({kind = kind})
     w.step(5, 0)
     fake.press("F12")
     w.step(3, 0)
-    w.go("Bikes >")
+    ok(w.go("Bikes >", "Wheelie settings >"), kind .. ": the page")
     fake.mouse_state = nil
     local n = 0
     while not (w.hot() or ""):find("Wheelie angle", 1, true) and n < 20 do w.key("DOWN") n = n + 1 end

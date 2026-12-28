@@ -250,6 +250,18 @@ test("its best is its own: a bike's longest wheelie isn't touched", function()
   ok(b.wheelie == 5 and b.stoppie == 3 and b.drag > 20, "best " .. tostring(b.drag))
 end)
 
+test("the medium speed is for bikes: a drag wheelie is not held to it", function()
+  local function far(on)
+    fake.reset()
+    local w = sim({wheelie_hold_speed = on, wheelie_speed = 30})
+    launch(w)
+    drive(w, 5, function() eq(bike().pace, nil, "no pace in a car") end)
+    return math.sqrt(w.st.v.x ^ 2 + w.st.v.y ^ 2)
+  end
+  local off, on = far(false), far(true)
+  ok(off > 30 / 3.6 and math.abs(on - off) < 0.01, "as quick with it on: " .. on .. " against " .. off)
+end)
+
 test("a bike has no drag wheelie, and waiting for a launch costs next to nothing", function()
   local w = H.sim({config = H.with({drag = true}, H.CONFIG)})
   w.step(40, 1, 1)

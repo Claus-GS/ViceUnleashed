@@ -5,8 +5,8 @@ camera and the in-car view of Vice Shift, the wheelies, the bunny hop and the ki
 championship and the pace notes of Vice Rally, and the air camera of Vice Flight. One menu, one plugin, and no part gets
 in another's way.
 
-This is version 1.6.0. It passes its offline tests. What is new in it, the drag wheelies in cars and the bikes' wheelie
-angle, has not been driven in the game yet.
+This is version 1.6.0. It passes its offline tests. What is new in it, the drag wheelies in cars, has not been driven in
+the game yet; nor have 1.5.0's wheelie angle and medium speed been ridden.
 
 ## What you need
 
