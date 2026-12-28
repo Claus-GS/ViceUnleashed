@@ -9,7 +9,7 @@
 - It has its own **wheelie angle**, difficulty, steering and best distance. Too far back the front only drops; a switch
   lets the car go over instead.
 - **A wheelie camera** for it: low and from the side, from the launch until the front is down. Your own camera comes back
-  after. Its angle, distance and height are in the menu.
+  after, both ways in one smooth move. Its angle, distance and height are in the menu.
 - Drag wheelies have only been through the offline tests so far, not the game. They rest in a rally stage. A front-wheel drive
   car has nothing pulling it while its front is up.
 

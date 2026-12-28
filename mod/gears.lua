@@ -207,7 +207,7 @@ local function aimAt() return {x = 0, y = 0, z = 0.7 + RIDE - (S.ride or RIDE)} 
 -- the aim is the other way round, and the view would flip to the car's other side and back. So the swing is never
 -- further behind its aim than this, and is carried along from there.
 HAND.FAR = math.rad(120)
-HAND.DRAG_S = 0.9  -- seconds the wheelie camera takes to get to its place, and back
+HAND.DRAG_S = 1.3  -- seconds the wheelie camera takes to get to its place, and back
 
 -- A critically damped spring on an angle: at Y with speed V, pulled towards TARGET for DT seconds at stiffness K.
 -- Solved exactly, so a long frame can't make it overshoot.
@@ -610,8 +610,8 @@ end
 -- is where the plugin lets go of the camera for want of a word from here.)
 HAND.ONE = {WAIT = 2000, GAP = 400,
   -- what of the word to the plugin stays as it is from frame to frame
-  STAY = {"looks", "dist", "height", "aim", "fov", "swing", "lag", "ease", "far", "dead", "din", "still", "quiet",
-    "turn", "dslide", "straight", "doff"}}
+  STAY = {"looks", "glide", "dist", "height", "aim", "fov", "swing", "lag", "ease", "far", "dead", "din", "still",
+    "quiet", "turn", "dslide", "straight", "doff"}}
 function HAND.oneOk() return C.pluginInfo ~= nil and C.pluginInfo.rule == true end
 -- Why the drift camera isn't placed: in a few words for the menu, and in full for the log. Nothing when it is
 -- placed, or when nothing is known against it yet.
@@ -657,6 +657,7 @@ function HAND.one(now, sw, snap)
   end
   m.yaw, m.rate, m.look, m.anew = wrap(sw.y + (snap or 0)), sw.v, snap or 0, O.anew
   m.looks = S.lookS or HAND.LOOK_S  -- (seconds the view takes to swing round to a look, or back from it)
+  m.glide = S.glideUntil and now < S.glideUntil and HAND.DRAG_S or 0  -- (and the distance and the height likewise)
   m.dist, m.height = HAND.dragMix(cfg.cam_distance, cfg.drag_cam_distance), camH()
   m.aim, m.fov = aimAt().z, cfg.cam_fov
   m.gx, m.gy, m.tvx, m.tvy = G and G.x or 0, G and G.y or 0, S.tvx or 0, S.tvy or 0
@@ -763,9 +764,12 @@ local function camTick(pos, fv, dt, pad, now)
   end
   if not S.one and not camAllowed(now) then return end
   -- the wheelie camera: eased over to from the drift camera and back; by itself it is there whole (the plugin eases
-  -- the view from the game's own and back)
+  -- the view from the game's own and back). The way over is the plugin's to work out, on every frame drawn: it is told
+  -- where to and how long it takes ("glide"). A plugin that doesn't say it can gets it step by step from here.
   local dk = drag == "run" and 1 or 0
+  if drag then S.glideUntil = now + 2 * HAND.DRAG_S * 1000 end
   if not S.one or not cfg.drift_cam then S.dragK = drag and 1 or 0
+  elseif C.pluginInfo and C.pluginInfo.glides then S.dragK = dk
   else S.dragK = clamp((S.dragK or 0) + clamp(dk - (S.dragK or 0), -dt / HAND.DRAG_S, dt / HAND.DRAG_S), 0, 1) end
   -- where to look from (from a quick travel estimate: the spring smooths it)
   local tw, slide = swingTarget(nose, S.tvx, S.tvy)

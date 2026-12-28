@@ -191,6 +191,8 @@ local function shifts(key, tip)
 end
 
 PAGES.cars = {title = "Cars", draw = function()
+  -- (at the top: at the bottom of the page nobody saw it without scrolling)
+  row.page("drag", "Drag racing", "Launch the car into a wheelie and hold it", cfg.drag and "On" or "Off")
   if row.switch("ignition", "Turn the key to start", "Left stick round in a half circle starts the car") then
     keys.bind()
   end
@@ -205,7 +207,6 @@ PAGES.cars = {title = "Cars", draw = function()
     row.page("gearing", "Gear settings", "How many gears, how long, stalling, the clutch")
     row.page("drift", "Brakes and drift", "Brakes, engine braking, the handbrake")
   end
-  row.page("drag", "Drag racing", "Launch the car into a wheelie and hold it", cfg.drag and "On" or "Off")
 end}
 
 PAGES.drag = {title = "Drag racing", up = "cars", draw = function()

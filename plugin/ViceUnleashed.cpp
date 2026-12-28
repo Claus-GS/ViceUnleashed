@@ -1409,6 +1409,7 @@ struct ChaseView {  // the mod's word
     bool rule = false;
     chasefx::Settings set;
     float look = 0, looks = 0, tvx = 0, tvy = 0;  // (looks: seconds the view takes to swing round to a look; 0: a cut)
+    float glide = 0;  // seconds the distance and the height take to get to what is asked for (0: there at once)
     int anew = 0;
     uint32_t ms = 0;  // the game's time when it came
 };
@@ -1439,6 +1440,7 @@ struct Chaser {  // (the thread the game works its camera out on)
     // the mod's count of new beginnings
     chasefx::Rule rule;
     chasefx::Look look;  // the player's look on top of it, as far round as it has swung
+    chasefx::Place dist, height;  // and how far off and how high the camera is, on its way to the mod's
     uint32_t ruleMs = 0;
     Packed was{};
     int anew = -1;
@@ -1540,18 +1542,19 @@ void placeCamera(uint8_t* cam) {
     k.w = std::clamp(k.w + (wanted ? dt : -dt) / kChaseEase, 0.f, 1.f);
     if (!(k.w > 0) || !peek(atCar, car + 0x40, &p, sizeof(p)) || !sound(p)) return none();
     // where the mod's rule has the camera: behind the view's direction, in the world's axes, from the car's place now
-    const float age = std::min(float(ms - v.ms) / 1000.f, kChaseAhead), d = v.dist;
-    float yaw = v.yaw + v.rate * age;
+    const float age = std::min(float(ms - v.ms) / 1000.f, kChaseAhead);
+    float yaw = v.yaw + v.rate * age, took = 0;
     if (v.rule) {
-        float took = 0;
         yaw = ruleHere(k, v, p, ms, step, &took);
         yaw += lookHere(k, v, game, yaw, took, wanted, begins);
     } else {
         k.rule.reset(), k.look.set(0);
     }
     g_chaseRule.store(v.rule, std::memory_order_relaxed);
+    const float glide = v.rule && !begins ? v.glide : 0.f;
+    const float d = k.dist.step(v.dist, glide, took), height = k.height.step(v.height, glide, took);
     neckfx::Vec off{-d * std::cos(yaw), -d * std::sin(yaw), 0};
-    off.z = v.height + std::clamp(v.gx * off.x + v.gy * off.y, -kChaseGrade * d, kChaseGrade * d);
+    off.z = height + std::clamp(v.gx * off.x + v.gy * off.y, -kChaseGrade * d, kChaseGrade * d);
     neckfx::Vec f = neckfx::unit(p.up.vec() * v.aim + off * -1.f);  // at the car's middle, AIM up
     const Packed ours = moved(p.at, off);
     const neckfx::Vec gap = between(game.at, ours);
@@ -1770,10 +1773,10 @@ bool g_gradient = true;  // has this ViceHook drawGradient and drawTextStyled? (
 bool g_styled = true;    // vh.has can't tell)
 
 void sayHello() {
-    char json[320];
+    char json[384];
     snprintf(json, sizeof(json),
              "{\"version\":%d,\"build\":\"%s\",\"hooked\":%s,\"native\":true,\"inside\":true,\"gate\":true,"
-             "\"back\":true,\"chase\":true,\"rule\":true,\"looks\":true,\"brief\":true,\"pad\":%d,"
+             "\"back\":true,\"chase\":true,\"rule\":true,\"looks\":true,\"brief\":true,\"glides\":true,\"pad\":%d,"
              "\"gradient\":%s,\"styled\":%s%s}",
              kProtocol, MG_VERSION_STR, g_hooked.load() ? "true" : "false", g_padKind, g_gradient ? "true" : "false",
              g_styled ? "true" : "false", g_family.load() ? ",\"family\":true" : "");
@@ -1871,6 +1874,7 @@ void onChase(const char*, const char* json, void*) {
     v.set.deadOff = number("doff", built.deadOff, 0.f, 1.f);
     v.set.farthest = number("far", built.farthest, 0.5f, 3.1416f);
     v.look = number("look", 0, -3.2f, 3.2f), v.looks = number("looks", 0, 0.f, 3.f);
+    v.glide = number("glide", 0, 0.f, 3.f);
     v.tvx = number("tvx", 0, -200.f, 200.f), v.tvy = number("tvy", 0, -200.f, 200.f);
     v.anew = static_cast<int>(number("anew", 0, 0.f, 1e6f));
     if (!part) whole = v, whole.on = field(json, "on", 0) > 0;
@@ -1880,7 +1884,7 @@ void onChase(const char*, const char* json, void*) {
         const ChaseView was = g_chaseView;
         v.yaw = was.yaw, v.rate = 0, v.dist = was.dist, v.height = was.height, v.aim = was.aim;
         v.gx = was.gx, v.gy = was.gy, v.lens = was.lens;
-        v.rule = was.rule, v.set = was.set, v.look = was.look, v.looks = was.looks;
+        v.rule = was.rule, v.set = was.set, v.look = was.look, v.looks = was.looks, v.glide = was.glide;
         v.tvx = was.tvx, v.tvy = was.tvy, v.anew = was.anew;
     }
     g_chaseView = v;

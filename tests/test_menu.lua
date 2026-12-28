@@ -40,7 +40,9 @@ test("what belongs to a car is only on the Cars page, what belongs to a bike onl
   local w = open()
   w.go("Cars >")
   for _, s in ipairs({"Turn the key to start", "Gears", "Race mode"}) do ok(label(s), "cars: " .. s) end
-  for _, s in ipairs({"Kick", "heelie", "hop", "Hop"}) do ok(not has(s), "cars: no " .. s) end
+  -- (the one wheelie there is a car's own: Drag racing, seen as the page opens, with no scrolling)
+  ok(label("Drag racing"), "cars: Drag racing in sight")
+  for _, s in ipairs({"Kick", "Wheelies", "Wheelie s", "hop", "Hop"}) do ok(not has(s), "cars: no " .. s) end
   w.go("Bikes >")
   for _, s in ipairs({"Kick to start", "Gears", "Wheelies", "Bunny hop"}) do
     ok(w.seek(s), "bikes: " .. s)

@@ -31,7 +31,7 @@ With "Drag wheelies" on, `wheelie.lua` runs in a car as well, from a launch unti
 reads the pedals and nothing else. The needle, the dial and the pushes are the bikes'; what a car has of its own is in
 `KIND.car` and the section "the drag wheelie". It holds in the offline model with a third to three times the push a car is
 reckoned to need; the real figure isn't measured yet. `C.drag` tells `gears.lua` that a run is on, and it places the wheelie
-camera: the drift camera with another distance, height and side, so the plugin needed no change.
+camera: the drift camera with another distance, height and side, and the plugin glides to them on every drawn frame ("glide").
 
 ## A running stage
 

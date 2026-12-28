@@ -9,7 +9,8 @@ end
 local function sim(t, opts)
   opts = opts or {}
   opts.kind, opts.config = "car", with(t or {})
-  opts.pluginJson = '{"version":2,"build":"0.1.0","hooked":true,"chase":true,"rule":true,"looks":true,"brief":true}'
+  opts.pluginJson = '{"version":2,"build":"0.1.0","hooked":true,"chase":true,"rule":true,"looks":true,"brief":true,' ..
+    (opts.steps and '"glides":false}' or '"glides":true}')
   local w = H.sim(opts)
   fake.pad_state = {lx = 0, ly = 0}
   w.step(30, 0, 0)
@@ -175,8 +176,31 @@ test("the wheelie camera: from the launch, low and to the side, and gone after",
   eq(w.cam().on, 0, "the game's own again")
 end)
 
-test("with the drift camera on, the view goes over to it and back, and never off", function()
+test("with the drift camera on, the plugin is told once where to, and to glide there and back", function()
   local w = sim({drift_cam = true})
+  launch(w)
+  local c = w.cam()
+  eq(c.glide, 0, "the drift camera as ever: nothing glided")
+  local high = c.height
+  drive(w, 0.2)
+  c = w.cam()
+  ok(c.height < 1 and c.glide > 1 and c.glide == c.looks, "whole at once, the way there the plugin's: " .. c.height)
+  drive(w, 3)
+  local low = c.height
+  eq(w.cam().height, low, "and it stays there")
+  local on, back = true, nil
+  for _ = 1, 400 do
+    w.step(1, 0, 0)
+    c = w.cam()
+    on = on and c.on == 1
+    if not back and c.height == high then back = c.glide end
+  end
+  ok(on and back and back > 1, "glided back, never off")
+  eq(w.cam().glide, 0, "then as ever")
+end)
+
+test("a plugin that can't glide: the view goes over step by step and back, and never off", function()
+  local w = sim({drift_cam = true}, {steps = true})
   launch(w)
   eq(w.cam().dist, 5.5)
   local seen, most = {}, 0

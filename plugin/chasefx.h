@@ -76,6 +76,26 @@ private:
     float at_ = 0, v_ = 0;
 };
 
+// A distance or a height on its way to another (the wheelie camera's place, from the drift camera's and back): the same
+// spring as a look's, so the two arrive together, and like it worked out on every drawn frame. Said by the mod frame by
+// frame it moved in steps, for the mod isn't run on every frame drawn: the twitch as the wheelie camera came on (his
+// report, Dec 28: "the initial change into the wheelie cam ... a little bit of twitchiness").
+class Place {
+public:
+    void set(float to) { at_ = to, v_ = 0; }
+    // SECONDS: about how long it takes (0: at once). DT: the frame's length, 0 when there was none.
+    float step(float to, float seconds, float dt) {
+        if (!(seconds >= 0.02f)) return set(to), at_;
+        if (!(dt > 0) || !(dt < 1)) return at_;
+        const float k = 4.744f / seconds, x = at_ - to, decay = std::exp(-k * dt), c = v_ + k * x;
+        at_ = to + (x + c * dt) * decay, v_ = (v_ - k * c * dt) * decay;
+        return at_;
+    }
+
+private:
+    float at_ = 0, v_ = 0;
+};
+
 class Rule {
 public:
     // Starts at rest, looking along AIM. TVX, TVY: the car's travel (metres a second in the world), when it is known

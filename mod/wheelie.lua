@@ -1730,7 +1730,7 @@ end
 -- C.drag tells gears.lua's wheelie camera: "run" from the launch on, "after" for a moment as the view goes back.
 -- Waiting, a frame costs the pedals and no more: the car itself is only looked at with both of them held.
 local DRAG = {GAS = 0.8, BRAKE = 0.5, LET = 0.2, ARM_MS = 400, STILL = 2,  -- (as launch control has them)
-  CREEP = 5, FROM = 1.5, RATE = 50 * RAD, WEIGHT = 3.5, GIVE_MS = 3000, AFTER_MS = 900}
+  CREEP = 5, FROM = 1.5, RATE = 50 * RAD, WEIGHT = 3.5, GIVE_MS = 3000, AFTER_MS = 1300}
 
 -- standing on both pedals, and then letting go: true as the car is launched
 function DRAG.launched(now, car, throttle, brake)
