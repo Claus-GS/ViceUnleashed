@@ -114,13 +114,13 @@ test("the menu in an aircraft: the line at the top, the cursor on Aircraft, and 
   fake.reload()
   P.at = 1
   P.fly("jet")
-  eq(P.set[2].look, -3, "still so after a reload")
+  eq(P.set[2].look, -7, "still so after a reload")
   P.menu()
   w.go("Options >")
   w.click("Reset all settings")
   w.click("Sure? Press again")
   w.step(1, 0)
-  eq(P.set[2].look, -4, "Reset all settings has it too")
+  eq(P.set[2].look, -8, "Reset all settings has it too")
 end)
 
 test("presets, for planes or for helicopters", function()

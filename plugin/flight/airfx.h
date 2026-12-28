@@ -369,8 +369,8 @@ private:
         const bool fresh = frames_ < 4;
         const float loose = mix(0.22f * s.swing, kStuntLoose + 0.24f * s.swing, ride_.at) * (1 - fixed_);
         const float trail = mix(kTrail, kStuntTrail + kStuntTrailSwing * s.swing, ride_.at);
-        const float far = fresh ? 0.f : length(turnFrom(craft, hang_)) / trail;
-        const float time = 0.02f + loose / (1 + far * far);
+        const float strain = fresh ? 0.f : length(turnFrom(craft, hang_)) / trail;
+        const float time = 0.02f + loose / (1 + strain * strain);
         soft_ = fresh ? craft : turnBy(soft_, turnFrom(soft_, craft) * share(dt, time));
         hang_ = fresh ? craft : turnBy(hang_, turnFrom(hang_, soft_) * share(dt, time));
         const float off = std::acos(std::clamp(dot(f.forward, hang_.forward), -1.f, 1.f));
