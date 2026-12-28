@@ -326,3 +326,64 @@ test("a bike has no drag wheelie, and waiting for a launch costs next to nothing
   end
   ok(calls(true) - calls(false) <= 1, "calls a frame: " .. calls(true) .. " against " .. calls(false))
 end)
+
+-- the car sinks on its back springs as it pulls off, SQUAT metres; HILL: the road's rise for each metre driven
+local function onRoad(w, squat, hill)
+  local r = {sunk = 0}
+  for _, name in ipairs({"ENTITY::GET_ENTITY_COORDS", "ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS"}) do
+    local real = fake.natives[name]
+    fake.natives[name] = function(e, o)
+      local p = real(e, o)
+      r.from = r.from or {x = e.pos.x, y = e.pos.y}
+      local along = math.sqrt((e.pos.x - r.from.x) ^ 2 + (e.pos.y - r.from.y) ^ 2)
+      p.z = p.z - r.sunk + hill * along
+      return p
+    end
+  end
+  function r.slope()
+    local c = w.cam()
+    return c.gx * w.st.F.x + c.gy * w.st.F.y
+  end
+  function r.pull(i) r.sunk = squat * (1 - math.exp(-i / 60 / 0.15)) end
+  return r
+end
+
+test("the wheelie camera doesn't nod as the car sinks on its springs at the launch", function()
+  local w = sim({drift_cam = true})
+  local r = onRoad(w, 0.08, 0)
+  w.step(20, 1, 1)
+  r.sunk = 0.02  -- (on both pedals it sinks a little and creeps)
+  launch(w)
+  local last, most, aim = r.slope(), 0, w.cam().aim
+  eq(last, 0, "nothing learnt on both pedals")
+  drive(w, 3, function(i)
+    r.pull(i)
+    local s = r.slope()
+    most, last = math.max(most, math.abs(s - last)), s
+    eq(w.cam().aim, aim, "aimed as high as ever")
+  end)
+  -- (0.0025 at once is some 3 pixels of a picture 720 high: his clip. A tenth of that isn't seen)
+  ok(most < 0.0005, "the slope at most by " .. most .. " a frame")
+  ok(w.st.s > 12, "and it was well under way: " .. w.st.s)
+end)
+
+test("a launch on a hill keeps the slope learnt before it", function()
+  local w = sim({drift_cam = true})
+  local r = onRoad(w, 0.08, 0.06)
+  w.rollTo(12)
+  w.step(60, 0.3, 0)
+  while w.st.s > 0.01 do w.step(1, 0, 1) end
+  local before = r.slope()
+  ok(math.abs(before - 0.06) < 0.01, "learnt: " .. before)
+  launch(w)
+  drive(w, 0.6, r.pull)
+  ok(math.abs(r.slope() - before) < 0.002, "kept: " .. r.slope())
+end)
+
+test("a launch on a hill never driven on: the slope is learnt once under way", function()
+  local w = sim({drift_cam = true})
+  local r = onRoad(w, 0.08, 0.06)
+  launch(w)
+  drive(w, 5, r.pull)
+  ok(math.abs(r.slope() - 0.06) < 0.015, "learnt under way: " .. r.slope())
+end)

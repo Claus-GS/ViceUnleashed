@@ -242,6 +242,12 @@ HAND.GRADE_FAST = 1
 local GRADE_MAX = 0.6                                -- (31 degrees)
 
 HAND.REAR = 1.3  -- metres from a car's middle to its back axle, about
+-- A drag launch teaches no slope until it is under way: the car sinks on its back springs as it pulls off, 8 cm in
+-- its first metre or so, and that was taken for a road going down. A slope is learnt a tenth of a metre at a time,
+-- which below 6 m/s is every second or third frame, so the camera nodded in steps for the first 0.7 s, just as it
+-- went over to the wheelie's (his clip of Dec 28, 6:36 PM, at 3.0 to 3.6 s). So none of it is learnt up to the first
+-- of these speeds (m/s), and all of it from the second on.
+HAND.GRADE_OFF, HAND.GRADE_ON = 6, 12
 local function gradeTick(pos, dt, fv)
   if not cfg.cam_follow_road or not pos or type(pos.z) ~= "number" then S.grade = nil return end
   local G = S.grade
@@ -272,10 +278,14 @@ local function gradeTick(pos, dt, fv)
     if d2 > far * far then G.x, G.y = 0, 0 end
     return
   end
+  local learn = 1
+  if C.dragSet then learn = 0  -- (on both pedals before a launch: it sinks as well, and creeps)
+  elseif C.drag then learn = clamp(((S.speed or 0) - HAND.GRADE_OFF) / (HAND.GRADE_ON - HAND.GRADE_OFF), 0, 1) end
+  if learn == 0 then G.at, G.t = {x = pos.x, y = pos.y, z = pos.z}, 0 return end
   if d2 < 0.01 then return end  -- a tenth of a metre at a time
   local d = math.sqrt(d2)
   local rate = GRADE_RATE + (HAND.GRADE_FAST - GRADE_RATE) * clamp(((S.speed or 0) - 20) / 10, 0, 1)
-  local a = 1 - math.exp(-math.min(d / GRADE_LEN, G.t * rate))
+  local a = learn * (1 - math.exp(-math.min(d / GRADE_LEN, G.t * rate)))
   local e = clamp(dz, -d, d) - (G.x * dx + G.y * dy)
   local gx, gy = G.x + a * e * dx / d2, G.y + a * e * dy / d2
   local ux, uy = dx / d, dy / d

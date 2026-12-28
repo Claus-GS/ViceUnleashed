@@ -1728,6 +1728,7 @@ end
 -- One launch, one wheelie: once the front is down the car is the game's until the next launch. Not in a rally stage.
 -- S.drag: since (the pedals held since), armed, goAt (launched), up (the front came up), afterAt (it is down again).
 -- C.drag tells gears.lua's wheelie camera: "run" from the launch on, "after" for a moment as the view goes back.
+-- C.dragSet: standing on both pedals before it.
 -- Waiting, a frame costs the pedals and no more: the car itself is only looked at with both of them held.
 local DRAG = {GAS = 0.8, BRAKE = 0.5, LET = 0.2, ARM_MS = 400, STILL = 2,  -- (as launch control has them)
   CREEP = 5, FROM = 1.5, RATE = 50 * RAD, WEIGHT = 3.5, GIVE_MS = 3000, AFTER_MS = 1300}
@@ -1797,6 +1798,7 @@ function DRAG.tick(now, car)
   local throttle, brake = pedals(pad)
   if not (S.drag and S.drag.goAt) then
     if not DRAG.launched(now, car, throttle, brake) then
+      C.dragSet = S.drag ~= nil
       if S.unsaved and S.drag then SAVE.now() end  -- (standing on both pedals: a write isn't felt)
       return
     end
@@ -1935,7 +1937,7 @@ end
 
 function M.frame(now)
   S.keyHop = S.ready and not C.menuOpen and KEYS.down("key_hop")
-  C.wheelie, C.drag = false, nil
+  C.wheelie, C.drag, C.dragSet = false, nil, nil
   if C.shy and S.unsaved then SAVE.now() end  -- (the pause menu coming: the way out of the game is through it)
   tick(now)
   drawResult(now)
@@ -1945,7 +1947,7 @@ end
 function M.stop()
   pcall(KICK.leave)
   pcall(SAVE.now)
-  C.wheelie, C.drag, C.hide.bikes = false, nil, nil
+  C.wheelie, C.drag, C.dragSet, C.hide.bikes = false, nil, nil, nil
 end
 M.unload = M.stop
 function M.reset() S.ready = false end  -- (every setting back to config.lua's)
