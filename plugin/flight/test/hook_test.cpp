@@ -507,7 +507,9 @@ int main() {
     // ---- memory that goes away, and the long way to it
     g_quickThere = false, g_asks = 0;
     c.fly(10, 28);
-    CHECK(g_asks < 20 && !c.untouched(), "ten seconds without Windows' quick answer: ViceHook asked %d times", g_asks);
+    // Four places are read, each asked about again after 2 to 3.2 s. Which of those a place gets goes by its address, and
+    // that is another one at every start: 5 times each at the most.
+    CHECK(g_asks <= 4 * 5 && !c.untouched(), "ten seconds without Windows' quick answer: ViceHook asked %d times", g_asks);
     g_craftGone = true;
     for (int i = 0; i < 20; i++) g_testNow += 50, c.silent = true, c.n = 1, c.frame(28);  // (the script thread held up)
     CHECK(c.untouched() && g_lastWhy == UNSOUND, "the aircraft's memory gone while the script is held up: not read");
@@ -527,16 +529,21 @@ int main() {
 
     // ---- what a frame costs
     {
-        const int kN = 200000;
+        // (the quickest of a few goes: a busy machine's pauses are not the camera's)
+        const int kN = 40000, kGoes = 5;
         const auto time = [&](bool flying) {
             Regs r{};
             r.rcx = reinterpret_cast<uint64_t>(g_frame);
-            const int64_t t0 = perfNow();
-            for (int i = 0; i < kN; i++) {
-                if (flying) put(kGameMs, c.ms), memcpy(g_frame, &c.game, sizeof(Pose)), memcpy(g_frame + kLens, &c.camLens, 4);
-                go(&r, g_image + kManagerCall);
+            double best = 1e9;
+            for (int n = 0; n < kGoes; n++) {
+                const int64_t t0 = perfNow();
+                for (int i = 0; i < kN; i++) {
+                    if (flying) put(kGameMs, c.ms), memcpy(g_frame, &c.game, sizeof(Pose)), memcpy(g_frame + kLens, &c.camLens, 4);
+                    go(&r, g_image + kManagerCall);
+                }
+                best = std::min(best, double(perfNow() - t0) / 10 / kN);
             }
-            return double(perfNow() - t0) / 10 / kN;
+            return best;
         };
         const double flying = time(true);
         uint8_t* const was = g_craft.exchange(nullptr);
