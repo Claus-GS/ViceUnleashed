@@ -21,7 +21,7 @@ local function open(config, more)
 end
 -- every page, by the way to it, with everything on that opens one
 local ALL = {{}, {"Cars >"}, {"Cars >", "Gear settings >"}, {"Cars >", "Brakes and drift >"}, {"Bikes >"},
-  {"Bikes >", "Wheelie help >"}, {"Camera >"}, {"Camera >", "In-car view settings >"},
+  {"Bikes >", "Wheelie settings >"}, {"Camera >"}, {"Camera >", "In-car view settings >"},
   {"Camera >", "In-car view settings >", "Following >"}, {"Camera >", "In-car view settings >", "Head and position >"},
   {"Screen >"}, {"Cars >", "Key settings >"}, {"Options >"}, {"Options >", "Buttons >"},
   {"Options >", "Buttons >", "Keyboard >"}, {"Aircraft >"}, {"Aircraft >", "Cruise >"},

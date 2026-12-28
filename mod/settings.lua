@@ -5,7 +5,7 @@
 local M = {}
 
 local TAG = "ViceUnleashed"
-M.VERSION = "1.4.0"
+M.VERSION = "1.5.0"
 
 M.DEFAULTS = {
   -- the whole mod
@@ -35,7 +35,7 @@ M.DEFAULTS = {
   neck_steer_speed = 1, neck_view = 1, neck_hood_height = 0, neck_hood_forward = 0, neck_bumper_height = 0,
   neck_bumper_forward = 0,
   -- wheelies, stoppies and the bunny hop (bikes)
-  wheelies = true, wheelie_steering = 1.0,
+  wheelies = true, wheelie_steering = 1.0, wheelie_hold_speed = false, wheelie_speed = 60,
   wheelie_guide = false, wheelie_assist = true, stoppie_assist = true, wheelie_difficulty = 5,
   balance_difficulty = 1.0, balance_assist = 30, balance_point = 32, balance_point_bicycle = 32,
   balance_point_quad = 30, loop_out = true, soft_set_down = true, invert_stick = false,
@@ -78,9 +78,9 @@ M.RANGES = {
   neck_bumper_height = {-0.5, 0.5}, neck_bumper_forward = {-1, 1},
   buzz_strength = {0.25, 3}, buzz_peak = {1, 255},
   panel_x = {0, 0.95}, panel_y = {0, 0.95}, panel_scale = {0.5, 2}, panel_style = {1, 6},
-  balance_point = {26, 60}, balance_point_bicycle = {26, 60}, balance_point_quad = {26, 55},
+  balance_point = {20, 60}, balance_point_bicycle = {20, 60}, balance_point_quad = {20, 55},
   wheelie_difficulty = {1, 10}, balance_difficulty = {0.3, 2.5}, balance_assist = {0, 100},
-  wheelie_steering = {0, 2},
+  wheelie_steering = {0, 2}, wheelie_speed = {30, 120},
   hop_height = {0.2, 2.5}, hop_height_bicycle = {0.2, 2.5}, hop_height_quad = {0.2, 2.5},
   rally_hold_ms = {200, 3000}, rally_hud = {1, 3}, rally_hud_scale = {0.6, 1.6}, rally_look = {1, 3},
   rally_clock_x = {0, 0.9}, rally_clock_y = {0, 0.9}, rally_notes_x = {0.1, 0.9}, rally_notes_y = {0, 0.9},
@@ -114,7 +114,8 @@ for k in ([[mod_on units ignition starter_sound ignition_off
   neck_slide neck_slide_amount neck_track neck_track_amount neck_track_distance neck_steering neck_lean neck_tilt
   neck_push neck_bumps neck_seat_height neck_seat_forward neck_slide_speed neck_slide_from neck_track_speed
   neck_steer_speed neck_view neck_hood_height neck_hood_forward neck_bumper_height neck_bumper_forward
-  wheelies wheelie_guide wheelie_assist stoppie_assist wheelie_difficulty loop_out wheelie_steering hop hop_height
+  wheelies wheelie_guide wheelie_assist stoppie_assist wheelie_difficulty loop_out wheelie_steering
+  balance_point balance_point_bicycle balance_point_quad wheelie_hold_speed wheelie_speed hop hop_height
   hop_height_bicycle hop_height_quad gear_panel panel_style balance_dial wheelie_length
   pad_up pad_down pad_clutch pad_menu pad_view pad_toggle key_up key_down key_clutch key_menu key_view key_toggle
   key_ignition key_lean_back key_lean_forward key_hop

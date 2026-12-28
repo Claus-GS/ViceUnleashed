@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.5.0
+
+- **Wheelie angle**, in the menu under Bikes, Wheelie settings: how high the front rides, 20 to 60 degrees. A motorbike,
+  a quad and a bicycle each keep their own. As it comes nothing is changed: 32 degrees, and 30 on a quad.
+- **Hold a medium speed**, on the same page: a wheelie stays at one speed, so you can weave through traffic with it. The
+  throttle then only holds the balance, and the brake still slows you down. **Wheelie speed** sets how fast, 30 to
+  120 km/h (20 to 70 mph), 60 as it comes. It is off at first.
+- It holds the speed only in a wheelie you balance yourself: not on all wheels, in the air, in a stoppie or in the game's own
+  wheelie.
+- The page was called Wheelie help.
+- Not ridden in the game yet: only through the offline tests.
+
 ## 1.4.0
 
 - **Time of day** for rally stages, under **Start**: dawn to night, or random. The clock stands still while the stage is

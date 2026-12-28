@@ -50,6 +50,7 @@ needle on a green spot with the throttle, the brake and the stick, and it gets h
 down you see how far you got, and then you want to beat it.
 
 - **You can steer:** bikes and quads now turn with the front wheel up, and you set how much in the menu
+- **You set the angle**, and a wheelie can hold a medium speed, so you can weave through traffic
 - **Your best distance is saved**
 - **You set the difficulty**
 - **Stoppies** work the same way, on the front wheel
@@ -100,6 +101,7 @@ fixed the annoying stuff:
 
 | Version | Date | What's new |
 |---|---|---|
+| 1.5.0 | not out yet | Set the wheelie angle, and hold a medium speed in a wheelie to get through traffic |
 | 1.4.0 | 27 December 2026 | Rally stages: the time of day, a road that is dry, damp, wet or soaked whatever the weather, and the camera can be changed in a stage |
 | 1.3.0 | 27 December 2026 | Circle and Square work on the game's race screens and in the map, R1 goes to the game at once again, and a headset sound for the co-driver |
 | 1.2.0 | 26 December 2026 | Bikes and quads turn in a wheelie |
@@ -164,7 +166,7 @@ scores from them aren't carried over.
 (see below), then:
 
 ```
-install.bat -Mod path\to\ViceUnleashed-1.4.0.zip
+install.bat -Mod path\to\ViceUnleashed-1.5.0.zip
 ```
 
 `install.bat -RemoveMod viceunleashed` takes it out again. An update keeps what you set in the menu; `config.lua` is
@@ -177,8 +179,8 @@ replaced, so copy any edits you made to it first.
 - the `scripts\viceunleashed` folder into that mods folder's `scripts` folder, so you end up with
   `mods\scripts\viceunleashed\main.lua`.
 
-Start the game. `ViceHook.log` in the mods folder should soon have a line that says `ViceUnleashed.asi: 1.4.0 loaded` and
-one that says `ViceUnleashed 1.4.0 loaded`.
+Start the game. `ViceHook.log` in the mods folder should soon have a line that says `ViceUnleashed.asi: 1.5.0 loaded` and
+one that says `ViceUnleashed 1.5.0 loaded`.
 
 ## What starts how
 

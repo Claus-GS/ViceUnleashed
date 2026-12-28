@@ -34,11 +34,13 @@ local STEP = {gears = 1, bike_gears = 1, spacing = 0.05, top_speed_scale = 0.05,
   shift_time = 0.02, engine_braking = 0.25, clutch_kick = 0.1, brake_strength = 0.1, cam_swing = 0.05, cam_lag = 0.5,
   cam_distance = 0.25, cam_height = 0.1, cam_fov = 1, neck_track_distance = 5, neck_seat_height = 0.01,
   neck_seat_forward = 0.01, neck_hood_height = 0.05, neck_hood_forward = 0.05, neck_bumper_height = 0.05,
-  neck_bumper_forward = 0.05, wheelie_difficulty = 1, hop_height = 0.1, hop_height_bicycle = 0.1,
+  neck_bumper_forward = 0.05, wheelie_difficulty = 1, balance_point = 1, balance_point_bicycle = 1,
+  balance_point_quad = 1, hop_height = 0.1, hop_height_bicycle = 0.1,
   hop_height_quad = 0.1}
 local UNIT = {shift_time = " s", cam_distance = " m", cam_height = " m", cam_fov = "\u{B0}", neck_track_distance = " m",
   neck_seat_height = " m", neck_seat_forward = " m", neck_hood_height = " m", neck_hood_forward = " m",
   neck_bumper_height = " m", neck_bumper_forward = " m", hop_height = " m", hop_height_bicycle = " m",
+  balance_point = "\u{B0}", balance_point_bicycle = "\u{B0}", balance_point_quad = "\u{B0}",
   hop_height_quad = " m"}
 
 local function clamp(x, a, b) if x < a then return a elseif x > b then return b end return x end
@@ -248,6 +250,14 @@ end}
 local WHEELIES = {"Game's own", "With a dial", "You balance"}
 local WHEELIE_TIPS = {"The game's own, with no dial", "The game's wheelie, the dial as a guide",
   "You hold the balance yourself, on the dial"}
+-- The speed a wheelie is held at, in the units on the screen
+local function wheelieSpeed()
+  local mph = cfg.units == "mph"
+  local per = mph and 1.609344 or 1
+  local got, moved = row.slide("Wheelie speed", math.floor(cfg.wheelie_speed / per + 0.5), mph and 20 or 30,
+    mph and 70 or 120, 5, "The speed a wheelie is held at", mph and " mph" or " km/h")
+  if moved then SET.keep("wheelie_speed", math.floor(got * per + 0.5)) end
+end
 PAGES.bikes = {title = "Bikes", draw = function()
   row.switch("kickstart", "Kick to start", W and W.S.keys and
     "Hold the throttle: lean key forward, then back" or "Hold the throttle: left stick up, then down")
@@ -268,7 +278,7 @@ PAGES.bikes = {title = "Bikes", draw = function()
       SET.applyLevel()
     end
     row.percent("wheelie_steering", "Wheelie steering", "How well you turn with the front up. 0: as in the game")
-    row.page("wheelie", "Wheelie help", "Getting the front up, and flipping over")
+    row.page("wheelie", "Wheelie settings", "The angle, a steady speed, getting the front up")
   end
   row.switch("hop", "Bunny hop", W and W.S.keys and "Hold its key for a higher hop, let go to jump" or
     "Flick the left stick from bottom to top")
@@ -279,7 +289,11 @@ PAGES.bikes = {title = "Bikes", draw = function()
   end
 end}
 
-PAGES.wheelie = {title = "Wheelie help", up = "bikes", draw = function()
+PAGES.wheelie = {title = "Wheelies", up = "bikes", draw = function()
+  row.slider(W and W.angleKey() or "balance_point", "Wheelie angle",
+    "How high the front rides. Steeper pulls less")
+  row.switch("wheelie_hold_speed", "Hold a medium speed", "A wheelie stays at one speed, to weave with")
+  if cfg.wheelie_hold_speed then wheelieSpeed() end
   row.switch("wheelie_assist", "Wheelie start assist", W and W.S.keys and
     "Always on when you ride on the keyboard" or "Full throttle + stick back lifts the front wheel")
   row.switch("stoppie_assist", "Stoppie start assist", W and W.S.keys and

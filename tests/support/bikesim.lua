@@ -154,6 +154,13 @@ function H.sim(opts)
       st.sidePushes = st.sidePushes + 1
       st.mostSide = math.max(st.mostSide, math.sqrt(v.x ^ 2 + v.y ^ 2))
       st.alongPath = math.max(st.alongPath, math.abs(v.x * st.v.x + v.y * st.v.y))
+      -- (and the medium speed's, along it: opts.paceGain is what the game makes of it)
+      local sp = math.sqrt(dot(st.v, st.v))
+      local along = sp > 0.1 and (v.x * st.v.x + v.y * st.v.y) / sp or 0
+      if math.abs(along) > 0.02 then
+        st.pacePushes, st.mostPace = (st.pacePushes or 0) + 1, math.max(st.mostPace or 0, math.abs(along))
+      end
+      if not st.air then st.s = st.s + along * (opts.paceGain or 1) end
       if st.course then st.course = st.course + (st.v.x * v.y - st.v.y * v.x) / math.max(dot(st.v, st.v), 1) end
       return
     end

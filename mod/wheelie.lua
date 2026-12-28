@@ -10,6 +10,7 @@
 --     bike's real angle and the green is the best angle for the speed.
 --   * Steering on the back wheel (wheelie_steering): the front is up and the game's own steering has next to nothing
 --     left, so while a wheelie is on the mod turns the nose, and the bike's path with it (the section "steering").
+--   * A medium speed held in a wheelie, if asked for (wheelie_hold_speed): the throttle then only balances.
 --   * A bunny hop: the left stick flicked from its bottom to its top. At a ramp's lip for more air. (On the keyboard a
 --     key, and config.lua can give it a button too: hold to preload, let go to pop, from a wheelie as well.)
 --   * All of it but the kickstart on the keyboard: two keys lean the rider back and forward (the section "keyboard").
@@ -455,6 +456,80 @@ function STEER.says(wh)
     n.asked / n.t / RAD, n.nose / n.t / RAD, n.path / n.t / RAD, n.u / n.t, n.side / n.t)
 end
 
+-- ---- a medium speed in a wheelie -----------------------------------------------------------------------------------
+-- The throttle holds the nose up, so a wheelie gathers speed whether the rider wants it or not. With wheelie_hold_speed
+-- the throttle is for the balance alone: while a wheelie is on, the bike is pushed along its path towards one speed
+-- (wheelie_speed), back against the engine when it is faster and, on the throttle, a little forward when it is slower
+-- (a steep wheelie has next to no drive). Faster than that as the front comes up, it comes down to it gently. The brake
+-- still slows it. On all wheels, in the air, in a stoppie and in the game's own wheelie nothing is pushed.
+local PACE = {
+  DOWN = 4, UP = 2,       -- m/s2: how quickly it is brought down to that speed, and helped up to it
+  KP = 4, KI = 4,         -- 1/s, 1/s2
+  BACK = 13, ON = 3,      -- the most it is pushed back (a sanchez, wide open and slow, gains 9 to 13) and forward, m/s2
+  MOST = 0.4,             -- m/s in one frame
+  GAS = 0.15, GAS_TAU = 0.4,  -- "on the throttle": its mean over so many seconds, for a throttle worked in bursts
+  BAD_S = 1.5, REST_MS = 5000,
+}
+
+function PACE.tick(now, dt, car, throttle, brake)
+  local wh = S.wh
+  if not (cfg.wheelie_hold_speed and wh and wh.kind == "wheelie") or S.guide or S.noRot
+     or now < (S.paceRest or 0) then
+    S.pace = nil
+    return
+  end
+  local v = math.sqrt(S.vx * S.vx + S.vy * S.vy)
+  if S.inAir or v < 1.5 or dt <= 0 then return end
+  local goal = cfg.wheelie_speed / 3.6
+  local p = S.pace
+  if not p then
+    p = {ref = v, i = 0, gas = throttle, bad = 0}
+    S.pace = p
+  end
+  p.gas = p.gas + (throttle - p.gas) * math.min(1, dt / PACE.GAS_TAU)
+  -- the speed asked for just now: on its way to the goal, never behind a bike that gets there by itself
+  if p.ref > goal then p.ref = math.max(goal, math.min(p.ref, v + 1) - PACE.DOWN * dt)
+  elseif brake > 0.1 then p.ref = math.min(p.ref, v)
+  else p.ref = math.min(goal, math.max(p.ref + PACE.UP * dt, v)) end
+  p.ref = math.max(p.ref, math.min(goal, v - 1))
+  local on = p.gas > PACE.GAS and brake <= 0.1 and PACE.ON or 0
+  local e = p.ref - v
+  p.i = clamp(p.i + PACE.KI * e * dt, -PACE.BACK, on)
+  local a = clamp(PACE.KP * e + p.i, -PACE.BACK, on)
+  -- The watch: pushed back as hard as it may be and still much too fast, the pushes aren't doing what they are for (or
+  -- it is a steep way down). They rest, and the log says so.
+  p.bad = a <= -PACE.BACK and e < -3 and p.bad + dt or 0
+  if p.bad > PACE.BAD_S then
+    S.pace, S.paceRest = nil, now + PACE.REST_MS
+    if (S.paceSaid or 0) < 10 then
+      S.paceSaid = (S.paceSaid or 0) + 1
+      vh.log(string.format("%s: the medium speed isn't held (%.0f km/h, asked %.0f): its pushes rest for 5 s", TAG,
+        v * 3.6, p.ref * 3.6))
+    end
+    return
+  end
+  local dv = clamp(a * dt, -PACE.MOST, PACE.MOST)
+  if math.abs(dv) > 1e-4 then
+    -- (an impulse in the world's axes at its middle, scaled by its mass: it doesn't turn the bike)
+    try("ENTITY::APPLY_FORCE_TO_ENTITY_CENTER_OF_MASS", car, 1, {x = dv * S.vx / v, y = dv * S.vy / v, z = 0.0},
+      false, false, true, false)
+  end
+  -- what came of it once it was there, for the wheelie's line in the log
+  if p.ref == goal then
+    local n = wh.pace or {t = 0, v = 0, a = 0}
+    wh.pace = n
+    n.t, n.v, n.a = n.t + dt, n.v + v * dt, n.a + a * dt
+  end
+end
+
+-- ", asked for 60 km/h: ...", or nothing
+function PACE.says(wh)
+  local n = wh.pace
+  if not n or n.t < 0.3 then return "" end
+  return string.format(", asked for %.0f km/h: %.0f over %.1f s, pushed %+.1f m/s2", cfg.wheelie_speed,
+    n.v / n.t * 3.6, n.t, n.a / n.t)
+end
+
 -- ---- wheelies, stoppies and the balance dial -----------------------------------------------------------------------
 -- The dial's needle B runs from -1 (the front falling back down) through 0 (the dial's middle) to +1 (over the
 -- top). It runs away from the green spot by itself, quicker the further out it is and the longer the wheelie lasts,
@@ -610,9 +685,9 @@ local function wheelieEnd(now, how)
   local sign = wh.kind == "wheelie" and 1 or -1
   if (S.whSaid or 0) < 40 then
     S.whSaid = (S.whSaid or 0) + 1
-    vh.log(string.format("%s: %s %.1f s, %.0f m, highest %.0f degrees, ended: %s (needle %s)%s", TAG, wh.kind, wh.t,
+    vh.log(string.format("%s: %s %.1f s, %.0f m, highest %.0f degrees, ended: %s (needle %s)%s%s", TAG, wh.kind, wh.t,
       wh.dist, wh.top / RAD, how, wh.b and string.format("%+.2f", wh.b) or "not yet",
-      STEER.says(wh)))
+      STEER.says(wh), PACE.says(wh)))
   end
   WH.result(wh, now, how)
   if how == "loop" then
@@ -1475,7 +1550,7 @@ local function setUp(car, me)
   S.skip = kind == nil or v.skip
   S.wh, S.lift, S.setDown, S.hop, S.hopPush, S.loopOut = nil, nil, nil, nil, nil, nil
   S.prevO, S.w, S.vz, S.airSince = nil, {p = 0, y = 0, r = 0}, 0, nil
-  S.vx, S.vy, S.steer, S.steerRest = 0, 0, nil, nil
+  S.vx, S.vy, S.steer, S.steerRest, S.pace, S.paceRest = 0, 0, nil, nil, nil, nil
   S.pc, S.pcUsed, S.hag, S.restHag, S.quietUntil = nil, false, nil, nil, 0
   local hg = vh.store.get("hop", {})
   S.hopGain = type(hg) == "table" and name and type(hg[name]) == "number" and clamp(hg[name], 0.6, 1.6) or 1.0
@@ -1701,6 +1776,7 @@ local function tick(now)
     if cfg.wheelies then wheelieTick(now, dt, car, pad, throttle, brake) else S.wh, S.lift = nil, nil end
   end
   STEER.tick(now, dt, car, pad)
+  PACE.tick(now, dt, car, throttle, brake)
   C.wheelie = S.wh ~= nil
   if not S.pcUsed then S.pc = nil end
 
@@ -1733,6 +1809,9 @@ keys.on("key_lean_back", "lean back", nil, ridesOn)
 keys.on("key_lean_forward", "lean forward", nil, ridesOn)
 keys.on("key_hop", "hop", nil, function() return cfg.hop end)
 
+-- The setting that is the wheelie's angle on this bike (on a motorbike's, with none)
+function M.angleKey() return (S.kind or KIND.motorbike).bpKey end
+
 M.S, M.hopButton, M.keysSay = S, hopButton, KEYS.says
 
 -- What it is doing, for the menu, other mods and the offline tests: a copy, so nothing can change it from outside.
@@ -1744,6 +1823,7 @@ function M.state()
     spot = S.wh and S.wh.c, hold = S.wh and S.wh.hold, weight = S.wh and S.wh.weight,
     dial = S.wh and (S.wh.b or S.wh.upB), ideal = S.wh and S.wh.mid, target = S.pc and S.pc.target,
     keys = S.keys == true, lean = S.keyLean, steering = S.steer and S.steer.want,
+    pace = S.pace and S.pace.ref,
     guide = S.guide == true, level = cfg.wheelie_difficulty, assist = cfg.balance_assist,
     difficulty = cfg.balance_difficulty,
     hop = S.hop and S.hop.charge, hopGain = S.hopGain, groundGain = GROUND_GAIN,
