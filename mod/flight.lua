@@ -41,13 +41,15 @@ local KIND_NUMBER = {helicopter = 1, plane = 2}  -- (the plugin's)
 
 -- The picture's settings: {name here, helicopter's, plane's, least, most, the menu's step}
 local PICTURE = {
-  {"look", 9, -1, -5, 35, 1}, {"below", 9, 7, 0, 20, 1}, {"distance", 1.2, 1.15, 0.7, 2.5, 0.05},
+  {"look", 9, -4, -10, 35, 1}, {"below", 9, 8, 0, 20, 1}, {"distance", 1.2, 0.75, 0.5, 2.5, 0.05},
+  {"lens", 0, 12, -15, 25, 1},
   {"landing_look", 20, 9, -5, 50, 1}, {"landing_below", 11, 9, 0, 20, 1},
   {"landing_height", 40, 50, 2, 300, 5}, {"landing_speed", 25, 45, 1, 200, 5},
   {"fast_tilt", -2, 0, -20, 20, 1}, {"fast_distance", 1.15, 1.25, 1, 2, 0.05}, {"fast_lens", 5, 8, 0, 20, 1},
   {"fast_from", 30, 45, 0, 200, 5}, {"fast_full", 55, 90, 5, 300, 5},
-  {"climb", 25, 50, 0, 100, 5}, {"bank", 0, 15, 0, 100, 5}, {"smoothing", 1, 1, 0.4, 4, 0.2},
-  {"shake", 0, 0, 0, 100, 10},
+  {"climb", 25, 60, 0, 100, 5}, {"bank", 0, 40, 0, 100, 5}, {"smoothing", 1, 1, 0.4, 4, 0.2},
+  {"swing", 10, 50, 0, 100, 5},
+  {"fixed", 0, 0, 0, 1, 1}, {"height_lock", 100, 100, 0, 100, 5}, {"shake", 0, 0, 0, 100, 10},
 }
 local ROW = {}
 for _, p in ipairs(PICTURE) do ROW[p[1]] = p end
@@ -61,15 +63,16 @@ end
 local TOP = {duster = 53}
 
 -- Ready-made pictures: the settings each has of its own, {a helicopter's, a plane's}. "Normal" is the built-in one.
--- (Only Normal has been flown, in a plane.)
+-- (A plane's are unlike the game's own camera on purpose: that one is 16 to 20 m behind and some 12 degrees above.)
 local PRESETS = {
-  {"Close", {look = {8, -2}, below = {7, 5}, distance = {1.0, 1.0}}},
+  {"Close", {look = {8, -3}, below = {7, 7}, distance = {1.0, 0.6}, lens = {0, 15}, bank = {0, 50}}},
   {"Normal", {}},
-  {"Far", {look = {11, 1}, below = {8, 6}, distance = {1.6, 1.5}}},
-  {"Cinematic", {look = {5, -3}, below = {6, 4}, distance = {1.4, 1.35}, smoothing = {2.2, 2.2}, bank = {10, 35},
-    climb = {15, 35}, fast_lens = {8, 12}}},
+  {"Far", {look = {11, 3}, below = {8, 5}, distance = {1.6, 1.6}, lens = {0, 0}, bank = {0, 15}}},
+  {"Cinematic", {look = {5, -7}, below = {6, 10}, distance = {1.4, 1.5}, lens = {0, -12},
+    smoothing = {2.2, 2.2}, swing = {60, 60},
+    bank = {10, 35}, climb = {15, 35}, fast_lens = {8, 12}}},
 }
-local PRESET_KEYS = {"look", "below", "distance", "smoothing", "bank", "climb", "fast_lens"}
+local PRESET_KEYS = {"look", "below", "distance", "lens", "smoothing", "swing", "bank", "climb", "fast_lens"}
 local function presetValue(preset, kind, name)
   local own = preset[2][name]
   if own then return own[kind == "plane" and 2 or 1] end
@@ -90,11 +93,12 @@ local function acceptPicture(into, from, whose)
 end
 
 local cfg, extra
+local chosen  -- the air camera on or off by the menu's switch: a change of view (R1 + R3) isn't kept for the next time
 local base  -- the pictures before the menu's changes: what is the same there isn't kept
 
 -- What the player set: the settings file's over the built-in ones, and the menu's over both.
 local function loadSettings()
-  cfg = {camera = true, helicopter = builtIn("helicopter"), plane = builtIn("plane")}
+  cfg = {camera = true, first = false, helicopter = builtIn("helicopter"), plane = builtIn("plane")}
   extra = {}
   local t, whose = host.settings or {}, host.whose or "settings"
   if type(t.camera) == "boolean" then cfg.camera = t.camera
@@ -117,6 +121,7 @@ local function loadSettings()
     acceptPicture(cfg.helicopter, kept.helicopter, "the menu's, helicopter")
     acceptPicture(cfg.plane, kept.plane, "the menu's, plane")
   end
+  chosen = cfg.camera
 end
 
 -- ---- natives -------------------------------------------------------------------------------------------------------
@@ -171,6 +176,7 @@ local function sendPicture(kind)
     fast_look = c.look + c.fast_tilt, fast_back = c.fast_distance, fast_lens = c.fast_lens,
     fast_from = from, fast_full = math.max(full, from + 1),
     climb = c.climb / 100, climb_most = d and 15 or 8, bank = c.bank / 100, shake = c.shake / 100,
+    swing = c.swing / 100, lens = c.lens, fixed = c.fixed, loose = 1 - c.height_lock / 100,
     tilt_time = 0.25 * c.smoothing, place_time = 0.8 * c.smoothing,
   })
 end
@@ -179,7 +185,8 @@ local function sendState(now, height)
   S.saidAt = now
   emit("state", {
     kind = cfg.camera and KIND_NUMBER[S.kind] or 0,  -- (off: the plugin keeps out of the game)
-    on = cfg.camera and not S.aside and 1 or 0, look = S.look and 1 or 0, high = height or -1,
+    on = cfg.camera and not S.aside and 1 or 0, first = cfg.first and 1 or 0,
+    look = S.look and 1 or 0, high = height or -1,
     say = (now - S.pageAt < 300 or not S.status) and 1 or 0,
   })
 end
@@ -286,7 +293,7 @@ end
 local function keepMenu()
   if not S.saveMenuAt then return end
   S.saveMenuAt = nil
-  local kept = {camera = cfg.camera}
+  local kept = {camera = chosen}
   for kind in pairs(KIND_NUMBER) do
     kept[kind] = {}
     for _, p in ipairs(PICTURE) do kept[kind][p[1]] = cfg[kind][p[1]] ~= base[kind][p[1]] and cfg[kind][p[1]] or nil end
@@ -327,8 +334,22 @@ function M.range(name) local p = ROW[name] return p[4], p[5], p[6] end  -- least
 function M.switch(name, to)
   if to == nil or to == cfg[name] then return cfg[name] end
   cfg[name] = to
+  if name == "camera" then cfg.first, chosen = false, to end
   S.saveMenuAt = vh.ticks() + 1000
   return to
+end
+-- The view: 1 the air camera, 2 the game's own, 3 first person. TO: nil only asks. next: the one after, and its name.
+M.VIEWS = {"Air camera", "Normal camera", "First person"}
+function M.view(to)
+  local now = cfg.first and 3 or cfg.camera and 1 or 2
+  if not to or to == now then return now end
+  cfg.first, cfg.camera = to == 3, to ~= 2  -- (out of first person by the game's own button it is the air camera again)
+  S.saidAt = 0
+  return to
+end
+function M.nextView()
+  local to = M.view(M.view() % 3 + 1)
+  return to, M.VIEWS[to]
 end
 function M.reset()
   host.keep(nil)
@@ -353,6 +374,7 @@ function M.status(now)
   if S.plugin == false then return host.plugin .. " isn't loaded: the game's own camera", "bad" end
   if not S.flying then return "Get into a helicopter or a plane" end
   if not cfg.camera then return "Off: the game's own camera" end
+  if cfg.first then return "First person" end
   if S.why then return "Can't run: " .. S.why, "bad" end
   if S.aside then return "Your phone is out: the game's own camera" end
   if not S.status or now - S.statusAt > 1500 then return "Waiting for " .. host.plugin end
@@ -384,9 +406,12 @@ local function listen()
     end
     S.why = why
   end)
+
+  on("left", function() if cfg.first then M.view(1) end end)
 end
 
 function M.frame(now, pad)
+  if S.saveMenuAt and now >= S.saveMenuAt then keepMenu() end
   if S.flying then return flightFrame(now, pad) end
   if now < S.lookAt then return end
   S.lookAt = now + 250

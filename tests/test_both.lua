@@ -49,8 +49,15 @@ local function kick(w)
   w.step(5, 0)
 end
 
-local BIKES = {"akuma", "sanchez", "alvinov1", "nightblade2", "pulsebike", "ragno", "sfb1000", "sovereign107"}
+local BIKES = {"akuma", "sanchez", "alvinov1", "nightblade2", "pulsebike", "ragno", "sfb1000", "sovereign107", "nimbe", "aphid"}
 local QUADS = {"verus", "blazer", "blazer2", "blazer3", "blazer5"}
+
+test("a side-by-side is a car, whatever the game says of it: the key, never the kick", function()
+  local w = B.sim({name = "blast", gameSaysBike = true, config = B.BOTH})
+  getIn(w, w.bike)
+  local s = state()
+  eq(s.kind, "car") ok(not s.bike.kick, "no kick")
+end)
 
 test("every bike and quad, those Vice Shift took for cars too: a kick, never the key", function()
   for i, list in ipairs({BIKES, QUADS}) do

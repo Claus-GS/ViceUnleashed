@@ -5,7 +5,7 @@
 local M = {}
 
 local TAG = "ViceUnleashed"
-M.VERSION = "1.4.0"
+M.VERSION = "1.5.0"
 
 M.DEFAULTS = {
   -- the whole mod
@@ -59,6 +59,8 @@ M.DEFAULTS = {
   -- the air camera (helicopters and planes): what is set here goes over flight.lua's own values, and what the menu
   -- changes over both, under a key of its own in store.json
   air = {},
+  -- stunts in helicopters and planes: STUNT_TURN goes over stuntfly.lua's own values
+  stunts = true, stunt_limit = false, stunt_height = 60, stunt_turn = {}, key_stunt = "X",
   -- for reports
   record = false, debug = false, perf_log = false,
 }
@@ -86,6 +88,7 @@ M.RANGES = {
   rally_clock_x = {0, 0.9}, rally_clock_y = {0, 0.9}, rally_notes_x = {0.1, 0.9}, rally_notes_y = {0, 0.9},
   rally_call_lead = {1, 5}, rally_voice_volume = {0, 1}, rally_countdown = {3, 10}, rally_place_lift = {0, 2},
   rally_rival_pace = {1, 2}, rally_level = {1, 3},
+  stunt_height = {10, 500},
   dial_scale = {0.5, 2}, dial_x = {0.05, 0.95}, dial_y = {0.05, 0.95},
 }
 local WEATHER = {keep = true, sunny = true, clear = true, highpressure = true, mixed = true, fog = true,
@@ -101,7 +104,7 @@ local CHOICES = {units = {kmh = true, mph = true}, rally_call_order = {number = 
   rally_road_attack = setmetatable({random = true}, {__index = ROAD}),
   rally_road_rally = setmetatable({random = true}, {__index = ROAD})}
 local WHOLE = {"gears", "bike_gears", "panel_style", "neck_view", "wheelie_difficulty", "rally_hud", "rally_look",
-  "rally_call_lead", "rally_countdown", "rally_rival_pace", "rally_level"}
+  "rally_call_lead", "rally_countdown", "rally_rival_pace", "rally_level", "stunt_height"}
 
 -- What the menu changes and store.json keeps. Anything else in the store's "menu" is passed over.
 M.MENU_KEYS = {}
@@ -117,7 +120,8 @@ for k in ([[mod_on units ignition starter_sound ignition_off
   wheelies wheelie_guide wheelie_assist stoppie_assist wheelie_difficulty loop_out wheelie_steering hop hop_height
   hop_height_bicycle hop_height_quad gear_panel panel_style balance_dial wheelie_length
   pad_up pad_down pad_clutch pad_menu pad_view pad_toggle key_up key_down key_clutch key_menu key_view key_toggle
-  key_ignition key_lean_back key_lean_forward key_hop
+  key_ignition key_lean_back key_lean_forward key_hop key_stunt
+  stunts stunt_limit stunt_height
   rally_hud rally_hud_scale rally_notes rally_call_lead rally_call_order rally_voice rally_voice_headset
   rally_map_dots rally_drive_rally
   rally_drive_attack rally_countdown rally_repair_service rally_repair_start rally_restarts rally_auto_menu

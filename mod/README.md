@@ -5,7 +5,8 @@ camera and the in-car view of Vice Shift, the wheelies, the bunny hop and the ki
 championship and the pace notes of Vice Rally, and the air camera of Vice Flight. One menu, one plugin, and no part gets
 in another's way.
 
-This is version 1.4.0. It passes its offline tests and has been driven, ridden and flown in the game.
+This is version 1.5.0. It passes its offline tests. What is new in it, the stunts and the new air camera, has been flown as
+separate mods and not yet in here.
 
 ## What you need
 
@@ -25,8 +26,8 @@ This is version 1.4.0. It passes its offline tests and has been driven, ridden a
 
 | You get in or on | Engine | Gears | Wheelies, hop | Drift camera, in-car view |
 |---|---|---|---|---|
-| A car | **Turn the key**: left stick round half a circle | manual | never | yes |
-| A motorbike or a quad | **Kick it**: hold the throttle, left stick up, then flick it down | manual | yes | no |
+| A car or a side-by-side | **Turn the key**: left stick round half a circle | manual | never | yes |
+| A motorbike, a scooter or a quad | **Kick it**: hold the throttle, left stick up, then flick it down | manual | yes | no |
 | A bicycle | none | none | yes | no |
 | An electric car | the game's | none | never | yes |
 | Something with no doors that could be a buggy or a bike | the game starts it | manual | not until it leans like a bike | yes |
@@ -62,7 +63,7 @@ Check **What you need** above, then close the game.
 2. Put this one in:
 
    ```
-   install.bat -Mod path\to\ViceUnleashed-1.4.0.zip
+   install.bat -Mod path\to\ViceUnleashed-1.5.0.zip
    ```
 
 By hand: copy `asi\ViceUnleashed.asi` into the mods folder (the one with `ViceHook.dll`), and the folder
@@ -91,6 +92,8 @@ pick others.
 | Brake + left stick forward | brake + T | Stoppie |
 | Left stick flicked from bottom to top | B | Bunny hop |
 | **In both:** R1 held, then L1 | `key_toggle` | Automatic or manual |
+| **In an aircraft:** X held (A on an Xbox pad), left stick | X held (`key_stunt`), the stick or its keys | Stunts: back or forward flips, left or right rolls |
+| R1 held, then R3 | `key_view` | Next camera: the air camera, the game's own, first person |
 | **In a stage:** R1 + L3, held half a second | the menu | Back on the road (+10 s); in time attack, start again; in a recording, save it |
 
 The keys in `this type` have none until you give them one. Buttons and keys are changed in the menu, under
@@ -114,8 +117,7 @@ with R1 raise it too.
 - **Cars**: the key, gears, race mode, brakes and drifting.
 - **Bikes**: the kickstart, gears, wheelies, the hop.
 - **Rally**: stages, the championship, time attack, your own stages, and their settings.
-- **Aircraft**: the air camera for helicopters and planes, on or off, its presets, and how it sits for each of
-  the two.
+- **Aircraft**: the air camera for helicopters and planes, its presets, how it sits for each of the two, and the stunts.
 - **Camera**: the game's own, the drift camera or the in-car view. One at a time. While your phone is out, the game's
   own camera shows.
 - **Screen**: what is shown, km/h or mph, and how strong the pad buzzes.

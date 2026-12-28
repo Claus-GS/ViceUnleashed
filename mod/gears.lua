@@ -3550,6 +3550,7 @@ M.S, M.HAND, M.setOn, M.toUnits, M.unitName, M.camOff = S, HAND, setOn, toUnits,
 HAND.QUICK = {GRACE = 200, {combo = "view_combo"}, {combo = "toggle_combo"}}
 -- Does the player drive a car the cameras can show in? (The plugin makes the view, and keeps the button.)
 function HAND.viewCan()
+  if C.airView and C.airView.can() then return true end  -- (an aircraft has cameras of its own: air.lua)
   return cfg.mod_on and C.plugin == true and S.car ~= nil and S.ready == true and S.camOk == true and
          not S.twoWheels and not C.menuOpen and not C.paused
 end
@@ -3582,6 +3583,7 @@ HAND.CAMS = {"the game's own", "drift"}
 for i, v in ipairs(HAND.VIEWS) do HAND.CAMS[i + 2] = v[1]:lower() end
 function HAND.viewNow() return cfg.cam_inside and cfg.neck_view + 2 or cfg.drift_cam and 2 or 1 end
 function HAND.viewSwitch(how)
+  if C.airView and C.airView.can() then return C.airView.next(how) end
   local new = HAND.viewNow() % #HAND.CAMS + 1
   if new == 2 and HAND.oneWhy() then new = 3 end  -- (the drift camera can't be placed here: past it)
   HAND.viewTo(new)

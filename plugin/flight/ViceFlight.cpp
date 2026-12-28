@@ -20,14 +20,16 @@
 // Messages on ViceHook's event bus (angles in degrees, lengths in metres, times in seconds):
 //   Lua -> plugin  "viceflight:state"  {"kind": 1 a helicopter, 2 a plane, 0 not flying, "on": 1 = the camera wanted,
 //                                       "look": 1 = the player looks round, "high": over the ground (under 0: not
-//                                       known), "say": 1 = tell how it goes}, ten times a second
+//                                       known), "first": 1 = the game's first person wanted, "say": 1 = tell how it goes},
+//                                       ten times a second
 //                                       while he flies. When it stops, the game's own camera is back within a second or so.
 //   Lua -> plugin  "viceflight:set"    {"kind": 1 or 2, the names in onSet below}: the picture for that kind.
 //   Lua -> plugin  "viceflight:hello"  {} : asks for the next message.
-//   plugin -> Lua  "viceflight:plugin" {"version": 1, "build": "0.1.6"}
+//   plugin -> Lua  "viceflight:plugin" {"version": 1, "build": "0.3.0"}
 //   plugin -> Lua  "viceflight:flying" twice a second while "say" is on: {"ok": true, "frames", "placed", "share",
 //                                       "low", "fast", "speed", "us", "most", "why"} or {"ok": false, "why": "..."}
 //   plugin -> Lua  "viceflight:landed" the flight in numbers, once it is over
+//   plugin -> Lua  "viceflight:left"   {} : the first person asked for was left some other way (the game's own button)
 //
 // Inside a bigger mod's plugin (ViceFlight.h) its build may name these two: the DLL, for the log, and what the messages
 // begin with, so that a separate Vice Flight that is still there isn't spoken to.
@@ -86,6 +88,7 @@ using UnloadHandlerRegisterFn = void (*)(HMODULE, void (*)());
 using HookVersionFn = uint32_t (*)();
 using GameBaseFn = void* (*)();
 using MemReadFn = BOOL (*)(const void*, void*, size_t);
+using MemWriteFn = BOOL (*)(void*, const void*, size_t);
 using GameVersionFn = uint32_t (*)();
 using GameBuildNameFn = int (*)(char*, int);
 
@@ -102,6 +105,7 @@ UnloadHandlerRegisterFn pUnloadHandlerRegister;
 HookVersionFn pHookVersion;
 GameBaseFn pGameBase;
 MemReadFn pMemRead;
+MemWriteFn pMemWrite;
 GameVersionFn pGameVersion;
 GameBuildNameFn pGameBuildName;
 
@@ -213,7 +217,7 @@ constexpr size_t kLens = 0x50;                 // in a frame, after the pose: th
 constexpr size_t kBody = 0x40;                 // in a CVehicle: its pose
 constexpr uintptr_t kGuidToVehicle = 0x004372D0;
 constexpr uintptr_t kViewState = 0x05047900, kViewStateVtable = 0x065B7D70;
-constexpr size_t kViewMode = 0x98;             // int32: 0 third person, 2 first person
+constexpr size_t kViewMode = 0x98, kViewRequest = 0xA8;  // int32: 0 third person, 2 first person, -1 none
 constexpr uintptr_t kGameMs = 0x0ABBEF40, kGameStep = 0x0ABBEF4C;  // the game's timer, and this frame's length on it (s)
 
 #define VF_MS_ABI __attribute__((ms_abi))  // (the game's calling convention; the tests run this on Linux)
@@ -283,7 +287,7 @@ std::atomic<ULONGLONG> g_stateAt{0}, g_driftAt{0};  // when the mod last spoke; 
 std::atomic<uint8_t*> g_craft{nullptr};             // the CVehicle the player flies, from the script thread
 std::atomic<ULONGLONG> g_craftAt{0};                // when that was last looked up
 std::atomic<bool> g_first{false};                   // the game is in first person
-std::atomic<bool> g_fed{false};                     // our camera came back in as the game's own: not again this load
+std::atomic<bool> g_fed{false};                     // our camera came back in as the game's own: not again this flight
 constexpr ULONGLONG kVouchMs = 200;                 // looked up no longer ago than this: it is there
 
 // Why a frame was left as the game made it. The words are in kWhy; the numbers are the tally's.
@@ -587,7 +591,7 @@ double field(const char* json, const char* key, double fallback) {
     return end != p + strlen(k) && std::isfinite(v) ? v : fallback;
 }
 
-std::atomic<bool> g_say{false};
+std::atomic<bool> g_say{false}, g_wantFirst{false};
 std::atomic<int> g_kind{0};
 
 void sayHello() {
@@ -611,6 +615,7 @@ void onState(const char*, const char* json, void*) {
     if (!w.kind) w.set = g_word.set;  // (on the way out the picture stays the one it was)
     g_word = w;
     g_wordLock.clear(std::memory_order_release);
+    g_wantFirst = w.kind && field(json, "first", 0) > 0;
     g_kind = w.kind, g_say = field(json, "say", 0) > 0;
     g_stateAt.store(GetTickCount64(), std::memory_order_relaxed);
 }
@@ -633,7 +638,8 @@ void onSet(const char*, const char* json, void*) {
     number(s.fastFrom, "fast_from", 0, 300), number(s.fastFull, "fast_full", 1, 400);
     number(s.climb, "climb", 0, 1), number(s.climbMost, "climb_most", 0, 30, kDeg);
     number(s.bank, "bank", 0, 1);
-    number(s.shake, "shake", 0, 1);
+    number(s.shake, "shake", 0, 1), number(s.swing, "swing", 0, 1);
+    number(s.lens, "lens", -20, 30), number(s.fixed, "fixed", 0, 1), number(s.loose, "loose", 0, 1);
     number(s.tiltTime, "tilt_time", 0.05f, 3), number(s.placeTime, "place_time", 0.1f, 5);
     g_set[kind - 1] = s;
     while (g_wordLock.test_and_set(std::memory_order_acquire)) {}
@@ -649,15 +655,66 @@ void onDriftCam(const char*, const char* json, void*) {
 
 // ---- the script ----------------------------------------------------------------------------------------------------
 
-// The view: true in first person. False when it can't be told, as while the game loads.
-bool firstPerson() {
+// The game's component that holds the view, and which it is in: third person, first person. Null when it can't be told, as
+// while the game loads.
+constexpr int32_t kThird = 0, kFirst = 2, kNoRequest = -1;
+uint8_t* viewIn(int32_t& mode) {
     auto* base = static_cast<uint8_t*>(pGameBase());
     auto* view = reinterpret_cast<uint8_t* (*)()>(base + kViewState)();
     static Peek atKind, atMode;
     uint64_t vtable = 0;
-    int32_t mode = 0;
     return view && peek(atKind, view, &vtable, 8) && vtable == reinterpret_cast<uint64_t>(base + kViewStateVtable) &&
-           peek(atMode, view + kViewMode, &mode, 4) && mode == 2;
+           peek(atMode, view + kViewMode, &mode, 4) ? view : nullptr;
+}
+bool firstPerson() {
+    int32_t mode = kThird;
+    return viewIn(mode) && mode == kFirst;
+}
+
+// First person when the mod wants it, as ViceUnleashed does it in cars: the component takes a request each frame. To give
+// it back third person is asked for until it is there, and then the request it had before is put back: with "no request"
+// alone the game stays where it is. If the player goes back to third person with the game's own button, that counts.
+struct View {  // (script thread)
+    bool ours = false, there = false, left = false;
+    int32_t was = kNoRequest;
+    ULONGLONG backBy = 0, goneAt = 0;
+} g_viewing;
+void request(uint8_t* view, int32_t mode) {
+    int32_t now;
+    static Peek at;
+    if (peek(at, view + kViewRequest, &now, 4) && now != mode) pMemWrite(view + kViewRequest, &mode, 4);
+}
+void viewTick(ULONGLONG now, bool flying) {
+    View& v = g_viewing;
+    const bool asked = flying && g_wantFirst.load() && pMemWrite;
+    if (!asked) v.left = false;
+    if (!(asked && !v.left) && !v.ours) return;  // (nearly always)
+    int32_t mode = kThird;
+    uint8_t* const view = viewIn(mode);
+    if (asked && !v.left) {
+        if (!view) return;
+        if (!v.ours) {
+            static Peek at;
+            int32_t was = kNoRequest;
+            peek(at, view + kViewRequest, &was, 4);
+            v.was = was == kThird || was == kFirst ? kNoRequest : was;
+            v.ours = true, v.there = false, v.goneAt = 0;
+        }
+        v.backBy = 0;
+        if (mode == kFirst) v.there = true, v.goneAt = 0;
+        else if (v.there && !v.goneAt) v.goneAt = now;
+        if (v.goneAt && now - v.goneAt > 300) {
+            v.left = true;
+            pEmit(VF_EVENTS "left", "{}");
+        } else {
+            return request(view, kFirst);
+        }
+    }
+    if (!v.backBy) v.backBy = now + 3000;
+    if (view && mode != kThird && now < v.backBy) return request(view, kThird);
+    if (!view && now < v.backBy) return;
+    if (view) request(view, v.was);
+    v.ours = false, v.backBy = 0;
 }
 
 struct Flight {  // (script thread)
@@ -702,13 +759,13 @@ void flyTick(ULONGLONG now) {
         }
         g_first.store(body && firstPerson(), std::memory_order_relaxed);
     }
-    if (body && !g_flight.on) g_tally.clear(), g_flight.on = true;
+    if (body && !g_flight.on) g_tally.clear(), g_flight.on = true, g_fed = g_flight.saidFed = false;
     if (!body) land();
     g_craftAt.store(now, std::memory_order_relaxed);
     g_craft.store(body, std::memory_order_release);
     if (g_fed.load(std::memory_order_relaxed) && !g_flight.saidFed) {
         g_flight.saidFed = true;
-        log("the game took the air camera's place as its own: stood down until the game is started again (tell the "
+        log("the game took the air camera's place as its own: stood down for this flight (tell the "
             "author: this build works differently from what is known)");
     }
     if (!g_say.load() || now - g_flight.saidAt < 500) return;
@@ -744,7 +801,11 @@ void unhook() {
     Sleep(30);
 }
 // Runs on the script thread just before a plugin reload unloads this module.
-void onUnload() { unhook(); }
+void onUnload() {
+    int32_t mode;
+    if (g_viewing.ours) if (uint8_t* const view = viewIn(mode)) request(view, g_viewing.was);
+    unhook();
+}
 
 // One look at things; how long to wait for the next. The pause menu and the map hold the game's scripts, this one and the
 // mod's: after a gap the mod gets a second to speak again before the flight counts as over, or the picture would jump to
@@ -760,10 +821,12 @@ DWORD scriptTick(ULONGLONG now) {
             for (const char* e : {"viceunleashed:chase", "viceshift:chase"}) pSubscribe(g_module, e, onDriftCam, nullptr);
         }
         flyTick(now);
+        viewTick(now, g_flight.on);
         return 50;
     }
     land();
-    return 100;  // not flying: ten looks a second at one number
+    viewTick(now, false);
+    return g_viewing.ours ? 50 : 100;  // not flying: ten looks a second at one number
 }
 
 void scriptMain() {
@@ -797,6 +860,7 @@ bool resolve() {
     pHookVersion = reinterpret_cast<HookVersionFn>(get("getHookVersion"));
     pGameBase = reinterpret_cast<GameBaseFn>(get("getGameBase"));
     pMemRead = reinterpret_cast<MemReadFn>(get("memRead"));
+    pMemWrite = reinterpret_cast<MemWriteFn>(get("memWrite"));
     pGameVersion = reinterpret_cast<GameVersionFn>(get("getGameVersion"));
     pGameBuildName = reinterpret_cast<GameBuildNameFn>(get("getGameBuildName"));
     if (HMODULE k32 = GetModuleHandleW(L"kernel32.dll"))

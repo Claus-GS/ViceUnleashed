@@ -79,9 +79,13 @@ second through a long corner and the camera swings out with the car while the sc
 I didn't really like the game's own camera for these, and I wanted to be able to adjust it. So I made one you can set up the
 way you like.
 
-It's on when you install the mod. If you prefer the game's camera, turn off **Air camera** on the **Aircraft** page of the
-menu. Planes and helicopters have separate settings, and there are four presets if you don't want to go through the
+It's on when you install the mod. If you prefer the game's camera, set **Camera** to **Game's own** on the **Aircraft** page
+of the menu. R1 + R3 goes through my camera, the game's own and first person while you fly. Planes and helicopters have separate settings, and there are four presets if you don't want to go through the
 sliders.
+
+You can do **stunts** too: hold X (A on an Xbox pad) and move the left stick. Back is a backflip or a loop, forward a
+frontflip, left and right a roll. Let go and you're flying normally again. If you don't want them to start near the ground,
+turn on **Starting height limit** and set the height. Go up to 150 m or more for the first ones.
 
 ## Why it's all one mod
 
@@ -100,6 +104,7 @@ fixed the annoying stuff:
 
 | Version | Date | What's new |
 |---|---|---|
+| 1.5.0 | 28 December 2026 | Stunts in helicopters and planes, a steadier air camera with first person on R1 + R3, and side-by-sides and scooters taken for what they are |
 | 1.4.0 | 27 December 2026 | Rally stages: the time of day, a road that is dry, damp, wet or soaked whatever the weather, and the camera can be changed in a stage |
 | 1.3.0 | 27 December 2026 | Circle and Square work on the game's race screens and in the map, R1 goes to the game at once again, and a headset sound for the co-driver |
 | 1.2.0 | 26 December 2026 | Bikes and quads turn in a wheelie |
@@ -164,7 +169,7 @@ scores from them aren't carried over.
 (see below), then:
 
 ```
-install.bat -Mod path\to\ViceUnleashed-1.4.0.zip
+install.bat -Mod path\to\ViceUnleashed-1.5.0.zip
 ```
 
 `install.bat -RemoveMod viceunleashed` takes it out again. An update keeps what you set in the menu; `config.lua` is
@@ -177,15 +182,15 @@ replaced, so copy any edits you made to it first.
 - the `scripts\viceunleashed` folder into that mods folder's `scripts` folder, so you end up with
   `mods\scripts\viceunleashed\main.lua`.
 
-Start the game. `ViceHook.log` in the mods folder should soon have a line that says `ViceUnleashed.asi: 1.4.0 loaded` and
-one that says `ViceUnleashed 1.4.0 loaded`.
+Start the game. `ViceHook.log` in the mods folder should soon have a line that says `ViceUnleashed.asi: 1.5.0 loaded` and
+one that says `ViceUnleashed 1.5.0 loaded`.
 
 ## What starts how
 
 | You get in or on | Engine | Gears | Wheelies, hop | Drift camera, in-car view |
 |---|---|---|---|---|
-| A car | **Turn the key**: left stick round half a circle | manual | never | yes |
-| A motorbike or a quad | **Kick it**: hold the throttle, left stick up, then flick it down | manual | yes | no |
+| A car or a side-by-side | **Turn the key**: left stick round half a circle | manual | never | yes |
+| A motorbike, a scooter or a quad | **Kick it**: hold the throttle, left stick up, then flick it down | manual | yes | no |
 | A bicycle | none | none | yes | no |
 | An electric car | the game's | none | never | yes |
 | Something with no doors that could be a buggy or a bike | the game starts it | manual | not until it leans like a bike | yes |
@@ -214,6 +219,8 @@ menu says what it was taken for. If it is ever wrong, put the name from `ViceHoo
 | Brake + left stick forward | brake + T | Stoppie |
 | Left stick flicked from bottom to top | B | Bunny hop |
 | **In both:** R1 held, then L1 | `key_toggle` | Automatic or manual |
+| **In an aircraft:** X held (A on an Xbox pad), left stick | X held (`key_stunt`), the stick or its keys | Stunts: back or forward flips, left or right rolls |
+| R1 held, then R3 | `key_view` | Next camera: the air camera, the game's own, first person |
 | **In a stage:** R1 + L3, held half a second | the menu | Back on the road (+10 s); in time attack, start again; in a recording, save it |
 
 The keys in `this type` have none until you give them one. Buttons and keys are changed in the menu, under
@@ -242,7 +249,8 @@ with R1 raise it too.
 - **Cars**: the key, gears, race mode, brakes and drifting.
 - **Bikes**: the kickstart, gears, wheelies, the hop.
 - **Rally**: stages, the championship, time attack, your own stages, and their settings.
-- **Aircraft**: the camera for helicopters and planes. Four presets, and settings of their own for each of the two.
+- **Aircraft**: the camera for helicopters and planes, with four presets and settings of their own for each of the two, and
+  the stunts.
 - **Camera**: the game's own, the drift camera or the in-car view. One at a time. While your phone is out, the game's
   own camera shows.
 - **Screen**: what is shown, km/h or mph, and how strong the pad buzzes.

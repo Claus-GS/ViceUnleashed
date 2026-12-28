@@ -224,7 +224,8 @@ return {
                              -- with + between them (ls+rs: both sticks clicked in), or "" for none
   pad_view = "rb+rs",        -- the next camera: hold R1, then click the right stick (R3). It goes through the
                              -- game's own, the drift camera, the driver's seat, the hood and the bumper, and round
-                             -- again, while you drive. R1 first: R3 alone looks behind.
+                             -- again, while you drive; in an aircraft through the air camera, the game's own and
+                             -- first person. R1 first: R3 alone looks behind.
                              -- Other buttons with + between them (the last one is the one to press), or "" for none.
                              -- (Neither this nor the next one works in a rally stage)
   key_view = "",             -- a key for the same, if you want one (HOME, ...)
@@ -300,8 +301,26 @@ return {
   air = {
     -- camera = false,       -- the game's own camera
     -- helicopter = {look = 9, below = 9, distance = 1.2},   -- degrees down, degrees the aircraft is under the middle,
-    -- plane = {look = -1, below = 7, distance = 1.15},       -- times as far back as the game's own
+    -- plane = {look = -4, below = 8, distance = 0.75,       -- times as far back as the game's own,
+    --   lens = 12,          -- degrees wider than the game's lens,
+    --   swing = 50,         -- how far the view falls behind (0 %: hardly, 100 %: loose),
+    --   fixed = 0,          -- 1: bolted to the aircraft, the horizon turns with every move,
+    --   height_lock = 100}, -- 100 %: the aircraft keeps its height in the picture; lower: it rises and sinks in it
     -- extra_helicopters = {"name"}, extra_planes = {"name"},  -- aircraft from other mods (ViceHook.log names them)
+  },
+
+  -- Stunts: hold X (A on an Xbox pad) in a plane or a helicopter and move the left stick. Back is a backflip or a loop,
+  -- forward a frontflip, left and right a roll. Let go and the aircraft is yours again; a helicopter comes upright.
+  stunts = true,             -- false: none
+  stunt_limit = false,       -- true: no stunt begins below the height under it. false: at any height, in the air
+  stunt_height = 60,         -- metres above the ground, 10 to 500. A helicopter loses 30 to 60 m in a flip or a roll
+  key_stunt = "X",           -- the same on the keyboard, "" for none
+  stunt_turn = {             -- (only here, not in the menu)
+    -- helicopter_flip = 100, helicopter_roll = 90, plane_loop = 75, plane_roll = 130,  -- degrees a second at most
+    -- smoothness = 1,       -- how gently a turn begins and ends: 0.5 is quicker, 2 is heavier
+    -- invert_pitch = false, -- true: stick forward lifts the nose during a stunt
+    -- finish_flip = true,   -- a helicopter let go upside down comes round to upright by itself
+    -- hold_height = true,   -- a helicopter sinks only so fast while it is upside down
   },
 
   -- ==== FOR REPORTS =================================================================================================

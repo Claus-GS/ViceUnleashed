@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.5.0
+
+- **Stunts in helicopters and planes.** Hold X (A on an Xbox pad, X on the keyboard) and move the left stick: back is a
+  backflip or a loop, forward a frontflip, left and right a roll. Let go and it flies as it always does; a helicopter that
+  is upside down comes round to upright by itself. **Aircraft** in the menu has the switch.
+- **Starting height limit**, off at first: stunts work at any height in the air for as long as X is held. Switched on, no
+  stunt begins below the height you set under it (10 to 500 m).
+- **A new air camera.** It hangs on the aircraft and no longer on the game's own camera, which falls behind and swings back.
+  In a loop, a roll or a climb straight up it goes round with the aircraft and keeps its distance, upside down and all.
+- **Free or fixed**: a level horizon, or a camera bolted to the aircraft. New too: **Swing**, **Height lock** and
+  **Wider lens**. Planes and helicopters each have their own, and every row says what it does.
+- **A plane's camera sits low and close now**, with a wider lens and a horizon that leans into turns. A plane's look,
+  height and distance set before start anew, once.
+- **R1 + R3 in an aircraft** goes through the air camera, the game's own and first person. It is for the moment: the next
+  start has the air camera again, unless you pick the game's own in the menu.
+- **Side-by-sides are cars** (the Blast): the key and the car cameras in place of the kickstart. **The Nimbe scooter and the
+  Aphid are motorbikes**, with gears and the kickstart; the mod took them for bicycles.
+- A separate Vice Flight or Vice Stunts has to come out: these rest while the other is there.
+- The stunts and the camera were flown as separate test mods first, the stunts in a helicopter only. Put together as they
+  are here, they have only been through the offline tests, and so have the side-by-side and the scooters.
+
 ## 1.4.0
 
 - **Time of day** for rally stages, under **Start**: dawn to night, or random. The clock stands still while the stage is

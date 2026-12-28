@@ -292,7 +292,7 @@ end)
 
 -- (Both views are the plugin's since 1.6.0: without it, or with an older one, the game's own camera shows.)
 test("an older ViceUnleashed.asi, and none at all: the game's own camera, and the log says why, once", function()
-  local w = start(nil, {pluginJson = '{"version":2,"build":"1.4.0","hooked":true}'})
+  local w = start(nil, {pluginJson = '{"version":2,"build":"1.5.0","hooked":true}'})
   drive(w, 400)
   ok(not w.camOn() and w.starts() == 0, "neither view: the game's own camera")
   eq(#w.st.cams, 0, "and no script camera")

@@ -24,6 +24,7 @@ local C = {
   padKind = nil,    -- which pad it is, from the plugin: 1 Xbox, 2 PlayStation, 3 another
   staging = false,  -- (the rally side: a stage or a recording is on, from the way to its start to the finish)
   drive = nil,      -- the cars' half: the speed cap and the gear, for the plugin
+  airView = nil,    -- the air camera's side: can() its views be changed now, next(how) goes on to the next one
   rev = 0,          -- goes up when a vehicle turns out to be of another kind than was thought
 }
 local TAG = C.TAG
@@ -150,13 +151,13 @@ local function set(list)
 end
 -- The models' names, from ViceHook's spawn lists (GTA VI 1.0.2.1). One list for the whole mod: with two, a bike that
 -- was missing from one of them was a bike to one mod and a car to the other, and got the kick and the key at once.
-local BICYCLES = set("aphid bmx cruiser crusher eboost erode lombike nimbe scorcher tribike")
-local MOTORBIKES = set([[akuma alvinov1 avarus bagger bati bati2 bf400 carbonrs chimera cliffhanger daemon daemon2
-  defiler diablous diablous2 double enduro esskey faggio faggio2 faggio3 fcr fcr2 gargoyle hakuchou hakuchou2 hexer
-  innovation lectro manchez manchez2 manchez3 nemesis nightblade nightblade2 pcj powersurge pulsebike ragno ratbike
-  reever rrocket ruffian sanchez sanchez2 sanctus sfb1000 shinobi shotaro sovereign sovereign107 stryder thrust vader
-  vindicator vortex wolfsbane zombiea zombieb]])
-local QUADS = set("blast blazer blazer2 blazer3 blazer4 blazer5 verus")
+local BICYCLES = set("bmx cruiser crusher eboost erode lombike scorcher tribike")
+local MOTORBIKES = set([[akuma alvinov1 aphid avarus bagger bati bati2 bf400 carbonrs chimera cliffhanger daemon
+  daemon2 defiler diablous diablous2 double enduro esskey faggio faggio2 faggio3 fcr fcr2 gargoyle hakuchou hakuchou2
+  hexer innovation lectro manchez manchez2 manchez3 nemesis nightblade nightblade2 nimbe pcj powersurge pulsebike ragno
+  ratbike reever rrocket ruffian sanchez sanchez2 sanctus sfb1000 shinobi shotaro sovereign sovereign107 stryder thrust
+  vader vindicator vortex wolfsbane zombiea zombieb]])
+local QUADS = set("blazer blazer2 blazer3 blazer4 blazer5 verus")
 -- boats, aircraft, trains and what else is no car and no bike: the mod leaves them alone
 local OTHER = set([[mobilityscooter wheelchair
   cretacean fortune hemming inflatableflamingo inflatabletowring kayak marquis bombora dinghy lurepredator skivvy tao
@@ -165,9 +166,15 @@ local OTHER = set([[mobilityscooter wheelchair
   216cstreamer buzzard cargobob crake dodo duster duster2 dzy dzy200 dzy80 jet jet2 lazer mallard mammatus maverick
   nimbus polmav seasparrow shamal supervolito swift valkyrie volatus
   airmule freight freightcar freightgrain metromule metrotrain2 tankercar train traincar2]])
-local CARS = {}
+-- side-by-sides: a steering wheel, two seats next to each other and no doors
+local CARS = set("blast")
 for list, names in pairs({[MOTORBIKES] = cfg.bike_models, [QUADS] = cfg.quad_models, [CARS] = cfg.car_models}) do
-  for _, n in ipairs(names) do if type(n) == "string" then list[n:lower()] = true end end
+  for _, n in ipairs(names) do
+    if type(n) == "string" then
+      if list ~= CARS then CARS[n:lower()] = nil end  -- (the player's word goes over the mod's)
+      list[n:lower()] = true
+    end
+  end
 end
 -- (an aircraft the air camera is told of is no car either)
 for _, list in ipairs({"extra_helicopters", "extra_planes"}) do
@@ -766,7 +773,15 @@ function C.lookForOld(now)
   if looks >= 30 or now - lookAt < 2000 then return end
   looks, lookAt = looks + 1, now
   local ok, list = pcall(vh.imports)
-  if ok and type(list) == "table" and list["vice-throttle"] then oldThere() end
+  if not ok or type(list) ~= "table" then return end
+  if list["vice-throttle"] then oldThere() end
+  -- (a separate Vice Stunts says nothing of itself. With two of them each push on the aircraft would be made twice)
+  if list["vice-stunts"] and not C.stuntsTwice then
+    C.stuntsTwice = true
+    vh.log(TAG .. ": Vice Stunts is installed too. It is built in here, and rests until the other is taken out " ..
+      "(the folder scripts\\vice-stunts) and the game is started again")
+    C.note("Vice Stunts is built into " .. TAG .. ": take the separate one out")
+  end
 end
 for prefix, words in pairs(RIVAL_WORDS) do
   for _, word in ipairs(words) do

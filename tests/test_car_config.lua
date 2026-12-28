@@ -177,10 +177,10 @@ end)
 test("the first run of another version takes nothing for an edit: an update's zip brings its own config.lua",
   function()
   local w = first(H.with({gears = 7}),
-    '{"menu":{"gears":8,"_file":{"gears":"n:5"},"_version":"1.5.0"}}')
+    '{"menu":{"gears":8,"_file":{"gears":"n:5"},"_version":"9.9.9"}}')
   ok(w.logged("8 gears"), "the menu's eight, though the file says another thing than it did")
   ok(not w.logged("was changed since"), "no edit taken")
-  ok(w.store():find('"gears":"n:7"', 1, true) and not w.store():find('"_version":"1.5.0"', 1, true),
+  ok(w.store():find('"gears":"n:7"', 1, true) and not w.store():find('"_version":"9.9.9"', 1, true),
     "what the file says now is noted, under this version: " .. w.store())
   -- from here an edit is told
   local w2 = again(w, H.with({gears = 4}))

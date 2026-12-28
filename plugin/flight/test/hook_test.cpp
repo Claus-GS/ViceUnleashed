@@ -97,6 +97,7 @@ static BOOL fakeMemRead(const void* at, void* out, size_t n) {
     if (!at || (g_craftGone && at == g_vehicle + kBody)) return FALSE;
     return memcpy(out, at, n), TRUE;
 }
+static BOOL fakeMemWrite(void* at, const void* from, size_t n) { return memcpy(at, from, n), TRUE; }
 static BOOL fakePages(HANDLE, PVOID info, DWORD bytes) {
     auto* ws = static_cast<PSAPI_WORKING_SET_EX_INFORMATION*>(info);
     for (DWORD i = 0; i < bytes / sizeof(*ws); i++)
@@ -109,10 +110,11 @@ static const char* g_name = "Xbox Series 1.0.2.1";
 static uint32_t fakeVersion() { return g_stamp; }
 static int fakeBuildName(char* out, int cap) { return snprintf(out, static_cast<size_t>(cap), "%s", g_name); }
 static std::string g_logged, g_hello, g_flying, g_landed;
-static int g_landings;
+static int g_landings, g_left;
 static BOOL fakeEmit(const char* name, const char* json) {
     if (!strcmp(name, "viceflight:plugin")) g_hello = json;
     if (!strcmp(name, "viceflight:flying")) g_flying = json;
+    if (!strcmp(name, "viceflight:left")) g_left++;
     if (!strcmp(name, "viceflight:landed")) g_landed = json, g_landings++;
     return TRUE;
 }
@@ -246,7 +248,7 @@ int main() {
     put(kDirector, reinterpret_cast<uint64_t>(g_director));
     const uint64_t vtable = reinterpret_cast<uint64_t>(g_image + kViewStateVtable);
     memcpy(g_view, &vtable, 8);
-    pMemRead = fakeMemRead, pGameBase = fakeBase;
+    pMemRead = fakeMemRead, pMemWrite = fakeMemWrite, pGameBase = fakeBase;
     pGameVersion = fakeVersion, pGameBuildName = fakeBuildName, pEmit = fakeEmit, pLog = fakeLog, pPages = fakePages;
     pInit = fakeInit, pPush = fakePush, pCall = fakeCall, pSubscribe = fakeSubscribe;
 
@@ -368,7 +370,8 @@ int main() {
             const Vec now = between(c.game.at, reinterpret_cast<Pose*>(g_frame)->at);
             jump = std::max(jump, airfx::length(now - was)), was = now;
         }
-        CHECK(jump < 0.15f && c.untouched(), "another camera blended in: ours eases out with it (%.3f m a frame at most)", jump);
+        // (for the first frame or two it isn't known to be another's: ours stays put while that one goes its 0.25 m)
+        CHECK(jump < 0.25f + 0.1f && c.untouched(), "another camera blended in: ours eases out with it (%.3f m a frame at most)", jump);
         c.leaves = 0;
         c.fly(4, 28);
     }
@@ -384,6 +387,29 @@ int main() {
         memcpy(g_view + kViewMode, &third, 4);
         c.fly(4, 28);
         CHECK(!c.untouched(), "third person again: placed again");
+        // first person asked for by the mod, given back, and left by the player
+        const auto mode_ = [](int32_t m) { memcpy(g_view + kViewMode, &m, 4); };
+        const auto asked = [] { int32_t r; memcpy(&r, g_view + kViewRequest, 4); return r; };
+        const int32_t none = -1;
+        memcpy(g_view + kViewRequest, &none, 4);
+        c.fly(0.2, 28);
+        CHECK(asked() == -1, "the view isn't touched while nobody asks");
+        c.extra = ",\"first\":1";
+        c.fly(0.3, 28);
+        CHECK(asked() == 2, "first person asked for");
+        mode_(2), c.fly(0.5, 28);
+        CHECK(asked() == 2 && c.untouched(), "and held");
+        c.extra.clear(), c.fly(0.3, 28);
+        CHECK(asked() == 0, "no longer wanted: third person asked for");
+        mode_(0), c.fly(0.3, 28);
+        CHECK(asked() == -1, "and once it is there the request is as it was");
+        c.extra = ",\"first\":1", c.fly(0.3, 28), mode_(2), c.fly(0.3, 28), mode_(0);
+        c.fly(0.2, 28);
+        CHECK(asked() == 2, "out of it for a moment: still asked for");
+        c.fly(0.5, 28);
+        CHECK(asked() == -1 && g_left == 1, "left by the player: let go of, and said");
+        c.extra.clear(), c.fly(4, 28);
+        CHECK(!c.untouched(), "and the air camera is back");
     }
     for (const char* e : {"viceunleashed:chase", "viceshift:chase"}) {
         CHECK(told(e, "{\"on\":0}"), "the drift camera's word is listened to");
@@ -448,20 +474,20 @@ int main() {
     // ---- a plane, its landing, the settings, the lens
     c.kind = 2, c.z = 400;
     c.fly(8, 95);
-    CHECK(near_(c.shows().pitch, kDeg, 0.2f * kDeg) && near_(c.lens(), 57.6f, 0.1f), "a plane at full speed: %.1f down, the lens %.1f",
+    CHECK(near_(c.shows().pitch, 4 * kDeg, 0.2f * kDeg) && near_(c.lens(), 69.6f, 0.1f), "a plane at full speed: %.1f down, the lens %.1f",
           -c.shows().pitch / kDeg, c.lens());
     c.bank = 40 * kDeg;
     c.fly(4, 60);
-    CHECK(near_(c.shows().roll, 6 * kDeg, 0.1f * kDeg), "banked 40: the horizon keeps %.1f", c.shows().roll / kDeg);
+    CHECK(near_(c.shows().roll, 16 * kDeg, 0.1f * kDeg), "banked 40: the horizon keeps %.1f", c.shows().roll / kDeg);
     c.bank = 0;
-    onSet("viceflight:set", "{\"kind\":2,\"look\":12,\"below\":3,\"back\":1,\"fast_lens\":0,\"bank\":99,\"climb\":\"x\"}", nullptr);
+    onSet("viceflight:set", "{\"kind\":2,\"look\":12,\"below\":3,\"back\":1,\"lens\":0,\"fast_lens\":0,\"bank\":99,\"climb\":\"x\"}", nullptr);
     c.fly(6, 45);
     CHECK(near_(c.shows().pitch, -12 * kDeg, 0.2f * kDeg) && near_(c.shows().below, 3 * kDeg, 0.2f * kDeg) && c.lens() == c.camLens,
           "the menu's own picture: %.1f down, %.1f below", -c.shows().pitch / kDeg, c.shows().below / kDeg);
     CHECK(g_set[1].bank == 1 && g_set[1].climb == airfx::plane().climb && near_(g_set[0].look, 9 * kDeg, 1e-5f),
           "a number out of bounds is held to them, one that isn't a number is passed over, the helicopter's stay");
     onSet("viceflight:set", "{\"kind\":2}", nullptr);
-    CHECK(near_(g_set[1].look, -1 * kDeg, 1e-5f), "and nothing named: the starting values again");
+    CHECK(near_(g_set[1].look, -4 * kDeg, 1e-5f), "and nothing named: the starting values again");
     c.kind = 1, c.z = 5;
     c.fly(6, 2);
     CHECK(near_(c.shows().pitch, -20 * kDeg, 0.3f * kDeg) && near_(c.shows().below, 11 * kDeg, 0.3f * kDeg),

@@ -38,10 +38,19 @@ away and driving straight on are left alone, and so is everything on a dry road.
 
 ## Helicopters and planes
 
-`flight.lua` and `plugin/flight/` are Vice Flight's own files, taken over as they are; `air.lua` is what joins them to this
+`flight.lua` and `plugin/flight/` are Vice Flight's own files (0.3.0), taken over without its flight recorder; `air.lua` is what joins them to this
 mod: its settings, its notes, its menu pages. The cars' and the bikes' side leave every aircraft alone, and the air camera
 leaves everything else alone. In the plugin it is a script of its own, with messages of its own (`viceunleashed:air_...`).
 It changes one place in the game's code, the camera manager's call at `+0x00C6CB20`, which none of the other parts use.
+
+The view hangs on the aircraft's own axes, a set moment behind, and takes only the distance from the game's camera. In a stunt
+or a steep climb it goes round with the aircraft, and changes back to the level view only once the two are close. First
+person is the game's own, asked for in the same component the in-car view uses.
+
+`stuntfly.lua` is Vice Stunts 0.2.0 without its recorder, `stunts.lua` joins it. While the button is held it turns the aircraft
+with small pushes at the rate the stick asks for, gathered and lost gently. It never starts on the ground: the aircraft must
+be in the air by the game's word and 3 m up, or 15 m up where the game doesn't say. The drones (`dzy...`) are left alone. With a
+separate Vice Stunts there it rests, or each push would be made twice.
 
 ## When a part fails
 
