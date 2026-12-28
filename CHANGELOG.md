@@ -5,7 +5,7 @@
 - **Drag wheelies in cars**, in the menu under **Cars, Drag racing**. It is off until you switch it on. Standing still, hold
   the brake and the throttle, then let the brake go: the car launches, its front comes up, and you hold it there on the
   same balance dial the bikes have, with the throttle, the brake and the left stick. Works with manual gears and with the
-  game's automatic, and off the clutch too.
+  game's automatic, and off the clutch too. The brake can be let go slowly.
 - It has its own **wheelie angle**, difficulty, steering and best distance. Too far back the front only drops; a switch
   lets the car go over instead.
 - **A wheelie camera** for it: low and from the side, from the launch until the front is down. Your own camera comes back

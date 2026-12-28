@@ -262,6 +262,32 @@ test("the medium speed is for bikes: a drag wheelie is not held to it", function
   ok(off > 30 / 3.6 and math.abs(on - off) < 0.01, "as quick with it on: " .. on .. " against " .. off)
 end)
 
+test("a strong car, the brake let go slowly: it is off before the trigger is out, and that is a launch too", function()
+  local w = sim(nil, {accel = 12})
+  w.step(40, 1, 1)
+  eq(bike().drag, "armed")
+  for i = 1, 18 do w.step(1, 1, 1 - i / 18) end
+  ok(drive(w, 5) > 4, "up and held")
+end)
+
+test("the front down on a hill is down: the nose is higher than level there, and the metres don't run on", function()
+  local w = sim()
+  launch(w)
+  drive(w, 2)
+  ok(bike().wheelie, "up")
+  -- a road five degrees uphill, and pushes the game takes no notice of any more
+  local up, N = math.rad(5), fake.natives
+  local offset = N["ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS"]
+  N["ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS"] = function(e, o)
+    local p = offset(e, o)
+    return {x = p.x, y = p.y, z = p.z + o.y * math.sin(up)}
+  end
+  N["ENTITY::APPLY_FORCE_TO_ENTITY"] = function() end
+  local counted = 0
+  drive(w, 3, function(_, b) if b.wheelie and w.pitch() < 0.5 then counted = counted + 1 / 60 end end)
+  ok(counted < 0.4, "counted with all wheels down: " .. counted)
+end)
+
 test("a bike has no drag wheelie, and waiting for a launch costs next to nothing", function()
   local w = H.sim({config = H.with({drag = true}, H.CONFIG)})
   w.step(40, 1, 1)

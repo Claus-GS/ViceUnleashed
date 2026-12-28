@@ -71,7 +71,7 @@ local S = {
   pos = nil, prevO = nil, pitch = 0, roll = 0, w = {p = 0, y = 0, r = 0},
   speed = 0, vx = 0, vy = 0, vz = 0, inAir = false, onAll = true, airSince = nil,
   -- the pitch pushes: this frame's, the one before it, and the watch on them
-  pushed = nil, noRot = false, rotStrikeAt = nil, pc = nil, pcUsed = false, hag = nil, restHag = nil,
+  pushed = nil, noRot = false, rotOff = {}, rotStrikeAt = nil, pc = nil, pcUsed = false, hag = nil, restHag = nil,
   quietUntil = 0,
   hopGain = 1.0,
   keyHop = false,
@@ -256,7 +256,7 @@ local function pushCheck(car, wWas, now)
   local dw = S.w.p - wWas.p
   if math.abs(dw) > 25 and try("ENTITY::HAS_ENTITY_COLLIDED_WITH_ANYTHING", car) ~= true then
     if S.rotStrikeAt and now - S.rotStrikeAt <= 1000 then
-      S.noRot = true
+      S.noRot, S.rotOff[S.kind == KIND.car] = true, true
       vh.log(string.format("%s: twice in a second a push was followed by a jump of %.0f rad/s in the bike's " ..
         "turning with nothing hit: the pushes are off until the mod is loaded again", TAG, dw))
     else
@@ -593,6 +593,7 @@ local WH = {HOLD_SLOW = 0.46, HOLD_FAST = 0.72, UP_FULL = 0.85, RUN_MOST = 0.5, 
   ST_HOLD = 0.5, ST_SLOW = -0.3, ST_FAST = 0.3, ST_V0 = 4, ST_V1 = 20,
   HOLD_TAU = 1.0, HOLD_AFTER = 1.0, HOLD_MIN = 0.3, HOLD_MAX = 0.95, DOWN = 1.44, ST_DOWN = 1.0,
   SPOT_TOP = 0.55, SPOT_VTOP = 40}
+WH.ALL_MS = 200  -- a car on all its wheels for this long is in no wheelie
 WH.LOOK_BEHIND = vh.joaat("INPUT_VEH_LOOK_BEHIND")
 local INST0, INST_GROW = 0.5, 0.1  -- the needle's drift away from the middle (1/s), and its growth each second
 local ASSIST_PULL = 3.0      -- the wheelie assist's pull to the green spot at 100 % (1/s)
@@ -858,6 +859,10 @@ local function wheelieTick(now, dt, car, pad, throttle, brake)
   end
   wh.airMs = 0
   if S.onAll and a < least() * 0.6 then wheelieEnd(now, "down") return end
+  -- (a car's front is down once it has been on all its wheels for a moment, whatever its angle: up a slope, or sat on
+  -- its springs under the throttle, its nose is higher than that with nothing in the air)
+  wh.allMs = S.onAll and (wh.allMs or 0) + dt * 1000 or 0
+  if S.kind == KIND.car and wh.allMs > WH.ALL_MS then wheelieEnd(now, "down") return end
   if S.speed < (stoppie and 1.2 or 0.8) then wheelieEnd(now, "slow") return end
   if math.abs(S.roll) > 45 * RAD then wheelieEnd(now, "over") return end
   wh.t = wh.t + dt
@@ -1580,6 +1585,8 @@ local function setUp(car, me)
   S.prevO, S.w, S.vz, S.airSince = nil, {p = 0, y = 0, r = 0}, 0, nil
   S.vx, S.vy, S.steer, S.steerRest, S.pace, S.paceRest = 0, 0, nil, nil, nil, nil
   S.pc, S.pcUsed, S.hag, S.restHag, S.quietUntil = nil, false, nil, nil, 0
+  -- (pushes that went wrong in a car say nothing about a bike's, nor the other way round)
+  S.noRot, S.rotStrikeAt, S.restFor = S.rotOff[kind == KIND.car] == true, nil, 0
   local hg = vh.store.get("hop", {})
   S.hopGain = type(hg) == "table" and name and type(hg[name]) == "number" and clamp(hg[name], 0.6, 1.6) or 1.0
   S.ready = true
@@ -1723,7 +1730,7 @@ end
 -- C.drag tells gears.lua's wheelie camera: "run" from the launch on, "after" for a moment as the view goes back.
 -- Waiting, a frame costs the pedals and no more: the car itself is only looked at with both of them held.
 local DRAG = {GAS = 0.8, BRAKE = 0.5, LET = 0.2, ARM_MS = 400, STILL = 2,  -- (as launch control has them)
-  FROM = 1.5, RATE = 50 * RAD, WEIGHT = 3.5, GIVE_MS = 3000, AFTER_MS = 900}
+  CREEP = 5, FROM = 1.5, RATE = 50 * RAD, WEIGHT = 3.5, GIVE_MS = 3000, AFTER_MS = 900}
 
 -- standing on both pedals, and then letting go: true as the car is launched
 function DRAG.launched(now, car, throttle, brake)
@@ -1731,7 +1738,11 @@ function DRAG.launched(now, car, throttle, brake)
   local held = brake > DRAG.BRAKE or C.clutchIn == true
   if d and d.armed and throttle >= 0.5 then
     if brake < DRAG.LET and not C.clutchIn then return true end
-    if (try("ENTITY::GET_ENTITY_SPEED", car) or 0) > DRAG.STILL then S.drag = nil end
+    -- (a strong car creeps on the full brake, and is off before a trigger let go slowly is all the way out: rolling
+    -- with the brake on its way out it is launched too)
+    local v = try("ENTITY::GET_ENTITY_SPEED", car) or 0
+    if v > DRAG.STILL and brake < DRAG.BRAKE and not C.clutchIn then return true end
+    if v > DRAG.CREEP then S.drag = nil end
     return false
   end
   if throttle <= DRAG.GAS or not held or (try("ENTITY::GET_ENTITY_SPEED", car) or 0) > DRAG.STILL then
