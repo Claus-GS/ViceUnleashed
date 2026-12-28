@@ -101,10 +101,10 @@ test("the menu in an aircraft: the line at the top, the cursor on Aircraft, and 
   w.key("RETURN")
   w.step(40, 0)
   ok(w.label("duster, 108 km/h"), table.concat(w.rows(), "|"))
-  w.go("Aircraft >", "Cruise >")
+  w.go("Aircraft >", "Aircraft camera >", "Cruise >")
   ok(w.label("Settings for: Planes"), "on what he flies")
   fake.mouse_state = nil
-  w.key("DOWN")
+  w.key("DOWN", 3)
   w.key("RIGHT")
   w.step(1, 0)
   eq(P.set[2].look, -4, "a slider goes to the plugin at once")
@@ -127,7 +127,7 @@ test("presets, for planes or for helicopters", function()
   local P, w = world()
   P.fly("duster")
   P.menu()
-  w.click("Aircraft")
+  w.go("Aircraft >", "Aircraft camera >")
   ok(w.label("Settings for: Planes") and w.label("Preset: Normal"), table.concat(w.rows(), "|"))
   w.click("Preset: Normal")
   w.step(1, 0)
@@ -140,7 +140,7 @@ test("presets, for planes or for helicopters", function()
   w.step(1, 0)
   ok(w.label("Settings for: Planes"), "the two, and no third")
   -- every choice says what it is, in full
-  w.go("Aircraft >", "Preset: Far")
+  w.go("Aircraft >", "Aircraft camera >", "Preset: Far")
   local said = {}
   for _ = 1, 4 do
     w.step(1, 0)
@@ -149,7 +149,7 @@ test("presets, for planes or for helicopters", function()
     said[foot] = true
     w.key("RIGHT")
   end
-  w.go("Aircraft >", "Landing and speed >")
+  w.go("Aircraft >", "Aircraft camera >", "Landing and speed >")
   ok(w.label("Fast: shake"), "the shake is there") eq(P.set[2].shake, 0, "and off")
 end)
 
@@ -254,7 +254,7 @@ test("a change with R1 + R3 is for now only; a pick in the menu is kept", functi
   fake.reload() P.at = 1
   P.fly("maverick")
   eq(P.state.on, 1, "the air camera after a restart")
-  P.menu() w.go("Aircraft >") w.click("Camera: Air camera") w.step(1, 0)
+  P.menu() w.go("Aircraft >", "Aircraft camera >") w.click("Camera: Air camera") w.step(1, 0)
   ok(w.label("Camera: Game's own"), table.concat(w.rows(), "|"))
   ok(not w.label("Preset: Normal"), "no pictures to choose from")
   P.menu() w.step(100, 0)
@@ -275,16 +275,16 @@ test("free or fixed, the lens, the swing and the height lock: for planes and hel
   local P, w = world()
   P.fly("lazer")
   eq(P.set[2].swing, 0.5, "a plane's swing") eq(P.set[2].lens, 6, "and lens") eq(P.set[2].fixed, 0, "free")
-  P.menu() w.go("Aircraft >")
+  P.menu() w.go("Aircraft >", "Aircraft camera >")
   w.click("Camera is: Free") w.step(1, 0)
   eq(P.set[2].fixed, 1, "fixed") ok(w.label("Camera is: Fixed"), "and it says so")
   ok(not P.set[1] or P.set[1].fixed == 0, "a helicopter's stays")
-  w.go("Aircraft >", "Movement >")
+  w.go("Aircraft >", "Aircraft camera >", "Movement >")
   for _, r in ipairs({"Swing", "Height lock"}) do
     ok(w.click(r), r)
     ok(#(w.foot() or "") > 20, r .. " says what it does")
   end
-  w.go("Aircraft >", "Cruise >") ok(w.label("Wider lens"), "the lens")
+  w.go("Aircraft >", "Aircraft camera >", "Cruise >") ok(w.label("Wider lens"), "the lens")
 end)
 
 test("1.5.0 begins a plane's picture anew, once, with the camera on; the rest that was set stays", function()

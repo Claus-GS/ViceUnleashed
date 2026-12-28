@@ -49,9 +49,9 @@ tellMenu()
 keys.bind()
 do
   local rally, air = PARTS[3].mod, PARTS[4].mod
-  if rally then menu.add("rally", "rally", "Rally", rally.tip, rally.pages, rally) end
   if air then air.stunts = PARTS[5].mod end
   if air then menu.add("air", "air", "Aircraft", air.tip, air.pages, air) end
+  if rally then menu.add("rally", "rally", "Rally", rally.tip, rally.pages, rally) end
   menu.failed = function(name, err)
     for _, part in ipairs(PARTS) do if part.file == name then off(part, err) end end
   end

@@ -12,6 +12,13 @@
   after, both ways in one smooth move. Its angle, distance and height are in the menu.
 - Drag wheelies have only been through the offline tests so far, not the game. They rest in a rally stage. A front-wheel drive
   car has nothing pulling it while its front is up.
+- **The menu in a new order.** Cars, Bikes and Aircraft come first, then Rally, and each of the three goes the same way
+  down: its tricks, starting it, its gears, the rest. No page of settings has to be scrolled any more, except the list of
+  keyboard keys. Nothing is gone, and what you set stays.
+- **Camera** leads to every camera: the car's, the drag wheelie's and the aircraft's.
+- What moved: a wheelie's difficulty and steering are in **Wheelie settings**; the clutch, rev-matching and stalling are in
+  **Gear settings, Clutch and stalling**; drift torque is in **Brakes and drift**; the air camera's settings are in
+  **Aircraft, Aircraft camera**; the pace notes, the voice, the start and the repairs have two pages in **Rally settings**.
 
 ## 1.5.0
 

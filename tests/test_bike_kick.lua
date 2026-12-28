@@ -283,6 +283,7 @@ test("the menu has the kickstart's switch: turned off while the engine waits, it
   w.step(3)
   ok(w.has("engine off: kick it over"), "the line under the top says why it stands")
   ok(w.go("Bikes >") and w.has("Kick to start"), "the row is there, on the bikes' page")
+  while not w.hot():find("Kick to start", 1, true) do w.key("DOWN") end
   ok(w.has("Hold the throttle: left stick up, then down"), "the foot of the menu says how")
   fake.key("RETURN", true) w.step(1) fake.key("RETURN", false) w.step(1)
   w.step(3)

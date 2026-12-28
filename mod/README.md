@@ -114,12 +114,13 @@ card before a race, for one), and the gear panel is off. Press the clutch or tou
 R1 always goes to the game as well. With no weapon out, R1 at the wheel is the middle finger, so the pairs that begin
 with R1 raise it too.
 
-- **Cars**: the key, gears, race mode, brakes and drifting.
-- **Bikes**: the kickstart, gears, wheelies, the hop.
+- **Cars**: drag racing, the key, gears and the clutch, race mode, brakes and drifting.
+- **Bikes**: wheelies, the hop, the kickstart, gears.
+- **Aircraft**: the stunts, and the camera for helicopters and planes, with four presets and settings of their own for
+  each of the two.
 - **Rally**: stages, the championship, time attack, your own stages, and their settings.
-- **Aircraft**: the air camera for helicopters and planes, its presets, how it sits for each of the two, and the stunts.
-- **Camera**: the game's own, the drift camera or the in-car view. One at a time. While your phone is out, the game's
-  own camera shows.
+- **Camera**: every camera there is. For cars the game's own, the drift camera or the in-car view, one at a time; the
+  drag wheelie camera and the aircraft camera open from here too. While your phone is out, the game's own camera shows.
 - **Screen**: what is shown, km/h or mph, and how strong the pad buzzes.
 - **Options**: the whole mod on or off, your own buttons and keys, and a reset that asks once more first.
 
@@ -148,7 +149,7 @@ nothing until the stage is over. The camera can be changed, with R1 + R3 or on t
 to a start of the championship is not part of the stage, so everything works on the way.
 
 **The co-driver's voice** is a real recording and comes with the mod. Its switch is in the menu under **Rally**, in
-**Rally settings**. **Headset sound**, under it and on a stage's own page, makes it sound like a co-driver heard through a
+**Rally settings**, **Pace notes and voice**. **Headset sound**, under it and on a stage's own page, makes it sound like a co-driver heard through a
 helmet's headset. There is nothing to make or run. For a Windows voice in its place, run `make-voice.ps1 -Replace` in PowerShell in
 `scripts\viceunleashed`. That writes over the recorded clips; installing the mod again brings them back.
 

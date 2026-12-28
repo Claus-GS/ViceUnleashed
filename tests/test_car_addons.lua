@@ -590,10 +590,10 @@ test("the stall's row goes with the bog's, and the handbrake's with drift mode",
   fake.enter(w.car)
   w.step(10, 1)
   openMenu(w)
-  ok(w.click("Gearing >"), "the gears' page")
+  ok(w.click("Gearing >") and w.click("Clutch and stalling >"), "the clutch's page")
   ok(w.label("Rev-match downshifts"), "rev-matching stays")
   ok(not w.label("Stall in too high a gear"), "no stall row with the bog off")
-  ok(w.click("Back") and w.click("Braking >"), "the brakes' page")
+  ok(w.click("Back") and w.click("Back") and w.click("Braking >"), "the brakes' page")
   ok(w.label("Brake strength") and not w.label("Handbrake drift assist"), "no handbrake row in race mode")
 end)
 

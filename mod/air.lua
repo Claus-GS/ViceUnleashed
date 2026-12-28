@@ -118,6 +118,12 @@ local DEG = "\u{B0}"
 
 M.pages = {}
 M.pages.air = {title = "Aircraft", status = status, draw = function()
+  A.shown(C.now)
+  if M.stunts then M.stunts.rows() end
+  row.page("aircam", "Aircraft camera", "Behind the aircraft or in its cockpit", M.sum())
+end}
+
+M.pages.aircam = {title = "Aircraft camera", up = "air", status = status, draw = function()
   local combo = cfg.view_combo
   local to = row.pick("Camera", VIEWS, A.view(), combo and "Next camera, in the air: " ..
     C.buttons(table.concat(combo, "+")) or "Behind the aircraft, or in its cockpit")
@@ -135,7 +141,6 @@ M.pages.air = {title = "Aircraft", status = status, draw = function()
   else
     A.shown(C.now)
   end
-  if M.stunts then M.stunts.rows() end
   if row.sure("air", "Reset the air camera", "Its settings back to the config file's",
      "What you set for it will be lost") then
     A.reset()
@@ -143,15 +148,15 @@ M.pages.air = {title = "Aircraft", status = status, draw = function()
   end
 end}
 
-M.pages.aircruise = {title = "Cruise", up = "air", status = status, draw = function()
+M.pages.aircruise = {title = "Cruise", up = "aircam", status = status, draw = function()
   local kind = whose()
-  slider(kind, "look", "Look down", "How far down the camera looks", DEG)
-  slider(kind, "below", "Aircraft lower", "How far below the middle the aircraft sits", DEG)
   slider(kind, "distance", "Distance", "How far behind it sits. 1 is the game's own", " x")
+  slider(kind, "below", "Aircraft lower", "How far below the middle the aircraft sits", DEG)
+  slider(kind, "look", "Look down", "How far down the camera looks", DEG)
   slider(kind, "lens", "Wider lens", "Wider than the game's lens. Under 0: narrower", DEG)
 end}
 
-M.pages.airmore = {title = "Landing and speed", up = "air", status = status, draw = function()
+M.pages.airmore = {title = "Landing and speed", up = "aircam", status = status, draw = function()
   local kind = whose()
   slider(kind, "landing_look", "Landing: look down", "How far down it looks as you come in", DEG)
   slider(kind, "landing_height", "Landing: below", "How high up the landing view begins", " m")
@@ -160,7 +165,7 @@ M.pages.airmore = {title = "Landing and speed", up = "air", status = status, dra
   slider(kind, "shake", "Fast: shake", "How much the view shakes at full speed. 0: off", " %")
 end}
 
-M.pages.airmoves = {title = "Movement", up = "air", status = status, draw = function()
+M.pages.airmoves = {title = "Movement", up = "aircam", status = status, draw = function()
   local kind = whose()
   slider(kind, "swing", "Swing", "How far the view trails, in stunts too. 0: least", " %")
   slider(kind, "height_lock", "Height lock", "100: it keeps its height. Lower: it rises and sinks", " %")
@@ -171,6 +176,8 @@ end}
 
 -- What the first page says of it
 function M.sum() return C.flightTwice and "Resting" or VIEWS[A.view()] end
+-- (the Camera page leads there too)
+M.camera = {page = "aircam", label = "Aircraft camera", tip = "For helicopters and planes"}
 function M.here() return A.flying() ~= nil end
 -- The line at the top, for a vehicle that is an aircraft (V: core.lua's word on it)
 function M.status(v)
