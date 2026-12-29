@@ -5,7 +5,7 @@
 local M = {}
 
 local TAG = "ViceUnleashed"
-M.VERSION = "1.6.0"
+M.VERSION = "1.6.1"
 
 M.DEFAULTS = {
   -- the whole mod
@@ -37,7 +37,7 @@ M.DEFAULTS = {
   neck_steer_speed = 1, neck_view = 1, neck_hood_height = 0, neck_hood_forward = 0, neck_bumper_height = 0,
   neck_bumper_forward = 0,
   -- wheelies, stoppies and the bunny hop (bikes)
-  wheelies = true, wheelie_steering = 1.0, wheelie_hold_speed = false, wheelie_speed = 60,
+  wheelies = true, wheelie_steering = 1.0,
   wheelie_auto = false, wheelie_assist = true, stoppie_assist = true, wheelie_difficulty = 5,
   balance_difficulty = 1.0, balance_assist = 30, balance_point = 32, balance_point_bicycle = 32,
   balance_point_quad = 30, loop_out = true, soft_set_down = true, invert_stick = false,
@@ -90,7 +90,7 @@ M.RANGES = {
   drag_angle = {8, 45}, drag_difficulty = {1, 10}, drag_steering = {0, 2}, drag_cam_angle = {-90, 90},
   drag_cam_distance = {3, 12}, drag_cam_height = {0, 3},
   wheelie_difficulty = {1, 10}, balance_difficulty = {0.3, 2.5}, balance_assist = {0, 100},
-  wheelie_steering = {0, 2}, wheelie_speed = {30, 120},
+  wheelie_steering = {0, 2},
   hop_height = {0.2, 2.5}, hop_height_bicycle = {0.2, 2.5}, hop_height_quad = {0.2, 2.5},
   rally_hold_ms = {200, 3000}, rally_hud = {1, 3}, rally_hud_scale = {0.6, 1.6}, rally_look = {1, 3},
   rally_clock_x = {0, 0.9}, rally_clock_y = {0, 0.9}, rally_notes_x = {0.1, 0.9}, rally_notes_y = {0, 0.9},
@@ -130,7 +130,6 @@ for k in ([[mod_on units ignition starter_sound ignition_off
   neck_steer_speed neck_view neck_hood_height neck_hood_forward neck_bumper_height neck_bumper_forward
   wheelies wheelie_auto wheelie_assist stoppie_assist wheelie_difficulty loop_out wheelie_steering hop hop_height
   hop_height_bicycle hop_height_quad balance_point balance_point_bicycle balance_point_quad
-  wheelie_hold_speed wheelie_speed
   drag drag_angle drag_difficulty drag_steering drag_flip drag_cam drag_cam_angle drag_cam_distance drag_cam_height
   gear_panel panel_style balance_dial wheelie_length
   pad_up pad_down pad_clutch pad_menu pad_view pad_toggle key_up key_down key_clutch key_menu key_view key_toggle
@@ -393,6 +392,7 @@ function M.load()
         if t.wheelie_auto == nil then t.wheelie_auto = t.wheelie_guide end
         t.wheelie_guide = nil
       end
+      t.wheelie_hold_speed, t.wheelie_speed = nil, nil  -- ("Hold a medium speed", in 1.5.0 and 1.6.0: it is gone)
       for k, v in pairs(t) do
         given[k] = accept(k, v, "config.lua")
         lines[k] = lineText(v)

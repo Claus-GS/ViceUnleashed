@@ -382,8 +382,8 @@ test("the automatic wheelie is picked on the Bikes page, and its settings leave 
   ok(w.has("Automatic") and w.has("Hold the stick back: it balances itself"), "picked")
   ok(w.store():find('"wheelie_auto":true', 1, true), "kept")
   ok(w.click("Wheelie settings >"), "its settings")
-  ok(w.has("Wheelie angle") and w.has("Wheelie steering") and w.has("Hold a medium speed"))
-  for _, s in ipairs({"Difficulty", "Flip over", "Wheelie start assist"}) do ok(not w.has(s), "no " .. s) end
+  ok(w.has("Wheelie angle") and w.has("Wheelie steering"))
+  for _, s in ipairs({"medium speed", "Wheelie speed", "Difficulty", "Flip over", "Wheelie start assist"}) do ok(not w.has(s), "no " .. s) end
 end)
 
 test("no page of settings has to be scrolled, whatever is switched on", function()

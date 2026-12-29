@@ -5,8 +5,8 @@ camera and the in-car view of Vice Shift, the wheelies, the bunny hop and the ki
 championship and the pace notes of Vice Rally, and the air camera of Vice Flight. One menu, one plugin, and no part gets
 in another's way.
 
-This is version 1.6.0. It passes its offline tests. What is new in it, the drag wheelies in cars and the better airboat,
-has only been driven in the game a few times; nor have 1.5.0's wheelie angle and medium speed been ridden.
+This is version 1.6.1. It passes its offline tests. The better airboat has only been driven in the game a few times, and what
+is new in 1.6.1, the triggers' speed in an automatic wheelie, has not been ridden yet.
 
 ## What you need
 
@@ -64,7 +64,7 @@ Check **What you need** above, then close the game.
 2. Put this one in:
 
    ```
-   install.bat -Mod path\to\ViceUnleashed-1.6.0.zip
+   install.bat -Mod path\to\ViceUnleashed-1.6.1.zip
    ```
 
 By hand: copy `asi\ViceUnleashed.asi` into the mods folder (the one with `ViceHook.dll`), and the folder

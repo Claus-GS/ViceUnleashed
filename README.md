@@ -63,7 +63,7 @@ needle on a green spot with the throttle, the brake and the stick, and it gets h
 down you see how far you got, and then you want to beat it.
 
 - **You can steer:** bikes and quads now turn with the front wheel up, and you set how much in the menu
-- **You set the angle**, and a wheelie can hold a medium speed, so you can weave through traffic
+- **You set the angle** the front rides at
 - **Your best distance is saved**
 - **You set the difficulty** and how steep it is
 - **Stoppies** work the same way, on the front wheel
@@ -75,7 +75,8 @@ down you see how far you got, and then you want to beat it.
 <p align="center"><img src="docs/media/wheelie-auto.webp" width="800" alt="Gameplay: a green dirt bike rides down a street on its back wheel, round a corner and on, with no dial on the screen"></p>
 
 Don't want to balance? Set **Wheelies** to **Automatic** on the **Bikes** page. Hold the stick back on a little throttle and the
-front comes up to your angle and stays there. You just steer and do the speed. Let the stick go and it comes down.
+front comes up to your angle and stays there for as long as you hold the stick back. You just steer, and the triggers do the
+speed. Let the stick go and it comes down.
 
 ## Cars
 
@@ -149,6 +150,7 @@ fixed the annoying stuff:
 
 | Version | Date | What's new |
 |---|---|---|
+| 1.6.1 | not out yet | In automatic wheelies the triggers set the speed at any angle, and the front stays up for as long as the stick is back |
 | 1.6.0 | 28 December 2026 | Drag wheelies in cars with a camera of their own, wheelies that balance themselves, a faster airboat that runs on land and does 360s on water, and the menu in a new order |
 | 1.5.0 | 28 December 2026 | Stunts in helicopters and planes, a steadier air camera with first person on R1 + R3, side-by-sides and scooters taken for what they are, the wheelie angle, and a medium speed held in a wheelie |
 | 1.4.0 | 27 December 2026 | Rally stages: the time of day, a road that is dry, damp, wet or soaked whatever the weather, and the camera can be changed in a stage |
@@ -215,7 +217,7 @@ scores from them aren't carried over.
 (see below), then:
 
 ```
-install.bat -Mod path\to\ViceUnleashed-1.6.0.zip
+install.bat -Mod path\to\ViceUnleashed-1.6.1.zip
 ```
 
 `install.bat -RemoveMod viceunleashed` takes it out again. An update keeps what you set in the menu; `config.lua` is
@@ -228,8 +230,8 @@ replaced, so copy any edits you made to it first.
 - the `scripts\viceunleashed` folder into that mods folder's `scripts` folder, so you end up with
   `mods\scripts\viceunleashed\main.lua`.
 
-Start the game. `ViceHook.log` in the mods folder should soon have a line that says `ViceUnleashed.asi: 1.6.0 loaded` and
-one that says `ViceUnleashed 1.6.0 loaded`.
+Start the game. `ViceHook.log` in the mods folder should soon have a line that says `ViceUnleashed.asi: 1.6.1 loaded` and
+one that says `ViceUnleashed 1.6.1 loaded`.
 
 ## What starts how
 
