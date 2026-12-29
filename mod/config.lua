@@ -345,8 +345,8 @@ return {
     -- hold_height = true,   -- a helicopter sinks only so fast while it is upside down
   },
 
-  -- ==== BOATS =======================================================================================================
-  -- The airboat (Airgator). The menu's Boats page has all of these but the last.
+  -- ==== AIRBOATS ====================================================================================================
+  -- The airboat (Airgator). The menu's Airboats page has all of these but the last.
   airboat = true,            -- false: as the game has it
   airboat_speed = 130,       -- top speed on water, km/h (60 to 220)
   airboat_push = 7.0,        -- how hard it pulls away, m/s2 (2 to 15)

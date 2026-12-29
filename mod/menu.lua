@@ -1,6 +1,6 @@
--- The one menu of the whole mod. A short first page (Cars, Bikes, Aircraft, Boats, Rally, Camera, Screen, Options), and
--- a page for each thing the player could be after. What belongs to a car is only on the Cars page and what belongs to a
--- bike only on the Bikes page, so no switch is ever a question of which it means.
+-- The one menu of the whole mod. A short first page (Cars, Bikes, Aircraft, Airboats, Rally, Camera, Screen,
+-- Options), and a page for each thing the player could be after. What belongs to a car is only on the Cars page and
+-- what belongs to a bike only on the Bikes page, so no switch is ever a question of which it means.
 --
 -- Worked with the arrows, the D-pad or the mouse. Escape or Circle goes back a page, the cursor on the row that led
 -- there. The line at the foot says what the row under the cursor does. What is set once and left (positions, the finer
@@ -611,7 +611,7 @@ end
 local function show(name)
   C.menuOpen, closing, page, from, came = true, false, name, {}, {}
   panel.open()
-  -- (on a bike the first page opens with the cursor on Bikes, in an aircraft on Aircraft, in an airboat on Boats)
+  -- (the first page opens with the cursor on what he is in: Bikes, Aircraft, Airboats)
   local S = G and G.S
   local v = not name and S and S.car and C.nowOn(S.car)
   local at = v and (C.isBike(v.kind) or v.kind == "bicycle") and 2 or 1

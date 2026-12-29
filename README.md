@@ -101,7 +101,7 @@ It also does **360s** like a jet boat, on water only. At 45 km/h or more, push t
 Xbox pad, Space on the keyboard). It goes round once in about four seconds and loses about half its speed. Let go early and it's
 just a slide.
 
-It's on when you install the mod. **Boats** in the menu has a switch for all of it, one for the 360s, and a slider for
+It's on when you install the mod. **Airboats** in the menu has a switch for all of it, one for the 360s, and a slider for
 everything else. Other boats are left as they are.
 
 ## Why it's all one mod
@@ -271,7 +271,7 @@ with R1 raise it too.
 - **Bikes**: wheelies, the hop, the kickstart, gears.
 - **Aircraft**: the stunts, and the camera for helicopters and planes, with four presets and settings of their own for
   each of the two.
-- **Boats**: the airboat: its speed, pull, steering and grip, how fast it is on land, and the 360s.
+- **Airboats**: its speed, pull, steering and grip, how fast it is on land, and the 360s.
 - **Rally**: stages, the championship, time attack, your own stages, and their settings.
 - **Camera**: every camera there is. For cars the game's own, the drift camera or the in-car view, one at a time; the
   drag wheelie camera and the aircraft camera open from here too. While your phone is out, the game's own camera shows.

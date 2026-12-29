@@ -50,6 +50,7 @@ local S = {car = nil, name = nil, driving = false, lookedAt = -1e9, clock = nil,
 -- What is known of its motion starts afresh: just got in, or some frames were missed.
 local function forget()
   S.o, S.v, S.acc, S.yaw, S.yawWas = nil, nil, nil, 0, nil
+  S.odd, S.news = 0, 0
   S.f, S.turnF, S.want, S.spin = 0, 0, 0, nil
   S.surface, S.lookAt, S.airFor = nil, -1e9, 0
 end
@@ -296,11 +297,10 @@ local function inputs(pad)
 end
 
 -- The pushes checked: the boat flung about, three times in a drive, and they rest until he gets in again.
-local function flung(jump, dt)
-  if jump < 4 + 60 * dt then return end
+local function flung(jump)
   if try("ENTITY::HAS_ENTITY_COLLIDED_WITH_ANYTHING", S.car) == true then return end
   S.bumps = S.bumps + 1
-  vh.log(string.format("%s: its speed changed by %.1f m/s in one frame with nothing hit (push %.1f)", TAG, jump, S.f))
+  vh.log(string.format("%s: its speed changed by %.1f m/s at once with nothing hit (push %.1f)", TAG, jump, S.f))
   S.f, S.turnF = 0, 0
   if S.bumps >= 3 then
     S.resting, S.spin = true, nil
@@ -315,11 +315,23 @@ local function driveFrame(now, dt, pad)
   S.o = o
   local v = {x = (o.p.x - was.p.x) / dt, y = (o.p.y - was.p.y) / dt, z = (o.p.z - was.p.z) / dt}
   if dot(v, v) > 120 * 120 then forget() return end  -- (put somewhere else)
+  -- Its way in a frame over the frame's time is its speed, and round a pause or a hitch the two are a frame apart: it
+  -- stands for one, or goes two frames' way in one. That is over by the next frame, a real blow isn't: so a jump is
+  -- let pass, with no push, and only counts if the new speed is still there two frames on. (Nor is there one to count
+  -- just after a pause, when the first speed seen may be such a one.)
+  local jump = S.v and math.sqrt((v.x - S.v.x) ^ 2 + (v.y - S.v.y) ^ 2) or 0
+  S.news = S.news + 1
+  if jump >= 4 + 60 * dt then
+    S.odd = S.odd + 1
+    if S.odd <= 2 then return end
+    if S.news > 6 then flung(jump) end
+    S.v, S.acc = v, nil
+  end
+  S.odd = 0
   S.yawWas = S.yaw
   S.yaw = math.asin(clamp(was.F.y * o.F.x - was.F.x * o.F.y, -1, 1)) / dt   -- to the right, rad/s
   if S.v then
     local a = {x = (v.x - S.v.x) / dt, y = (v.y - S.v.y) / dt, z = (v.z - S.v.z) / dt}
-    flung(math.sqrt(a.x * a.x + a.y * a.y) * dt, dt)
     local k = math.min(1, dt / 0.08)
     local A = S.acc or {x = 0, y = 0, z = 0}
     S.acc = {x = A.x + (a.x - A.x) * k, y = A.y + (a.y - A.y) * k, z = A.z + (a.z - A.z) * k}

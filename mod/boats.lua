@@ -1,6 +1,6 @@
 -- The airboat: quicker, easier to steer, at home on land as well, and once round like a jet boat on water.
--- boatdrive.lua does the driving; this file is what joins it to the mod: the button, the Boats page and when it keeps
--- out.
+-- boatdrive.lua does the driving; this file is what joins it to the mod: the button, the Airboats page and when it
+-- keeps out.
 --
 -- X (Cross) and Space have no work of the mod's in a boat, and are kept from nothing. core.lua takes a boat for
 -- "other": no key, no kick, no gears and no clutch, so L1 does nothing of the mod's here either.
@@ -39,7 +39,8 @@ local P = require("boatdrive").start({
 })
 
 -- A separate Vice Airboat would push the same boat a second time, so the one in here rests for as long as it runs. It
--- says nothing of itself: the list of running mods is looked at every two seconds in an airboat, and on the Boats page.
+-- says nothing of itself: the list of running mods is looked at every two seconds in an airboat, and on the Airboats
+-- page.
 local twice, lookAt, said = false, -1e9, false
 local function other()
   if C.now - lookAt < 2000 then return twice end
@@ -79,7 +80,7 @@ local function speed(key, text, tip)
 end
 
 M.pages = {}
-M.pages.boats = {title = "Boats", status = status, draw = function()
+M.pages.boats = {title = "Airboats", status = status, draw = function()
   row.switch("airboat", "Better airboat", "Quicker, turns better, runs on land. Off: the game's")
   if not cfg.airboat then return end
   row.switch("airboat_spins", "360 spins", "On water at speed: stick hard over, hold " .. button())

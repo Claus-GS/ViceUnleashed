@@ -13,7 +13,7 @@
 - Drag wheelies have only been through the offline tests so far, not the game. They rest in a rally stage. A front-wheel drive
   car has nothing pulling it while its front is up.
 - **A better airboat** (the Airgator). It pulls away harder, goes faster, turns quicker and slides less, and keeps most of
-  its speed over grass, mud and sand. It is on from the start; **Boats** in the menu has the switch and the sliders. Other
+  its speed over grass, mud and sand. It is on from the start; **Airboats** in the menu has the switch and the sliders. Other
   boats are as they were.
 - **360s in the airboat**, on water only: at 45 km/h or more push the stick all the way over and hold X (A on an Xbox pad,
   Space on the keyboard). Once round takes about 4 seconds and costs about half the speed. They have a switch of their own.
@@ -24,7 +24,7 @@
   only set the speed. Let the stick go and it comes down. No dial and nothing to balance; you can still steer. It works on
   motorbikes, quads and bicycles, for stoppies too (brake, stick forward), and has a best distance of its own. Who had
   "With a dial" picked gets it. "You balance" is as it was.
-- **The menu in a new order.** Cars, Bikes, Aircraft and Boats come first, then Rally, and each of the first three goes the
+- **The menu in a new order.** Cars, Bikes, Aircraft and Airboats come first, then Rally, and each of the first three goes the
   same way down: its tricks, starting it, its gears, the rest. No page of settings has to be scrolled any more, except the
   list of keyboard keys. Nothing is gone, and what you set stays.
 - **Camera** leads to every camera: the car's, the drag wheelie's and the aircraft's.

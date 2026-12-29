@@ -28,24 +28,24 @@ local ALL = {{}, {"Cars >"}, {"Cars >", "Gear settings >"}, {"Cars >", "Gear set
   {"Options >", "Buttons >", "Keyboard >"}, {"Aircraft >"}, {"Aircraft >", "Aircraft camera >"},
   {"Aircraft >", "Aircraft camera >", "Cruise >"}, {"Aircraft >", "Aircraft camera >", "Landing and speed >"},
   {"Aircraft >", "Aircraft camera >", "Movement >"}, {"Camera >", "Aircraft camera >"},
-  {"Camera >", "Drag wheelie camera >"}, {"Boats >"}, {"Boats >", "360 settings >"}}
+  {"Camera >", "Drag wheelie camera >"}, {"Airboats >"}, {"Airboats >", "360 settings >"}}
 
 test("the first page: what he is in, the places to go and how each stands, and no more", function()
   local w = open()
   local got = table.concat(w.rows(), "|")
-  ok(got:find("Car: banshee|Cars: Manual|Bikes: Manual|Aircraft: Air camera|Boats: On|Rally: 8 stages|Camera: Game's own|Screen: km/h|Options|" ..
+  ok(got:find("Car: banshee|Cars: Manual|Bikes: Manual|Aircraft: Air camera|Airboats: On|Rally: 8 stages|Camera: Game's own|Screen: km/h|Options|" ..
     "Drag racing, the key, gears, brakes, drifting", 1, true), got)
   eq(w.hot(), "Cars: Manual", "in a car the cursor is on Cars")
 end)
 
-test("in an airboat: the line at the top says so, and the cursor is on Boats", function()
+test("in an airboat: the line at the top says so, and the cursor is on Airboats", function()
   local w = C.sim({config = C.CONFIG, name = "airgator"})
   fake.enter(w.car)
   w.step(30, 1)
   fake.press("F12")
   w.step(3, 1)
   ok(table.concat(w.rows(), "|"):find("Airboat: airgator", 1, true), table.concat(w.rows(), "|"))
-  eq(w.hot(), "Boats: On")
+  eq(w.hot(), "Airboats: On")
 end)
 
 test("what belongs to a car is only on the Cars page, what belongs to a bike only on the Bikes page", function()

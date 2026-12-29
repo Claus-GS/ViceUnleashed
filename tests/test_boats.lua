@@ -39,7 +39,7 @@ local function sim(o)
   function w.speed() return math.sqrt(b.vx ^ 2 + b.vy ^ 2) * 3.6 end
   function w.step(n, each)
     for _ = 1, n do
-      local dt = fake.frame_ms / 1000
+      local dt = fake.frame_ms / 1000 * (w.moves or 1)  -- (w.moves: how much of the frame's time the boat moves on for)
       local fx, fy = axes()
       local va, vs = b.vx * fx + b.vy * fy, b.vx * fy - b.vy * fx
       if b.surface == "air" then b.vz = (b.vz or 0) - 9.8 * dt b.z = b.z + b.vz * dt
@@ -53,6 +53,7 @@ local function sim(o)
         b.vz = 0
       end
       b.x, b.y, b.h = b.x + b.vx * dt, b.y + b.vy * dt, b.h + b.w * dt
+      if w.clock then fake.game_time = fake.game_time + fake.frame_ms end  -- (the game's own clock runs)
       fake.frame()
       if each then each() end
     end
@@ -204,8 +205,8 @@ test("how a 360 is done is said at the start of the first three drives, with the
   w.pad.rt = 1 w.step(20) fake.press("F12") w.step(3)
   local M = {step = function(k) w.step(k) end}
   dofile("tests/support/menu.lua")(M)
-  eq(M.hot(), "Boats: On", "the first page opens on Boats")
-  ok(M.go("Boats >"), "in")
+  eq(M.hot(), "Airboats: On", "the first page opens on Airboats")
+  ok(M.go("Airboats >"), "in")
   local foot = nil
   for _ = 1, 3 do if M.hot():find("^360 spins") then foot = M.foot() end M.key("DOWN") end
   ok(foot and foot:find("hold X", 1, true), "X on the pad: " .. tostring(foot))
@@ -268,7 +269,7 @@ test("the top speed is shown in the units on the screen and kept in km/h", funct
   fake.press("F12") w.step(3)
   local M = {step = function(k) w.step(k) end}
   dofile("tests/support/menu.lua")(M)
-  ok(M.go("Boats >"), "in")
+  ok(M.go("Airboats >"), "in")
   ok(M.label("Top speed: 81 mph"), table.concat(M.rows(), "|"))
   while not M.hot():find("^Top speed") do M.key("DOWN") end
   M.key("RIGHT")
@@ -283,6 +284,40 @@ test("the menu open: no spin starts, and the press that worked it is none after 
   fake.press("F12") w.step(3)
   w.pad.lx, w.pad.a = 1, true w.step(5) ok(not w.state().spin, "open")
   fake.press("F12") w.step(10) ok(not w.state().spin, "still held as it shut")
+end)
+
+test("pauses and hitches: the clock and the boat a frame apart is no fling, and its speed stays", function()
+  -- (claus's log, Dec 29: into a pause the boat stood for a frame, 3 s later it moved on two frames' way in one: that
+  -- counted as flung about three times, and he drove on with the game's own slow boat)
+  local w = sim()
+  w.clock, fake.game_time = true, fake.game_time or 1000
+  w.pad.rt = 1 w.step(secs(10))
+  local top = 0
+  for i = 1, 6 do
+    w.moves = 0 w.step(1)
+    if i % 2 == 0 then fake.now, fake.game_time = fake.now + 3000, fake.game_time + 3000 end
+    w.moves = 2 w.step(1)
+    w.moves = 1 w.step(secs(1))
+    top = math.max(top, math.abs(w.b.w))
+  end
+  eq(w.state().bumps, 0, "none counted") ok(not w.state().resting, "still at work")
+  ok(top < 0.1, "nor turned by it: " .. top)
+  w.step(secs(30)) ok(w.speed() > 115, "as fast as ever: " .. w.speed())
+  -- in the middle of a spin as well
+  spin(w, 1) w.step(secs(1))
+  w.moves = 0 w.step(1) w.moves = 2 w.step(1) w.moves = 1
+  ok(w.state().spin, "it goes on") w.step(secs(6))
+  ok(logged("spin 1 to the right, done"), "and round")
+end)
+
+test("really flung about three times: the pushes rest until he gets in again", function()
+  local w = sim()
+  w.pad.rt = 1 w.step(secs(6))
+  for _ = 1, 3 do w.b.vx = w.b.vx + 25 w.step(30) end
+  ok(w.state().resting, "rests")
+  local n = w.pushes() w.step(60) eq(w.pushes(), n, "no push")
+  fake.enter(nil) w.step(30) fake.enter(w.boat) w.step(60)
+  ok(w.pushes() > n, "in again: at work")
 end)
 
 test("choppy water: it still gets there, isn't flung and spins once", function()
