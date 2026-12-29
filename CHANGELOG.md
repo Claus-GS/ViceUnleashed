@@ -10,15 +10,13 @@
   lets the car go over instead.
 - **A wheelie camera** for it: low and from the side, from the launch until the front is down. Your own camera comes back
   after, both ways in one smooth move. Its angle, distance and height are in the menu.
-- Drag wheelies have only been through the offline tests so far, not the game. They rest in a rally stage. A front-wheel drive
-  car has nothing pulling it while its front is up.
+- Drag wheelies rest in a rally stage. A front-wheel drive car has nothing pulling it while its front is up.
 - **A better airboat** (the Airgator). It pulls away harder, goes faster, turns quicker and slides less, and keeps most of
   its speed over grass, mud and sand. It is on from the start; **Airboats** in the menu has the switch and the sliders. Other
   boats are as they were.
 - **360s in the airboat**, on water only: at 45 km/h or more push the stick all the way over and hold X (A on an Xbox pad,
   Space on the keyboard). Once round takes about 4 seconds and costs about half the speed. They have a switch of their own.
-- This was the separate test mod Vice Airboat. Take that one out if you have it: while it is there, the airboat side here
-  rests and says so. The airboat is the game's own in a rally stage.
+- The airboat is the game's own in a rally stage.
 - **Wheelies that balance themselves.** Under **Bikes, Wheelies** there is **Automatic** in place of "With a dial". Hold the
   stick back on a little throttle: the front comes up to your wheelie angle and stays there, and the throttle and the brake
   only set the speed. Let the stick go and it comes down. No dial and nothing to balance; you can still steer. It works on
@@ -31,6 +29,22 @@
 - What moved: a wheelie's difficulty and steering are in **Wheelie settings**; the clutch, rev-matching and stalling are in
   **Gear settings, Clutch and stalling**; drift torque is in **Brakes and drift**; the air camera's settings are in
   **Aircraft, Aircraft camera**; the pace notes, the voice, the start and the repairs have two pages in **Rally settings**.
+- Played in the game on one PC: drag wheelies in five cars, automatic wheelies on a Sanchez, and stunts in two helicopters
+  and two planes. The airboat's driving was tried there as a test mod; built in here, it has only been through the
+  offline tests.
+
+### Also new if you come from 1.2.0
+
+On GitHub this comes straight after 1.2.0, so these are new here too. The full lists are in the changelog.
+
+- **Stunts in helicopters and planes** (1.5.0): hold X (A on an Xbox pad) and move the left stick for flips, loops and rolls.
+- **A new air camera** (1.5.0) that goes round with the aircraft, sits close behind a plane's tail, and has first person on
+  R1 + R3. A plane's camera settings start anew, once.
+- **Wheelie angle**, and **a medium speed held in a wheelie** (1.5.0), under **Bikes, Wheelie settings**.
+- **Side-by-sides are cars, and the Nimbe and Aphid scooters are motorbikes** (1.5.0).
+- **Rally stages** (1.4.0): the time of day, a road that is dry, damp, wet or soaked, and any camera while you drive.
+- **Circle and Square work on the game's own screens** (1.3.0), like the card before a race, and R1 goes to the game at once.
+- **Headset sound** for the co-driver (1.3.0).
 
 ## 1.5.0
 
@@ -75,7 +89,6 @@
 - All of it is "As it is" at first, so a stage is as in 1.3.0 until something is picked.
 - Driven in the game on one PC, in a car: a soaked road at night, with the cameras changed on the way. The other times
   and roads, a championship with them, and bikes on them have only been through the offline tests.
-- On GitHub this comes straight after 1.2.0, so what 1.3.0 below brought is new here too.
 
 ## 1.3.0
 
