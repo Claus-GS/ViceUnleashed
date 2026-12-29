@@ -463,7 +463,7 @@ test("the pages of the rally side fit the window, and every row says what it doe
     ok(n <= 40, name .. ": rows: " .. n)
   end
   local pages = {{}, {"Stage >"}, {"Time attack >"}, {"Championship >"}, {"Record your own stage >"},
-    {"Rally settings >"}, {"Help >"}, {"Stage >", "Strip Mine"}, {"Championship >", "The season"},
+    {"Rally settings >"}, {"Rally settings >", "Pace notes and voice >"}, {"Rally settings >", "Race rules >"}, {"Help >"}, {"Stage >", "Strip Mine"}, {"Championship >", "The season"},
     {"Championship >", "Animal Crackers Rally"}}
   for _, way in ipairs(pages) do
     ok(w.go("Rally >", table.unpack(way)), "to " .. (way[#way] or "Rally"))
@@ -577,7 +577,7 @@ test("the headset sound is switched in the menu, and heard at once", function()
   end
   fake.press("F12")
   w.step(3, 0)
-  ok(w.go("Rally >", "Rally settings >"), "to the settings")
+  ok(w.go("Rally >", "Rally settings >", "Pace notes and voice >"), "to the settings")
   ok(w.click("Headset sound"), "on")
   local k = heard(200)
   ok(k.h == 4 and not k.v, "a few words through the headset")
@@ -618,6 +618,6 @@ test("a voice without headset clips has no headset switch", function()
   local w = car()
   fake.press("F12")
   w.step(3, 0)
-  ok(w.go("Rally >", "Rally settings >"), "to the settings")
+  ok(w.go("Rally >", "Rally settings >", "Pace notes and voice >"), "to the settings")
   ok(w.label("Co-driver's voice") and not w.label("Headset sound"), "only the voice's own")
 end)

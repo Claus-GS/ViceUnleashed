@@ -1331,6 +1331,8 @@ local TIPS = {
   {"Read the stage files again", "Looks in the mod's folder for new or changed stages"},
   {"Display size", "How big the clock and the notes are drawn"},
   {"Display", "Shown in a stage: the clock, the notes, or neither"},
+  {"Pace notes and voice", "The calls, the co-driver's voice, the headset"},
+  {"Race rules", "Start lights, rival times, restarts, repairs"},
   {"Pace notes", "The corners ahead, called before you reach them"},
   {"Minimap dots", "The next two checkpoints, as dots on the minimap"},
   {"Notes called early", "How far ahead a note is called: 1 late, 5 early"},
@@ -1854,32 +1856,39 @@ local ORDERS = {"right 6", "6 right"}
 local PACES = {"My best times", "The stage's own"}
 
 page("settings", "Rally settings", "main", function()
+  ui.page("calls", "Pace notes and voice")
+  ui.page("rules", "Race rules")
   local shown = ui.pick("Display", HUD_NAMES, cfg.hud)
   if shown then keep("hud", shown) end
-  keep("notes", ui.checkbox("Pace notes", cfg.notes))
-  local lead = floor(ui.slider("Notes called early", cfg.call_lead, 1, 5, 1) + 0.5)
-  if lead ~= cfg.call_lead then keep("call_lead", lead) end
-  local order = ui.pick("A corner is called", ORDERS, cfg.call_order == "number" and 2 or 1)
-  if order then keep("call_order", order == 2 and "number" or "direction") end
+  local scale = ui.slider("Display size", cfg.hud_scale, 0.6, 1.6, 0.05)
+  if abs(scale - cfg.hud_scale) > 0.01 then keep("hud_scale", floor(scale * 100 + 0.5) / 100) end
   keep("map_dots", ui.checkbox("Minimap dots", cfg.map_dots))
+  keep("auto_menu", ui.checkbox("Open the menu after the finish", cfg.auto_menu))
+end)
+
+page("calls", "Pace notes", "settings", function()
+  keep("notes", ui.checkbox("Pace notes", cfg.notes))
   if VOICE.ok then
     keep("voice", ui.checkbox("Co-driver's voice", cfg.voice))
   else
     ui.label("Co-driver's voice", hud.DIM, "no voice files (README)")
   end
   headsetSwitch()
+  local lead = floor(ui.slider("Notes called early", cfg.call_lead, 1, 5, 1) + 0.5)
+  if lead ~= cfg.call_lead then keep("call_lead", lead) end
+  local order = ui.pick("A corner is called", ORDERS, cfg.call_order == "number" and 2 or 1)
+  if order then keep("call_order", order == 2 and "number" or "direction") end
+end)
+
+page("rules", "Race rules", "settings", function()
   local lights = floor(ui.slider("Start lights", cfg.countdown, 3, 10, 1, " s") + 0.5)
   if lights ~= cfg.countdown then keep("countdown", lights) end
   local pace = ui.pick("Rival times", PACES, cfg.rival_pace == 1 and 1 or 2)
   if pace then keep("rival_pace", pace) end
+  keep("restarts", ui.checkbox("Rally stages can be started again", cfg.restarts))
   keep("repair_start", ui.checkbox("Repair the car at each start", cfg.repair_start))
   keep("repair_service", ui.checkbox("A rally's service repairs the car", cfg.repair_service))
-  keep("restarts", ui.checkbox("Rally stages can be started again", cfg.restarts))
-  keep("auto_menu", ui.checkbox("Open the menu after the finish", cfg.auto_menu))
-  local scale = ui.slider("Display size", cfg.hud_scale, 0.6, 1.6, 0.05)
-  if abs(scale - cfg.hud_scale) > 0.01 then keep("hud_scale", floor(scale * 100 + 0.5) / 100) end
 end)
-
 
 page("help", "Help", "main", function()
   ui.label("Stage: one run against the field", hud.WHITE)

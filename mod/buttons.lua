@@ -24,7 +24,8 @@ local PADS = {{"pad_up", "Shift up"}, {"pad_down", "Shift down"}, {"pad_clutch",
   {"pad_menu", "This menu", true}, {"pad_view", "Next camera", true}, {"pad_toggle", "Automatic/manual", true}}
 local KEYS = {{"key_up", "Shift up"}, {"key_down", "Shift down"}, {"key_clutch", "Clutch"}, {"key_menu", "This menu"},
   {"key_view", "Next camera"}, {"key_toggle", "Automatic/manual"}, {"key_ignition", "Start the engine"},
-  {"key_lean_back", "Bike: lean back"}, {"key_lean_forward", "Bike: lean forward"}, {"key_hop", "Bike: hop"}}
+  {"key_lean_back", "Bike: lean back"}, {"key_lean_forward", "Bike: lean forward"}, {"key_hop", "Bike: hop"},
+  {"key_stunt", "Aircraft: stunts"}}
 local NAME, ALL = {}, {}
 for _, list in ipairs({PADS, KEYS}) do
   for _, r in ipairs(list) do NAME[r[1]], ALL[#ALL + 1] = r[2], r[1] end

@@ -1,6 +1,6 @@
--- The one menu of the whole mod. A short first page (Cars, Bikes, Rally, Aircraft, Camera, Screen, Options), and a
--- page for each thing the player could be after. What belongs to a car is only on the Cars page and what belongs to a
--- bike only on the Bikes page, so no switch is ever a question of which it means.
+-- The one menu of the whole mod. A short first page (Cars, Bikes, Aircraft, Airboats, Rally, Camera, Screen,
+-- Options), and a page for each thing the player could be after. What belongs to a car is only on the Cars page and
+-- what belongs to a bike only on the Bikes page, so no switch is ever a question of which it means.
 --
 -- Worked with the arrows, the D-pad or the mouse. Escape or Circle goes back a page, the cursor on the row that led
 -- there. The line at the foot says what the row under the cursor does. What is set once and left (positions, the finer
@@ -24,9 +24,11 @@ local STYLES = {"Sunset", "Analog", "Rev arc", "Minimal", "Retro LCD", "Rally ba
 local CAMERAS = {[0] = "Game's own", "Drift", "In-car"}
 local SHIFTS = {"Manual", "Automatic"}
 
+local PAGES = {}        -- every page by its name (below)
 local page = nil        -- the page shown (nil: the first one)
 local closing = false   -- a row asked for the menu to close
 local from = {}         -- the row each page was opened from
+local came = {}         -- the page Back goes to from one that was opened by a link (row.link), not by its own row
 
 -- ---- the rows ------------------------------------------------------------------------------------------------------
 
@@ -34,14 +36,17 @@ local STEP = {gears = 1, bike_gears = 1, spacing = 0.05, top_speed_scale = 0.05,
   shift_time = 0.02, engine_braking = 0.25, clutch_kick = 0.1, brake_strength = 0.1, cam_swing = 0.05, cam_lag = 0.5,
   cam_distance = 0.25, cam_height = 0.1, cam_fov = 1, neck_track_distance = 5, neck_seat_height = 0.01,
   neck_seat_forward = 0.01, neck_hood_height = 0.05, neck_hood_forward = 0.05, neck_bumper_height = 0.05,
-  neck_bumper_forward = 0.05, wheelie_difficulty = 1, balance_point = 1, balance_point_bicycle = 1,
-  balance_point_quad = 1, hop_height = 0.1, hop_height_bicycle = 0.1,
-  hop_height_quad = 0.1}
+  neck_bumper_forward = 0.05, wheelie_difficulty = 1, hop_height = 0.1, hop_height_bicycle = 0.1,
+  hop_height_quad = 0.1, stunt_height = 10, balance_point = 1, balance_point_bicycle = 1, balance_point_quad = 1,
+  drag_angle = 1, drag_difficulty = 1, drag_cam_angle = 5, drag_cam_distance = 0.25, drag_cam_height = 0.1,
+  airboat_push = 0.5, airboat_land = 5, airboat_steering = 5, airboat_grip = 0.25, airboat_spin_speed = 5,
+  airboat_spin_cost = 5}
 local UNIT = {shift_time = " s", cam_distance = " m", cam_height = " m", cam_fov = "\u{B0}", neck_track_distance = " m",
   neck_seat_height = " m", neck_seat_forward = " m", neck_hood_height = " m", neck_hood_forward = " m",
   neck_bumper_height = " m", neck_bumper_forward = " m", hop_height = " m", hop_height_bicycle = " m",
-  balance_point = "\u{B0}", balance_point_bicycle = "\u{B0}", balance_point_quad = "\u{B0}",
-  hop_height_quad = " m"}
+  hop_height_quad = " m", stunt_height = " m", balance_point = "\u{B0}", balance_point_bicycle = "\u{B0}",
+  balance_point_quad = "\u{B0}", drag_angle = "\u{B0}", drag_cam_angle = "\u{B0}", drag_cam_distance = " m",
+  drag_cam_height = " m", airboat_land = " %", airboat_spin_cost = " %"}
 
 local function clamp(x, a, b) if x < a then return a elseif x > b then return b end return x end
 local function number(v)
@@ -119,6 +124,11 @@ function row.page(name, text, tip, value, icon)
   M.go(name)
   return true
 end
+-- Into a page that belongs under another one: Back comes here again, not there
+function row.link(name, ...)
+  local here = page
+  if PAGES[name] and row.page(name, ...) then came[name] = here end
+end
 
 -- ---- what the player is on -----------------------------------------------------------------------------------------
 
@@ -175,7 +185,6 @@ local function regear() if G then G.S.ready = false end end  -- the gears are sp
 
 -- [name] = {title, up: the page Back goes to (or what says which; nil: the first one), status: the line under the
 -- title, or what gives it and its colour, draw: its rows, foot: what gives a line in the tip's place}
-local PAGES = {}
 
 -- A row's tip that says its quick button too (COMBO: nil for none), where the line fits the foot
 local function quick(combo, says, plain)
@@ -189,7 +198,10 @@ local function shifts(key, tip)
   if new then SET.keep(key, new == 1) end
 end
 
+-- (every vehicle's page goes the same way down: its tricks, starting it, its gears, the rest. Each fits
+-- the menu without scrolling: a row below the last one shown is a row nobody finds.)
 PAGES.cars = {title = "Cars", draw = function()
+  row.page("drag", "Drag racing", "Launch the car into a wheelie and hold it", cfg.drag and "On" or "Off")
   if row.switch("ignition", "Turn the key to start", "Left stick round in a half circle starts the car") then
     keys.bind()
   end
@@ -197,13 +209,29 @@ PAGES.cars = {title = "Cars", draw = function()
   shifts("manual_cars", quick(cfg.toggle_combo, "Who shifts. Quick: ", "Who shifts: you, or the game"))
   gearLine(false)
   if cfg.manual_cars then
-    if row.switch("car_gears", "Each car's own gear count", "As many gears as the car has in the game") then
-      regear()
-    end
+    row.page("gearing", "Gear settings", "How many gears, how long, the clutch, stalling")
     row.switch("race", "Race mode", "Grip driving: no drift torque, no drift help")
-    row.page("gearing", "Gear settings", "How many gears, how long, stalling, the clutch")
-    row.page("drift", "Brakes and drift", "Brakes, engine braking, the handbrake")
+    row.page("drift", "Brakes and drift", "Brakes, engine braking, drifting")
   end
+end}
+
+-- (its first rows in the order of the bikes' Wheelie settings)
+PAGES.drag = {title = "Drag racing", up = "cars", draw = function()
+  if row.switch("drag", "Drag wheelies", "Stand still: brake + throttle, let the brake go") then keys.bind() end
+  if not cfg.drag then return end
+  row.slider("drag_difficulty", "Difficulty", "Now: " .. SET.LEVEL_NAME[cfg.drag_difficulty])
+  row.slider("drag_angle", "Wheelie angle", "How high the nose rides. Over 20: tail may scrape")
+  row.percent("drag_steering", "Wheelie steering", "How well you turn with the front up. 0: as in the game")
+  row.switch("drag_flip", "Flip over when too far back", "Off: the front only drops, the car never flips")
+  row.page("dragcam", "Wheelie camera", "Low and from the side while the front is up", cfg.drag_cam and "On" or "Off")
+end}
+
+PAGES.dragcam = {title = "Wheelie camera", up = "drag", draw = function()
+  row.switch("drag_cam", "Wheelie camera", "Low and from the side while the front is up")
+  if not cfg.drag_cam then return end
+  row.slider("drag_cam_distance", "Distance", "How far from the car the camera sits")
+  row.slider("drag_cam_height", "Height", "How high above the car the camera sits")
+  row.slider("drag_cam_angle", "Angle", "0: straight behind. Minus: the car's left side")
 end}
 
 PAGES.key = {title = "The key", up = "cars", draw = function()
@@ -213,19 +241,18 @@ end}
 
 PAGES.gearing = {title = "Gears", up = "cars", draw = function()
   if cfg.native_gears then row.label("The game's own gearbox is on: its gears") end
+  if row.switch("car_gears", "Each car's own gear count", "As many gears as the car has in the game") then regear() end
   if not cfg.car_gears then
     if row.slider("gears", "Number of gears", "How many gears every car gets") then regear() end
   end
-  if row.slider("spacing", "Gear spread", "Lower: shorter, punchier low gears") then regear() end
   if row.slider("top_speed_scale", "Gear length", "Higher: every gear runs to a higher speed") then regear() end
-  if not cfg.race then row.slider("low_gear_torque", "Drift torque", "Extra pull in the low gears, for drifting") end
+  if row.slider("spacing", "Gear spread", "Lower: shorter, punchier low gears") then regear() end
   row.slider("shift_time", "Shift time", "How long a shift cuts the drive")
-  row.switch("lug", "Bog in too high a gear", "Too high a gear pulls weakly, like a real car")
-  if cfg.lug then
-    row.switch("stall", "Stall in too high a gear", "Far too high a gear at a crawl kills the engine")
-  end
-  row.switch("rev_match", "Rev-match downshifts", "Downshifts blip the throttle: no jolt")
   row.switch("neutral", "Neutral under 1st", "Stopped in 1st, shift down: N. Shift up: 1st")
+  row.page("clutch", "Clutch and stalling", "The clutch, rev-matching, too high a gear")
+end}
+
+PAGES.clutch = {title = "Clutch and stalling", up = "gearing", draw = function()
   local where = cfg.pad_clutch ~= "" and C.button(cfg.pad_clutch) or (cfg.key_clutch ~= "" and cfg.key_clutch)
   if row.switch("clutch", "Clutch" .. (where and " on " .. where or ": no button set"),
      "Hold to free the engine, let go for a kick") then
@@ -233,12 +260,18 @@ PAGES.gearing = {title = "Gears", up = "cars", draw = function()
     keys.bind()
   end
   if cfg.clutch then row.slider("clutch_kick", "Clutch kick", "How hard the car kicks as the clutch comes up") end
+  row.switch("rev_match", "Rev-match downshifts", "Downshifts blip the throttle: no jolt")
+  row.switch("lug", "Bog in too high a gear", "Too high a gear pulls weakly, like a real car")
+  if cfg.lug then
+    row.switch("stall", "Stall in too high a gear", "Far too high a gear at a crawl kills the engine")
+  end
 end}
 
 PAGES.drift = {title = "Brakes and drift", up = "cars", draw = function()
   row.slider("brake_strength", "Brake strength", "How hard the brakes bite. 1 is the game's own")
   row.slider("engine_braking", "Engine braking", "How much the car slows when you lift off")
   if not cfg.race then
+    row.slider("low_gear_torque", "Drift torque", "Extra pull in the low gears, for drifting")
     row.switch("handbrake_assist", "Handbrake drift assist", "The handbrake keeps the tail out and the speed up")
   end
   if cfg.spawn_point then
@@ -247,8 +280,8 @@ PAGES.drift = {title = "Brakes and drift", up = "cars", draw = function()
 end}
 
 -- The wheelie's two switches as one choice
-local WHEELIES = {"Game's own", "With a dial", "You balance"}
-local WHEELIE_TIPS = {"The game's own, with no dial", "The game's wheelie, the dial as a guide",
+local WHEELIES = {"Game's own", "Automatic", "You balance"}
+local WHEELIE_TIPS = {"The game's own, with no dial", "Hold the stick back: it balances itself",
   "You hold the balance yourself, on the dial"}
 -- The speed a wheelie is held at, in the units on the screen
 local function wheelieSpeed()
@@ -259,26 +292,16 @@ local function wheelieSpeed()
   if moved then SET.keep("wheelie_speed", math.floor(got * per + 0.5)) end
 end
 PAGES.bikes = {title = "Bikes", draw = function()
-  row.switch("kickstart", "Kick to start", W and W.S.keys and
-    "Hold the throttle: lean key forward, then back" or "Hold the throttle: left stick up, then down")
-  if W and W.S.keys and not W.S.guide then row.label(W.keysSay()) end
-  shifts("manual_bikes", "Who shifts: you, or the game")
-  gearLine(true)
-  if cfg.manual_bikes then
-    if row.slider("bike_gears", "Number of gears", "How many gears every bike gets") then regear() end
-  end
-  local how = not cfg.wheelies and 1 or cfg.wheelie_guide and 2 or 3
-  local new = row.pick("Wheelies", WHEELIES, how, WHEELIE_TIPS[how])
+  local how = not cfg.wheelies and 1 or cfg.wheelie_auto and 2 or 3
+  local new = row.pick("Wheelies", WHEELIES, how, how == 2 and W and W.S.keys and
+    "Hold the lean back key: it balances itself" or WHEELIE_TIPS[how])
   if new then
     SET.keep("wheelies", new > 1)
-    if new > 1 then SET.keep("wheelie_guide", new == 2) end
+    if new > 1 then SET.keep("wheelie_auto", new == 2) end
   end
-  if cfg.wheelies and not cfg.wheelie_guide then
-    if row.slider("wheelie_difficulty", "Difficulty", "Now: " .. SET.LEVEL_NAME[cfg.wheelie_difficulty]) then
-      SET.applyLevel()
-    end
-    row.percent("wheelie_steering", "Wheelie steering", "How well you turn with the front up. 0: as in the game")
-    row.page("wheelie", "Wheelie settings", "The angle, a steady speed, getting the front up")
+  if cfg.wheelies then
+    row.page("wheelie", "Wheelie settings", cfg.wheelie_auto and "Angle, steering, a steady speed" or
+      "Difficulty, angle, steering, a steady speed")
   end
   row.switch("hop", "Bunny hop", W and W.S.keys and "Hold its key for a higher hop, let go to jump" or
     "Flick the left stick from bottom to top")
@@ -287,26 +310,44 @@ PAGES.bikes = {title = "Bikes", draw = function()
     row.slider(kind == "bicycle" and "hop_height_bicycle" or kind == "quad" and "hop_height_quad" or "hop_height",
       "Hop height", "How high a full hop goes")
   end
+  row.switch("kickstart", "Kick to start", W and W.S.keys and
+    "Hold the throttle: lean key forward, then back" or "Hold the throttle: left stick up, then down")
+  if W and W.S.keys and not W.S.guide then row.label(W.keysSay()) end
+  shifts("manual_bikes", "Who shifts: you, or the game")
+  gearLine(true)
+  if cfg.manual_bikes then
+    if row.slider("bike_gears", "Number of gears", "How many gears every bike gets") then regear() end
+  end
 end}
 
 PAGES.wheelie = {title = "Wheelies", up = "bikes", draw = function()
+  local auto = cfg.wheelie_auto  -- (nothing to balance: no difficulty, no flip, and the stick alone lifts the front)
+  if not auto and
+     row.slider("wheelie_difficulty", "Difficulty", "Now: " .. SET.LEVEL_NAME[cfg.wheelie_difficulty]) then
+    SET.applyLevel()
+  end
   row.slider(W and W.angleKey() or "balance_point", "Wheelie angle",
-    "How high the front rides. Steeper pulls less")
+    (auto and "The angle it holds" or "How high the front rides") .. ". Over 35\u{B0} you lose speed")
+  row.percent("wheelie_steering", "Wheelie steering", "How well you turn with the front up. 0: as in the game")
+  if not auto then
+    row.switch("loop_out", "Flip over when too far back", "Off: the front only drops, the bike never flips")
+  end
   row.switch("wheelie_hold_speed", "Hold a medium speed", "A wheelie stays at one speed, to weave with")
   if cfg.wheelie_hold_speed then wheelieSpeed() end
-  row.switch("wheelie_assist", "Wheelie start assist", W and W.S.keys and
-    "Always on when you ride on the keyboard" or "Full throttle + stick back lifts the front wheel")
+  if not auto then
+    row.switch("wheelie_assist", "Wheelie start assist", W and W.S.keys and
+      "Always on when you ride on the keyboard" or "Full throttle + stick back lifts the front wheel")
+  end
   row.switch("stoppie_assist", "Stoppie start assist", W and W.S.keys and
     "Always on when you ride on the keyboard" or "Hard brake + stick forward lifts the back wheel")
-  row.switch("loop_out", "Flip over when too far back", "Off: the front only drops, the bike never flips")
 end}
 
 local function camera() return cfg.cam_inside and 2 or cfg.drift_cam and 1 or 0 end
--- One row picks the camera, so two of them can never be on at once.
+-- One row picks the car's camera, so two of them can never be on at once. Under it the way to all the others there are.
 PAGES.camera = {title = "Camera", draw = function()
   local was = camera()
-  local new = row.pick("Camera", CAMERAS, was, quick(cfg.view_combo,
-    "For cars. Next camera: ", "For cars. Bikes keep the game's camera"))
+  local new = row.pick("Car camera", CAMERAS, was, quick(cfg.view_combo,
+    "Next camera: ", "The view while you drive a car"))
   if new then
     if G then G.S.camWait = nil end
     SET.keep("drift_cam", new == 1)
@@ -318,6 +359,12 @@ PAGES.camera = {title = "Camera", draw = function()
   if why then row.label("Not working: " .. why, WARN) end
   if was == 1 then row.page("driftcam", "Drift camera settings", "How the drift camera sits and swings") end
   if was == 2 then row.page("inside", "In-car view settings", "The view, presets, following, head and position") end
+  if cfg.drag then
+    row.link("dragcam", "Drag wheelie camera", "While a drag car's front is up", cfg.drag_cam and "On" or "Off")
+  end
+  for _, e in ipairs(M.extras) do
+    if e.camera then row.link(e.camera.page, e.camera.label, e.camera.tip, e.sum and e.sum()) end
+  end
   row.label("On a bike the game's own camera stays")
 end}
 
@@ -333,11 +380,11 @@ function M.cameraRow()
 end
 
 PAGES.driftcam = {title = "Drift camera", up = "camera", draw = function()
-  row.slider("cam_swing", "Swing", "How far the camera swings out in a slide")
-  row.slider("cam_lag", "Swing speed", "How quickly the camera follows a slide")
   row.slider("cam_distance", "Distance", "How far behind the car the camera sits")
   row.slider("cam_height", "Height", "How high above the car the camera sits")
   row.slider("cam_fov", "Field of view", "Wider shows more and feels faster")
+  row.slider("cam_swing", "Swing", "How far the camera swings out in a slide")
+  row.slider("cam_lag", "Swing speed", "How quickly the camera follows a slide")
   row.switch("cam_reverse", "Reverse view", "The view turns round while you back up")
 end}
 
@@ -410,6 +457,9 @@ PAGES.screen = {title = "Screen", draw = function()
     SET.keep("gear_panel", style > 0)
     if style > 0 then SET.keep("panel_style", style) end
   end
+  row.switch("drift_score", "Drift score", "Cars: points for long, fast slides")
+  row.switch("balance_dial", "Balance dial", "The round dial in a wheelie, on a bike or in drag")
+  row.switch("wheelie_length", "Wheelie length", "Its metres and your best, as a wheelie ends")
   local units = row.pick("Speed in", {"km/h", "mph"}, cfg.units == "mph" and 2 or 1,
     "Everywhere the mod shows a speed")
   if units then SET.keep("units", units == 2 and "mph" or "kmh") end
@@ -421,9 +471,6 @@ PAGES.screen = {title = "Screen", draw = function()
     SET.keep("limiter_buzz", got > 0)
     if got > 0 then SET.keep("buzz_strength", got) end
   end
-  row.switch("drift_score", "Drift score", "Cars: points for long, fast slides")
-  row.switch("balance_dial", "Balance dial", "Bikes: the round dial in a wheelie")
-  row.switch("wheelie_length", "Wheelie length", "Bikes: its metres and your best, as it ends")
 end}
 
 local OFF = "Everything is off: the game as it comes"
@@ -458,11 +505,12 @@ local FIRST = {title = TAG, status = function()
   return status()
 end, draw = function()
   if not cfg.mod_on then return row.page("options", "Options", "Turn the mod back on here", "Mod is off", "options") end
-  row.page("cars", "Cars", "The key, gears, brakes and drifting", SHIFTS[cfg.manual_cars and 1 or 2], "cars")
-  row.page("bikes", "Bikes", "The kick, gears, wheelies, the bunny hop", SHIFTS[cfg.manual_bikes and 1 or 2], "bikes")
+  row.page("cars", "Cars", "Drag racing, the key, gears, brakes, drifting", SHIFTS[cfg.manual_cars and 1 or 2], "cars")
+  row.page("bikes", "Bikes", "Wheelies, the bunny hop, the kick, gears", SHIFTS[cfg.manual_bikes and 1 or 2], "bikes")
   for _, e in ipairs(M.extras) do row.page(e.name, e.label, e.tip, e.sum and e.sum(), e.name) end
-  row.page("camera", "Camera", "The game's own, drift or in-car", CAMERAS[camera()], "camera")
-  row.page("screen", "Screen", "Gear panel, dials, speed and rumble", cfg.units == "mph" and "mph" or "km/h", "screen")
+  row.page("camera", "Camera", "For cars, drag wheelies and aircraft", CAMERAS[camera()], "camera")
+  row.page("screen", "Screen", "Gear panel, dials, km/h or mph, rumble",
+    cfg.units == "mph" and "mph" or "km/h", "screen")
   row.page("options", "Options", "Mod on or off, buttons, reset", nil, "options")
 end}
 
@@ -473,7 +521,7 @@ M.LOCKED = "rally"  -- the page there is while a stage is on
 -- To another page, the cursor on its top row
 function M.go(name)
   if not PAGES[name] or name == page then return end
-  from[name] = panel.hot
+  from[name], came[name] = panel.hot, nil
   page = name
   panel.to(1)
 end
@@ -481,7 +529,7 @@ local function back()
   if C.locked then closing = true return end  -- (a stage's page is the only one)
   local was = page
   if not was then closing = true return end
-  local up = PAGES[was].up
+  local up = came[was] or PAGES[was].up
   if type(up) == "function" then up = up() end
   page = up and PAGES[up] and up or nil
   panel.to(from[was] or 1)
@@ -561,9 +609,9 @@ function M.shut()
   for _, e in ipairs(M.extras) do if e.shut then e.shut() end end
 end
 local function show(name)
-  C.menuOpen, closing, page, from = true, false, name, {}
+  C.menuOpen, closing, page, from, came = true, false, name, {}, {}
   panel.open()
-  -- (on a bike the first page opens with the cursor on Bikes, in an aircraft on Aircraft)
+  -- (the first page opens with the cursor on what he is in: Bikes, Aircraft, Airboats)
   local S = G and G.S
   local v = not name and S and S.car and C.nowOn(S.car)
   local at = v and (C.isBike(v.kind) or v.kind == "bicycle") and 2 or 1
@@ -624,13 +672,16 @@ function M.combo(now)
 end
 
 function M.use(gears, wheelies) G, W = gears, wheelies end
--- Another part's pages: PAGES by name, NAME the first of them (and its icon), its row between the bikes and the camera.
+-- Another part's pages: PAGES by name, NAME the first of them (and its icon), its row between the bikes and the camera,
+-- in the order they are added.
 -- MORE, each may be missing: first says on which page the menu opens (nil: its own), sum what stands beside its name,
--- here whether the player is in what it is for, status the line at the top for a vehicle of its own, and beside is told
+-- here whether the player is in what it is for, status the line at the top for a vehicle of its own, camera the page
+-- (page, label, tip) that the Camera page leads to as well, and beside is told
 -- on every frame where the open menu is; reset and shut are told of just that.
 function M.add(part, name, label, tip, pages, more)
   M.extras[#M.extras + 1] = {part = part, name = name, label = label, tip = tip, first = more.first, sum = more.sum,
-    beside = more.beside, here = more.here, status = more.status, reset = more.reset, shut = more.shut}
+    beside = more.beside, camera = more.camera, here = more.here, status = more.status, reset = more.reset,
+    shut = more.shut}
   for k, p in pairs(pages or {}) do p.part = part PAGES[k] = p end
 end
 function M.drop(part)

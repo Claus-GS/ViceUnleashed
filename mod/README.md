@@ -1,11 +1,12 @@
 # ViceUnleashed
 
-**One mod for cars, bikes, rally and aircraft** in GTA VI story mode on PC: the manual gears, the ignition key, the drift
+**One mod for cars, bikes, rally, aircraft and the airboat** in GTA VI story mode on PC: the manual gears, the ignition key, the drift
 camera and the in-car view of Vice Shift, the wheelies, the bunny hop and the kickstart of Vice Wheelie, and the stages, the
 championship and the pace notes of Vice Rally, and the air camera of Vice Flight. One menu, one plugin, and no part gets
 in another's way.
 
-This is version 1.5.0. It passes its offline tests, and 1.4.0 has been driven, ridden and flown in the game.
+This is version 1.6.0. It passes its offline tests. What is new in it, the drag wheelies in cars and the better airboat,
+has only been driven in the game a few times; nor have 1.5.0's wheelie angle and medium speed been ridden.
 
 ## What you need
 
@@ -25,13 +26,14 @@ This is version 1.5.0. It passes its offline tests, and 1.4.0 has been driven, r
 
 | You get in or on | Engine | Gears | Wheelies, hop | Drift camera, in-car view |
 |---|---|---|---|---|
-| A car | **Turn the key**: left stick round half a circle | manual | never | yes |
-| A motorbike or a quad | **Kick it**: hold the throttle, left stick up, then flick it down | manual | yes | no |
+| A car or a side-by-side | **Turn the key**: left stick round half a circle | manual | never | yes |
+| A motorbike, a scooter or a quad | **Kick it**: hold the throttle, left stick up, then flick it down | manual | yes | no |
 | A bicycle | none | none | yes | no |
 | An electric car | the game's | none | never | yes |
 | Something with no doors that could be a buggy or a bike | the game starts it | manual | not until it leans like a bike | yes |
 | A helicopter or a plane | the game's | none | never | the air camera |
-| Boats, trains | the game's | none | never | no |
+| An airboat | the game's | none | never: 360s on water | no |
+| Other boats, trains | the game's | none | never | no |
 
 The mod works out what you are on once, as you get in, and every part goes by that one answer. The top line of the
 menu says what it was taken for. If it is ever wrong, put the name from `ViceHook.log` under `car_models` or
@@ -62,7 +64,7 @@ Check **What you need** above, then close the game.
 2. Put this one in:
 
    ```
-   install.bat -Mod path\to\ViceUnleashed-1.5.0.zip
+   install.bat -Mod path\to\ViceUnleashed-1.6.0.zip
    ```
 
 By hand: copy `asi\ViceUnleashed.asi` into the mods folder (the one with `ViceHook.dll`), and the folder
@@ -91,6 +93,9 @@ pick others.
 | Brake + left stick forward | brake + T | Stoppie |
 | Left stick flicked from bottom to top | B | Bunny hop |
 | **In both:** R1 held, then L1 | `key_toggle` | Automatic or manual |
+| **In an aircraft:** X held (A on an Xbox pad), left stick | X held (`key_stunt`), the stick or its keys | Stunts: back or forward flips, left or right rolls |
+| R1 held, then R3 | `key_view` | Next camera: the air camera, the game's own, first person |
+| **In an airboat:** on water at 45 km/h or more, left stick all the way over and X held (A on an Xbox pad) | steer and Space held | A 360 |
 | **In a stage:** R1 + L3, held half a second | the menu | Back on the road (+10 s); in time attack, start again; in a recording, save it |
 
 The keys in `this type` have none until you give them one. Buttons and keys are changed in the menu, under
@@ -111,13 +116,14 @@ card before a race, for one), and the gear panel is off. Press the clutch or tou
 R1 always goes to the game as well. With no weapon out, R1 at the wheel is the middle finger, so the pairs that begin
 with R1 raise it too.
 
-- **Cars**: the key, gears, race mode, brakes and drifting.
-- **Bikes**: the kickstart, gears, wheelies, the hop.
+- **Cars**: drag racing, the key, gears and the clutch, race mode, brakes and drifting.
+- **Bikes**: wheelies, the hop, the kickstart, gears.
+- **Aircraft**: the stunts, and the camera for helicopters and planes, with four presets and settings of their own for
+  each of the two.
+- **Airboats**: its speed, pull, steering and grip, how fast it is on land, and the 360s.
 - **Rally**: stages, the championship, time attack, your own stages, and their settings.
-- **Aircraft**: the air camera for helicopters and planes, on or off, its presets, and how it sits for each of
-  the two.
-- **Camera**: the game's own, the drift camera or the in-car view. One at a time. While your phone is out, the game's
-  own camera shows.
+- **Camera**: every camera there is. For cars the game's own, the drift camera or the in-car view, one at a time; the
+  drag wheelie camera and the aircraft camera open from here too. While your phone is out, the game's own camera shows.
 - **Screen**: what is shown, km/h or mph, and how strong the pad buzzes.
 - **Options**: the whole mod on or off, your own buttons and keys, and a reset that asks once more first.
 
@@ -146,7 +152,7 @@ nothing until the stage is over. The camera can be changed, with R1 + R3 or on t
 to a start of the championship is not part of the stage, so everything works on the way.
 
 **The co-driver's voice** is a real recording and comes with the mod. Its switch is in the menu under **Rally**, in
-**Rally settings**. **Headset sound**, under it and on a stage's own page, makes it sound like a co-driver heard through a
+**Rally settings**, **Pace notes and voice**. **Headset sound**, under it and on a stage's own page, makes it sound like a co-driver heard through a
 helmet's headset. There is nothing to make or run. For a Windows voice in its place, run `make-voice.ps1 -Replace` in PowerShell in
 `scripts\viceunleashed`. That writes over the recorded clips; installing the mod again brings them back.
 

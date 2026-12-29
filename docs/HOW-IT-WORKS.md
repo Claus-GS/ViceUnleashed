@@ -25,6 +25,14 @@ Each part says which buttons it wants kept from the game in this frame, and `cor
 all of them and the car's speed cap. If the messages stop, because the game is paused or the mod failed, the plugin gives
 everything back after 0.4 s.
 
+## A car's wheelie
+
+With "Drag wheelies" on, `wheelie.lua` runs in a car as well, from a launch until the front is down again. Waiting for one it
+reads the pedals and nothing else. The needle, the dial and the pushes are the bikes'; what a car has of its own is in
+`KIND.car` and the section "the drag wheelie". It holds in the offline model with a third to three times the push a car is
+reckoned to need; the real figure isn't measured yet. `C.drag` tells `gears.lua` that a run is on, and it places the wheelie
+camera: the drift camera with another distance, height and side, and the plugin glides to them on every drawn frame ("glide").
+
 ## A running stage
 
 From the start line to the finish only the driving works: shifting, the clutch, the handbrake, starting the engine, and on
@@ -38,10 +46,33 @@ away and driving straight on are left alone, and so is everything on a dry road.
 
 ## Helicopters and planes
 
-`flight.lua` and `plugin/flight/` are Vice Flight's own files, taken over as they are; `air.lua` is what joins them to this
+`flight.lua` and `plugin/flight/` are Vice Flight's files (0.3.0) without its flight recorder, changed since; `air.lua` is what joins them to this
 mod: its settings, its notes, its menu pages. The cars' and the bikes' side leave every aircraft alone, and the air camera
 leaves everything else alone. In the plugin it is a script of its own, with messages of its own (`viceunleashed:air_...`).
 It changes one place in the game's code, the camera manager's call at `+0x00C6CB20`, which none of the other parts use.
+
+The view hangs on the aircraft's own axes, a set moment behind, and takes only the distance from the game's camera. In a stunt
+or a steep climb it goes round with the aircraft, and changes back to the level view only once the two are close. It trails
+some 20 to 40 degrees behind a stunt: the further behind, the harder it is pulled along, so it never builds up a swing. The
+mod tells the plugin when it flies a stunt, so the view goes along from the first move and has nothing to catch up. The
+game's camera itself falls up to 130 degrees behind over the top of a flip; only the right stick, or a cut to a view well
+off the nose, counts as the player looking elsewhere (`Rule::looksAway`). First person is the game's own, asked for in the same component the in-car view uses.
+
+`stuntfly.lua` is Vice Stunts 0.2.0 without its recorder, `stunts.lua` joins it. While the button is held it turns the aircraft
+with small pushes at the rate the stick asks for, gathered and lost gently. It never starts on the ground: the aircraft must
+be in the air by the game's word and 3 m up, or 15 m up where the game doesn't say. The drones (`dzy...`) are left alone. With a
+separate Vice Stunts there it rests, or each push would be made twice.
+
+## The airboat
+
+`boatdrive.lua` is Vice Airboat 0.1.2 without its recorder, `boats.lua` joins it. It works on the models in `airboat_models`
+only, and only with the player at the wheel. Small pushes scaled by the boat's mass do all of it: along the nose until it
+gathers speed as asked, two opposite ones at the ends to turn it, and one sideways against the slide. Each goes on from the last
+one, changed by what was missing, so water, mud and grass need no numbers of their own. In a 360 the nose goes round once at a
+set pace while the boat is held on the path it was on. Nothing in the game's handling is changed. In the air, leaning over
+or after being flung about it doesn't push. It has nothing to do with the stunts, though both are on X: those are in the air
+in an aircraft only. The gears, the clutch, the key and the cameras leave every boat alone. It rests in a rally stage, and
+beside a separate Vice Airboat, or each push would be made twice.
 
 ## When a part fails
 

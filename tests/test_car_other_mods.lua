@@ -181,14 +181,14 @@ end)
 test("every motorbike and quad gets the bikes' gears by its name, though the game says it is no bike", function()
   for _, name in ipairs({"alvinov1", "nightblade2", "pulsebike", "ragno", "sfb1000", "sovereign107",  -- motorbikes
     "blazer", "blazer2", "blazer3", "blazer5",                                                        -- quads
-    "sovereign", "nightblade", "sanchez", "blazer4", "blast", "verus"}) do
+    "sovereign", "nightblade", "sanchez", "blazer4", "nimbe", "aphid", "verus"}) do
     fake.reset()
     local w = H.sim({bike = false, name = name, config = H.with({ignition = true})})
     fake.pad_state = {}
     run(w, 30)
     fake.enter(w.car)
     run(w, 30, 0)
-    ok(w.logged(name .. ", " .. (name:find("bla[sz]") and "quad" or name == "verus" and "quad" or "motorbike") .. ", 5 gears"), name .. " has a bike's gears")
+    ok(w.logged(name .. ", " .. (name:find("blaz") and "quad" or name == "verus" and "quad" or "motorbike") .. ", 5 gears"), name .. " has a bike's gears")
     eq(#fake.called(ENGINE), 0, name .. ": its engine is left alone as he gets on")
   end
   local c = drive({ignition = true}, {name = "banshee"})

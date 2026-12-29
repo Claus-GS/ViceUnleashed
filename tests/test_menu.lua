@@ -20,29 +20,44 @@ local function open(config, more)
   return w
 end
 -- every page, by the way to it, with everything on that opens one
-local ALL = {{}, {"Cars >"}, {"Cars >", "Gear settings >"}, {"Cars >", "Brakes and drift >"}, {"Bikes >"},
+local ALL = {{}, {"Cars >"}, {"Cars >", "Gear settings >"}, {"Cars >", "Gear settings >", "Clutch and stalling >"}, {"Cars >", "Brakes and drift >"}, {"Bikes >"},
+  {"Cars >", "Drag racing >"}, {"Cars >", "Drag racing >", "Wheelie camera >"},
   {"Bikes >", "Wheelie settings >"}, {"Camera >"}, {"Camera >", "In-car view settings >"},
   {"Camera >", "In-car view settings >", "Following >"}, {"Camera >", "In-car view settings >", "Head and position >"},
   {"Screen >"}, {"Cars >", "Key settings >"}, {"Options >"}, {"Options >", "Buttons >"},
-  {"Options >", "Buttons >", "Keyboard >"}, {"Aircraft >"}, {"Aircraft >", "Cruise >"},
-  {"Aircraft >", "Landing and speed >"}, {"Aircraft >", "Movement >"}}
+  {"Options >", "Buttons >", "Keyboard >"}, {"Aircraft >"}, {"Aircraft >", "Aircraft camera >"},
+  {"Aircraft >", "Aircraft camera >", "Cruise >"}, {"Aircraft >", "Aircraft camera >", "Landing and speed >"},
+  {"Aircraft >", "Aircraft camera >", "Movement >"}, {"Camera >", "Aircraft camera >"},
+  {"Camera >", "Drag wheelie camera >"}, {"Airboats >"}, {"Airboats >", "360 settings >"}}
 
 test("the first page: what he is in, the places to go and how each stands, and no more", function()
   local w = open()
   local got = table.concat(w.rows(), "|")
-  ok(got:find("Car: banshee|Cars: Manual|Bikes: Manual|Rally: 8 stages|Aircraft: Air camera|Camera: Game's own|Screen: km/h|Options|" ..
-    "The key, gears, brakes and drifting", 1, true), got)
+  ok(got:find("Car: banshee|Cars: Manual|Bikes: Manual|Aircraft: Air camera|Airboats: On|Rally: 8 stages|Camera: Game's own|Screen: km/h|Options|" ..
+    "Drag racing, the key, gears, brakes, drifting", 1, true), got)
   eq(w.hot(), "Cars: Manual", "in a car the cursor is on Cars")
+end)
+
+test("in an airboat: the line at the top says so, and the cursor is on Airboats", function()
+  local w = C.sim({config = C.CONFIG, name = "airgator"})
+  fake.enter(w.car)
+  w.step(30, 1)
+  fake.press("F12")
+  w.step(3, 1)
+  ok(table.concat(w.rows(), "|"):find("Airboat: airgator", 1, true), table.concat(w.rows(), "|"))
+  eq(w.hot(), "Airboats: On")
 end)
 
 test("what belongs to a car is only on the Cars page, what belongs to a bike only on the Bikes page", function()
   local w = open()
   w.go("Cars >")
   for _, s in ipairs({"Turn the key to start", "Gears", "Race mode"}) do ok(label(s), "cars: " .. s) end
-  for _, s in ipairs({"Kick", "heelie", "hop", "Hop"}) do ok(not has(s), "cars: no " .. s) end
+  -- (the one wheelie there is a car's own: Drag racing, seen as the page opens, with no scrolling)
+  ok(label("Drag racing"), "cars: Drag racing in sight")
+  for _, s in ipairs({"Kick", "Wheelies", "Wheelie s", "hop", "Hop"}) do ok(not has(s), "cars: no " .. s) end
   w.go("Bikes >")
   for _, s in ipairs({"Kick to start", "Gears", "Wheelies", "Bunny hop"}) do
-    ok(label(s), "bikes: " .. s)
+    ok(w.seek(s), "bikes: " .. s)
   end
   for _, s in ipairs({"key", "Race", "rift", "amera"}) do ok(not has(s), "bikes: no " .. s) end
 end)
@@ -53,7 +68,7 @@ test("the same switch on the two pages is two switches: a car's gears and a bike
   ok(w.click("Kick to start"), "the kick off")
   w.go("Bikes >")
   fake.mouse_state = nil
-  w.key("DOWN")  -- (the cursor is on the first row)
+  while not w.hot():find("^Gears") do w.key("DOWN") end
   w.key("RIGHT")
   ok(w.store():find('"manual_bikes":false', 1, true) and not w.store():find("manual_cars", 1, true), w.store())
   ok(w.store():find('"kickstart":false', 1, true) and not w.store():find("ignition", 1, true), "the key's is its own")
@@ -63,7 +78,7 @@ test("the same switch on the two pages is two switches: a car's gears and a bike
 end)
 
 test("looking through every page changes nothing, every page fits the screen, and every row says what it does", function()
-  local w = open(C.with({cam_inside = true, clutch = true, ignition = true}))
+  local w = open(C.with({cam_inside = true, clutch = true, ignition = true, drag = true}))
   for _, way in ipairs(ALL) do
     ok(w.go(table.unpack(way)), "to " .. (way[#way] or "the first page"))
     -- down through its rows with the keys, once round: each one the cursor is on has a line at the foot
@@ -90,33 +105,33 @@ test("Back, Escape and Circle's way out: the cursor is on the row that led there
   fake.mouse_state = nil
   local foot = w.foot
   w.key("DOWN")
-  eq(foot(), "The kick, gears, wheelies, the bunny hop", "on Bikes")
+  eq(foot(), "Wheelies, the bunny hop, the kick, gears", "on Bikes")
   w.key("RETURN")
   w.step(2, 1)
   ok(label("Bikes") and label("Kick to start"), "in")
-  eq(foot(), "Hold the throttle: left stick up, then down", "the cursor on its first row")
+  eq(foot(), "You hold the balance yourself, on the dial", "the cursor on its first row")
   w.key("ESCAPE")
   w.step(3, 1)
-  eq(foot(), "The kick, gears, wheelies, the bunny hop", "out: on Bikes again")
-  w.key("DOWN", 3)
-  eq(foot(), "The game's own, drift or in-car", "and it goes on from there")
+  eq(foot(), "Wheelies, the bunny hop, the kick, gears", "out: on Bikes again")
+  w.key("DOWN", 4)
+  eq(foot(), "For cars, drag wheelies and aircraft", "and it goes on from there")
 end)
 
 test("the camera is one row: two of them can't be on at once", function()
   local w = open()
   w.go("Camera >")
-  ok(w.label("Camera: Game's own"), "as it comes")
+  ok(w.label("Car camera: Game's own"), "as it comes")
   w.key("RIGHT")
-  ok(w.label("Camera: Drift") and label("Drift camera settings"), "one step right, and its settings")
+  ok(w.label("Car camera: Drift") and label("Drift camera settings"), "one step right, and its settings")
   w.step(60, 1)
   ok(w.camOn(), "it is there")
   w.key("RIGHT")
-  ok(w.label("Camera: In-car") and label("In-car view settings"), "the next")
+  ok(w.label("Car camera: In-car") and label("In-car view settings"), "the next")
   ok(w.store():find('"drift_cam":false', 1, true) and w.store():find('"cam_inside":true', 1, true), w.store())
   w.key("RIGHT")
-  ok(w.label("Camera: Game's own") and not has(" settings"), "and round")
+  ok(w.label("Car camera: Game's own") and not has(" settings"), "and round")
   w.key("LEFT")
-  ok(w.label("Camera: In-car"), "the other way")
+  ok(w.label("Car camera: In-car"), "the other way")
 end)
 
 test("the line at the top says what the vehicle is taken for and why its engine is off", function()
@@ -310,9 +325,114 @@ test("without its fonts, its pictures or rounded boxes the menu is there all the
   end
   eq(seen.Cars, 1, "in the game's letters")
   ok(seen.Close and seen["Car: banshee"], "whole")
-  w.key("DOWN", 4)
+  w.key("DOWN", 5)
   w.key("RETURN")
   w.step(3, 1)
   w.key("RIGHT")
   ok(w.store():find('"drift_cam":true', 1, true), "worked: " .. w.store())
+end)
+
+test("Drag racing is a page of the Cars page: one switch, and the rest once it is on", function()
+  local w = open()
+  ok(w.go("Cars >", "Drag racing >"), "there, by its name")
+  ok(label("Drag wheelies") and not label("Wheelie angle"), "off as it comes")
+  w.click("Drag wheelies")
+  for _, s in ipairs({"Wheelie angle", "Difficulty", "Wheelie camera"}) do
+    ok(w.seek(s), s)
+  end
+  ok(w.store():find('"drag":true', 1, true), w.store())
+  w.go("Cars >", "Drag racing >")
+  fake.mouse_state = nil
+  w.key("DOWN", 2)
+  w.key("RIGHT", 3)
+  ok(w.label("Wheelie angle: 17\u{B0}"), "three degrees up")
+  ok(w.store():find('"drag_angle":17', 1, true), w.store())
+end)
+
+test("the wheelie angle on the Wheelie settings page is the bike's he is on, and a motorbike's in a car", function()
+  for kind, key in pairs({motorbike = "balance_point", quad = "balance_point_quad", bicycle = "balance_point_bicycle",
+    car = "balance_point"}) do
+    fake.reset()
+    local w = B.sim({kind = kind})
+    w.step(5, 0)
+    fake.press("F12")
+    w.step(3, 0)
+    ok(w.go("Bikes >", "Wheelie settings >"), kind .. ": the page")
+    fake.mouse_state = nil
+    local n = 0
+    while not (w.hot() or ""):find("Wheelie angle", 1, true) and n < 20 do w.key("DOWN") n = n + 1 end
+    ok(w.hot():find("Wheelie angle", 1, true), kind .. ": " .. tostring(w.hot()))
+    w.key("RIGHT")
+    local want = kind == "quad" and 31 or 33
+    ok(w.store():find('"' .. key .. '":' .. want, 1, true), kind .. ": " .. w.store())
+  end
+end)
+
+test("the automatic wheelie is picked on the Bikes page, and its settings leave out what it has no use for", function()
+  local w = B.sim({})
+  w.step(5, 0)
+  fake.press("F12")
+  w.step(3, 0)
+  ok(w.go("Bikes >"), "the page")
+  ok(w.has("You balance") and not w.has("With a dial"), "as it comes")
+  fake.mouse_state = nil
+  local n = 0
+  while not (w.hot() or ""):find("Wheelies", 1, true) and n < 20 do w.key("DOWN") n = n + 1 end
+  w.key("LEFT")
+  ok(w.has("Automatic") and w.has("Hold the stick back: it balances itself"), "picked")
+  ok(w.store():find('"wheelie_auto":true', 1, true), "kept")
+  ok(w.click("Wheelie settings >"), "its settings")
+  ok(w.has("Wheelie angle") and w.has("Wheelie steering") and w.has("Hold a medium speed"))
+  for _, s in ipairs({"Difficulty", "Flip over", "Wheelie start assist"}) do ok(not w.has(s), "no " .. s) end
+end)
+
+test("no page of settings has to be scrolled, whatever is switched on", function()
+  local function look(config, ride)
+    fake.reset()
+    local w
+    if ride then
+      w = B.sim({config = config})
+      w.step(5, 0)
+    else
+      w = C.sim({config = config})
+      fake.enter(w.car)
+      w.step(30, 1)
+    end
+    fake.press("F12")
+    w.step(3, 1)
+    for _, way in ipairs(ALL) do
+      -- (the keyboard's keys are a plain list; a page there is only with something on may not be there now)
+      if way[#way] ~= "Keyboard >" and w.go(table.unpack(way)) then
+        for _, d in ipairs(fake.draws) do
+          ok((d.kind == "gradient" and d.from or d.color) ~= 0x8A4A80FF, (way[#way] or "the first page") .. " scrolls: " ..
+            table.concat(w.rows(), "|"))
+        end
+      end
+    end
+  end
+  look(C.with({cam_inside = true, clutch = true, ignition = true, drag = true, car_gears = false, lug = true}))
+  look(C.with({drift_cam = true, clutch = true, ignition = true, drag = true}))
+  look(B.BOTH, true)
+end)
+
+test("a camera opened from the Camera page: Back is the Camera page again, and from its own page that one", function()
+  local w = open(C.with({drag = true}))
+  for _, r in ipairs({{"Drag wheelie camera >", "Cars >", "Drag racing >", "Wheelie camera >", "Drag wheelies"},
+    {"Aircraft camera >", nil, "Aircraft >", "Aircraft camera >", "Stunts"}}) do
+    ok(w.go("Camera >", r[1]), r[1])
+    w.key("ESCAPE")
+    w.step(2, 1)
+    ok(label("Car camera") and w.hot():find(r[1]:sub(1, -3), 1, true), "the Camera page, on its row: " .. tostring(w.hot()))
+    local way = {}
+    for i = 2, 4 do way[#way + 1] = r[i] end
+    ok(w.go(table.unpack(way)), "the other way in")
+    w.key("ESCAPE")
+    w.step(2, 1)
+    ok(label(r[5]) and not label("Car camera"), "its own page: " .. table.concat(w.rows(), "|"))
+  end
+  -- one page further in and out again, it is still the Camera page that is gone back to
+  ok(w.go("Camera >", "Aircraft camera >", "Movement >"), "in")
+  w.key("ESCAPE", 2)
+  w.step(2, 1)
+  ok(label("Car camera"), table.concat(w.rows(), "|"))
 end)

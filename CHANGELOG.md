@@ -1,7 +1,72 @@
 # Changelog
 
+## 1.6.0
+
+- **Drag wheelies in cars**, in the menu under **Cars, Drag racing**. It is off until you switch it on. Standing still, hold
+  the brake and the throttle, then let the brake go: the car launches, its front comes up, and you hold it there on the
+  same balance dial the bikes have, with the throttle, the brake and the left stick. Works with manual gears and with the
+  game's automatic, and off the clutch too. The brake can be let go slowly.
+- It has its own **wheelie angle**, difficulty, steering and best distance. Too far back the front only drops; a switch
+  lets the car go over instead.
+- **A wheelie camera** for it: low and from the side, from the launch until the front is down. Your own camera comes back
+  after, both ways in one smooth move. Its angle, distance and height are in the menu.
+- Drag wheelies rest in a rally stage. A front-wheel drive car has nothing pulling it while its front is up.
+- **A better airboat** (the Airgator). It pulls away harder, goes faster, turns quicker and slides less, and keeps most of
+  its speed over grass, mud and sand. It is on from the start; **Airboats** in the menu has the switch and the sliders. Other
+  boats are as they were.
+- **360s in the airboat**, on water only: at 45 km/h or more push the stick all the way over and hold X (A on an Xbox pad,
+  Space on the keyboard). Once round takes about 4 seconds and costs about half the speed. They have a switch of their own.
+- The airboat is the game's own in a rally stage.
+- **Wheelies that balance themselves.** Under **Bikes, Wheelies** there is **Automatic** in place of "With a dial". Hold the
+  stick back on a little throttle: the front comes up to your wheelie angle and stays there, and the throttle and the brake
+  only set the speed. Let the stick go and it comes down. No dial and nothing to balance; you can still steer. It works on
+  motorbikes, quads and bicycles, for stoppies too (brake, stick forward), and has a best distance of its own. Who had
+  "With a dial" picked gets it. "You balance" is as it was.
+- **The menu in a new order.** Cars, Bikes, Aircraft and Airboats come first, then Rally, and each of the first three goes the
+  same way down: its tricks, starting it, its gears, the rest. No page of settings has to be scrolled any more, except the
+  list of keyboard keys. Nothing is gone, and what you set stays.
+- **Camera** leads to every camera: the car's, the drag wheelie's and the aircraft's.
+- What moved: a wheelie's difficulty and steering are in **Wheelie settings**; the clutch, rev-matching and stalling are in
+  **Gear settings, Clutch and stalling**; drift torque is in **Brakes and drift**; the air camera's settings are in
+  **Aircraft, Aircraft camera**; the pace notes, the voice, the start and the repairs have two pages in **Rally settings**.
+- Played in the game on one PC: drag wheelies in five cars, automatic wheelies on a Sanchez, and stunts in two helicopters
+  and two planes. The airboat's driving was tried there as a test mod; built in here, it has only been through the
+  offline tests.
+
+### Also new if you come from 1.2.0
+
+On GitHub this comes straight after 1.2.0, so these are new here too. The full lists are in the changelog.
+
+- **Stunts in helicopters and planes** (1.5.0): hold X (A on an Xbox pad) and move the left stick for flips, loops and rolls.
+- **A new air camera** (1.5.0) that goes round with the aircraft, sits close behind a plane's tail, and has first person on
+  R1 + R3. A plane's camera settings start anew, once.
+- **Wheelie angle**, and **a medium speed held in a wheelie** (1.5.0), under **Bikes, Wheelie settings**.
+- **Side-by-sides are cars, and the Nimbe and Aphid scooters are motorbikes** (1.5.0).
+- **Rally stages** (1.4.0): the time of day, a road that is dry, damp, wet or soaked, and any camera while you drive.
+- **Circle and Square work on the game's own screens** (1.3.0), like the card before a race, and R1 goes to the game at once.
+- **Headset sound** for the co-driver (1.3.0).
+
 ## 1.5.0
 
+- **Stunts in helicopters and planes.** Hold X (A on an Xbox pad, X on the keyboard) and move the left stick: back is a
+  backflip or a loop, forward a frontflip, left and right a roll. Let go and it flies as it always does; a helicopter that
+  is upside down comes round to upright by itself. **Aircraft** in the menu has the switch.
+- **Starting height limit**, off at first: stunts work at any height in the air for as long as X is held. Switched on, no
+  stunt begins below the height you set under it (10 to 500 m).
+- **A new air camera.** It hangs on the aircraft and no longer on the game's own camera, which falls behind and swings back.
+  In a loop, a roll or a climb straight up it goes round with the aircraft and keeps its distance, upside down and all.
+  In a stunt it sets off with the aircraft's first move, trails softly behind the turn, lets the aircraft move a little in
+  the picture, and comes to rest without swinging past.
+- **Free or fixed**: a level horizon, or a camera bolted to the aircraft. New too: **Swing**, **Height lock** and
+  **Wider lens**. Planes and helicopters each have their own, and every row says what it does.
+- **A plane's camera sits low, right behind the tail**: about half as far off as the game's own, which makes the plane half
+  as big again on the screen, with a horizon that leans into turns. A plane's look,
+  height and distance set before start anew, once.
+- **R1 + R3 in an aircraft** goes through the air camera, the game's own and first person. It is for the moment: the next
+  start has the air camera again, unless you pick the game's own in the menu.
+- **Side-by-sides are cars** (the Blast): the key and the car cameras in place of the kickstart. **The Nimbe scooter and the
+  Aphid are motorbikes**, with gears and the kickstart; the mod took them for bicycles.
+- A separate Vice Flight or Vice Stunts has to come out: these rest while the other is there.
 - **Wheelie angle**, in the menu under Bikes, Wheelie settings: how high the front rides, 20 to 60 degrees. A motorbike,
   a quad and a bicycle each keep their own. As it comes nothing is changed: 32 degrees, and 30 on a quad.
 - **Hold a medium speed**, on the same page: a wheelie stays at one speed, so you can weave through traffic with it. The
@@ -24,7 +89,6 @@
 - All of it is "As it is" at first, so a stage is as in 1.3.0 until something is picked.
 - Driven in the game on one PC, in a car: a soaked road at night, with the cameras changed on the way. The other times
   and roads, a championship with them, and bikes on them have only been through the offline tests.
-- On GitHub this comes straight after 1.2.0, so what 1.3.0 below brought is new here too.
 
 ## 1.3.0
 

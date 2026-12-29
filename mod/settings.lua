@@ -5,7 +5,7 @@
 local M = {}
 
 local TAG = "ViceUnleashed"
-M.VERSION = "1.5.0"
+M.VERSION = "1.6.0"
 
 M.DEFAULTS = {
   -- the whole mod
@@ -20,6 +20,8 @@ M.DEFAULTS = {
   native_gears = false, hard_limiter = false, clutch = false, clutch_kick = 1.5,
   launch_control = true, launch_boost = 1.6, neutral = false,
   -- drifting and brakes (cars)
+  drag = false, drag_angle = 14, drag_difficulty = 4, drag_steering = 1.0, drag_flip = false,
+  drag_cam = true, drag_cam_angle = 30, drag_cam_distance = 5.5, drag_cam_height = 0.5,
   handbrake_assist = true, left_foot_brake = 3.5, brake_strength = 1.0, drift_score = true,
   spawn_point = true, spawn_fix = true,
   -- buttons and keys
@@ -36,7 +38,7 @@ M.DEFAULTS = {
   neck_bumper_forward = 0,
   -- wheelies, stoppies and the bunny hop (bikes)
   wheelies = true, wheelie_steering = 1.0, wheelie_hold_speed = false, wheelie_speed = 60,
-  wheelie_guide = false, wheelie_assist = true, stoppie_assist = true, wheelie_difficulty = 5,
+  wheelie_auto = false, wheelie_assist = true, stoppie_assist = true, wheelie_difficulty = 5,
   balance_difficulty = 1.0, balance_assist = 30, balance_point = 32, balance_point_bicycle = 32,
   balance_point_quad = 30, loop_out = true, soft_set_down = true, invert_stick = false,
   hop = true, hop_flick = true, pad_hop = "", pad_hop_bicycle = "", key_hop = "B",
@@ -59,6 +61,12 @@ M.DEFAULTS = {
   -- the air camera (helicopters and planes): what is set here goes over flight.lua's own values, and what the menu
   -- changes over both, under a key of its own in store.json
   air = {},
+  -- stunts in helicopters and planes: STUNT_TURN goes over stuntfly.lua's own values
+  stunts = true, stunt_limit = false, stunt_height = 60, stunt_turn = {}, key_stunt = "X",
+  -- the airboat
+  airboat = true, airboat_speed = 130, airboat_push = 7.0, airboat_land = 85, airboat_steering = 60,
+  airboat_grip = 2.0, airboat_spins = true, airboat_spin_speed = 110, airboat_spin_cost = 50,
+  airboat_models = {"airgator"},
   -- for reports
   record = false, debug = false, perf_log = false,
 }
@@ -79,6 +87,8 @@ M.RANGES = {
   buzz_strength = {0.25, 3}, buzz_peak = {1, 255},
   panel_x = {0, 0.95}, panel_y = {0, 0.95}, panel_scale = {0.5, 2}, panel_style = {1, 6},
   balance_point = {20, 60}, balance_point_bicycle = {20, 60}, balance_point_quad = {20, 55},
+  drag_angle = {8, 45}, drag_difficulty = {1, 10}, drag_steering = {0, 2}, drag_cam_angle = {-90, 90},
+  drag_cam_distance = {3, 12}, drag_cam_height = {0, 3},
   wheelie_difficulty = {1, 10}, balance_difficulty = {0.3, 2.5}, balance_assist = {0, 100},
   wheelie_steering = {0, 2}, wheelie_speed = {30, 120},
   hop_height = {0.2, 2.5}, hop_height_bicycle = {0.2, 2.5}, hop_height_quad = {0.2, 2.5},
@@ -86,6 +96,9 @@ M.RANGES = {
   rally_clock_x = {0, 0.9}, rally_clock_y = {0, 0.9}, rally_notes_x = {0.1, 0.9}, rally_notes_y = {0, 0.9},
   rally_call_lead = {1, 5}, rally_voice_volume = {0, 1}, rally_countdown = {3, 10}, rally_place_lift = {0, 2},
   rally_rival_pace = {1, 2}, rally_level = {1, 3},
+  stunt_height = {10, 500},
+  airboat_speed = {60, 220}, airboat_push = {2, 15}, airboat_land = {30, 100}, airboat_steering = {20, 120},
+  airboat_grip = {0, 5}, airboat_spin_speed = {60, 170}, airboat_spin_cost = {20, 80},
   dial_scale = {0.5, 2}, dial_x = {0.05, 0.95}, dial_y = {0.05, 0.95},
 }
 local WEATHER = {keep = true, sunny = true, clear = true, highpressure = true, mixed = true, fog = true,
@@ -101,7 +114,8 @@ local CHOICES = {units = {kmh = true, mph = true}, rally_call_order = {number = 
   rally_road_attack = setmetatable({random = true}, {__index = ROAD}),
   rally_road_rally = setmetatable({random = true}, {__index = ROAD})}
 local WHOLE = {"gears", "bike_gears", "panel_style", "neck_view", "wheelie_difficulty", "rally_hud", "rally_look",
-  "rally_call_lead", "rally_countdown", "rally_rival_pace", "rally_level"}
+  "rally_call_lead", "rally_countdown", "rally_rival_pace", "rally_level", "stunt_height", "drag_difficulty",
+  "airboat_speed", "airboat_land", "airboat_steering", "airboat_spin_speed", "airboat_spin_cost"}
 
 -- What the menu changes and store.json keeps. Anything else in the store's "menu" is passed over.
 M.MENU_KEYS = {}
@@ -114,11 +128,16 @@ for k in ([[mod_on units ignition starter_sound ignition_off
   neck_slide neck_slide_amount neck_track neck_track_amount neck_track_distance neck_steering neck_lean neck_tilt
   neck_push neck_bumps neck_seat_height neck_seat_forward neck_slide_speed neck_slide_from neck_track_speed
   neck_steer_speed neck_view neck_hood_height neck_hood_forward neck_bumper_height neck_bumper_forward
-  wheelies wheelie_guide wheelie_assist stoppie_assist wheelie_difficulty loop_out wheelie_steering
-  balance_point balance_point_bicycle balance_point_quad wheelie_hold_speed wheelie_speed hop hop_height
-  hop_height_bicycle hop_height_quad gear_panel panel_style balance_dial wheelie_length
+  wheelies wheelie_auto wheelie_assist stoppie_assist wheelie_difficulty loop_out wheelie_steering hop hop_height
+  hop_height_bicycle hop_height_quad balance_point balance_point_bicycle balance_point_quad
+  wheelie_hold_speed wheelie_speed
+  drag drag_angle drag_difficulty drag_steering drag_flip drag_cam drag_cam_angle drag_cam_distance drag_cam_height
+  gear_panel panel_style balance_dial wheelie_length
   pad_up pad_down pad_clutch pad_menu pad_view pad_toggle key_up key_down key_clutch key_menu key_view key_toggle
-  key_ignition key_lean_back key_lean_forward key_hop
+  key_ignition key_lean_back key_lean_forward key_hop key_stunt
+  stunts stunt_limit stunt_height
+  airboat airboat_speed airboat_push airboat_land airboat_steering airboat_grip airboat_spins airboat_spin_speed
+  airboat_spin_cost
   rally_hud rally_hud_scale rally_notes rally_call_lead rally_call_order rally_voice rally_voice_headset
   rally_map_dots rally_drive_rally
   rally_drive_attack rally_countdown rally_repair_service rally_repair_start rally_restarts rally_auto_menu
@@ -143,6 +162,7 @@ M.XBOX_NAME = {a = "A", b = "B", x = "X", y = "Y", lb = "LB", rb = "RB", ls = "L
 -- the two by themselves (balance_assist, balance_difficulty); the menu then shows the difficulty nearest to them.
 local LEVELS = {{100, 0.3}, {70, 0.3}, {45, 0.3}, {35, 0.6}, {30, 1.0}, {20, 1.2}, {10, 1.5}, {5, 1.8}, {0, 2.1},
   {0, 2.5}}
+M.LEVELS = LEVELS
 M.LEVEL_NAME = {"holds itself on the throttle", "very easy", "easy", "fairly easy", "normal", "tricky", "hard",
   "very hard", "expert", "all yours, and lively"}
 
@@ -321,8 +341,15 @@ end
 -- update's zip brings its own config.lua. Returns what the menu kept.
 local function menuOver()
   local menu = menuStore()
+  -- ("With a dial", up to 1.5.0 and in 1.6.0's test builds: who had it picked has the wheelies that balance themselves)
+  local moved = menu.wheelie_guide ~= nil
+  if moved then
+    if menu.wheelie_auto == nil then menu.wheelie_auto = menu.wheelie_guide end
+    menu.wheelie_guide = nil
+    if type(menu._file) == "table" then menu._file.wheelie_guide = nil end
+  end
   local fresh = type(menu._file) ~= "table" or menu._version ~= M.VERSION
-  local was, wrote, won = fresh and {} or menu._file, false, {}
+  local was, wrote, won = fresh and {} or menu._file, moved, {}
   for k in pairs(M.MENU_KEYS) do
     local v = menu[k]
     if v ~= nil then
@@ -362,6 +389,10 @@ function M.load()
     local ok, t = false, err
     if chunk then ok, t = pcall(chunk) end
     if ok and type(t) == "table" then
+      if t.wheelie_guide ~= nil then  -- (its old name: menuOver)
+        if t.wheelie_auto == nil then t.wheelie_auto = t.wheelie_guide end
+        t.wheelie_guide = nil
+      end
       for k, v in pairs(t) do
         given[k] = accept(k, v, "config.lua")
         lines[k] = lineText(v)

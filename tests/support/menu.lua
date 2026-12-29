@@ -142,7 +142,7 @@ return function(w)
     if s == "In-car view" or s == "Drift camera" then  -- (switches once: the Camera row now)
       if not w.go("Camera >") then return false end
       -- (the choices in their order: the game's own, drift, in-car. Off is the one before.)
-      local want = s == "Drift camera" and "Camera: Drift" or "Camera: In-car"
+      local want = s == "Drift camera" and "Car camera: Drift" or "Car camera: In-car"
       if label(want) then w.key("LEFT") else
         for _ = 1, 2 do if not label(want) then w.key("RIGHT") end end
       end

@@ -1,12 +1,14 @@
 # ViceUnleashed
 
-ViceUnleashed is my mod for driving, riding and flying in GTA VI. You get **manual gears**, **wheelies you balance
-yourself**, a **full rally mode** and **better cameras**, all in one mod with one menu. It's for story mode on PC and runs on
-[ViceHook](https://github.com/0x000NULL/vicehook).
+<p align="center"><img src="docs/media/cover.jpg" width="860" alt="ViceUnleashed: a rally truck, a car on its back wheels and a helicopter upside down, with the words Rally stages, manual gears, wheelies and air stunts in one mod"></p>
+
+ViceUnleashed is my mod for driving, riding and flying in GTA VI. You get a **full rally mode**, **manual gears**, **wheelies**
+on bikes and in cars, **air stunts** and **better cameras**, all in one mod with one menu. It's for story mode on PC and runs
+on [ViceHook](https://github.com/0x000NULL/vicehook).
 
 It has everything from [Vice Shift](https://github.com/Claus-GS/ViceShift) and
-[Vice Wheelie](https://github.com/Claus-GS/ViceWheelie), plus two new things: **rally stages**, and a **camera for planes and
-helicopters**.
+[Vice Wheelie](https://github.com/Claus-GS/ViceWheelie), plus a lot that's new: **rally stages**, **drag wheelies**, **stunts in planes
+and helicopters** with a camera made for them, and an **airboat** that's worth taking.
 
 I put a lot of work into this one, and for me it's the best way to play GTA VI right now. Give it a try and tell me what
 you think.
@@ -18,7 +20,18 @@ you think.
 >
 > **PlayStation controller under VODKA? SDL3 is required.** How to set it up is under [Requirements](#requirements).
 
-## Rally (new)
+## New in 1.6.0
+
+- **[Drag wheelies](#drag-wheelies-new):** launch a car and hold its front up
+- **[Automatic wheelies](#automatic-wheelies-new)** on bikes: hold the stick back, the bike does the balancing
+- **[Stunts](#planes-and-helicopters):** flips, loops and rolls, with a new air camera that goes round with you
+- **[The airboat](#the-airboat-new)** is faster, turns better, runs on land and does 360s on water
+- **[A tidier menu](#the-menu):** every vehicle has its own page, and you don't have to scroll through settings any more
+
+Download it from [Releases](../../releases). There are two longer videos on the
+[LibertyCity page](https://libertycity.net/files/gta-6/251354-viceunleashed-the-ultimate-driving.html). Everything else that changed is in [CHANGELOG.md](CHANGELOG.md).
+
+## Rally
 
 <p align="center"><img src="docs/media/rally.webp" width="800" alt="Gameplay: the start lights of a rally stage go from red to green and the car sets off, with the stage clock and pace notes on the screen"></p>
 
@@ -52,10 +65,17 @@ down you see how far you got, and then you want to beat it.
 - **You can steer:** bikes and quads now turn with the front wheel up, and you set how much in the menu
 - **You set the angle**, and a wheelie can hold a medium speed, so you can weave through traffic
 - **Your best distance is saved**
-- **You set the difficulty**
+- **You set the difficulty** and how steep it is
 - **Stoppies** work the same way, on the front wheel
 - **Kickstart:** hold the throttle, stick up, then flick it down
 - **Bunny hops**, on bicycles too, and manual gears on motorbikes and quads
+
+### Automatic wheelies (new)
+
+<p align="center"><img src="docs/media/wheelie-auto.webp" width="800" alt="Gameplay: a green dirt bike rides down a street on its back wheel, round a corner and on, with no dial on the screen"></p>
+
+Don't want to balance? Set **Wheelies** to **Automatic** on the **Bikes** page. Hold the stick back on a little throttle and the
+front comes up to your angle and stays there. You just steer and do the speed. Let the stick go and it comes down.
 
 ## Cars
 
@@ -70,19 +90,47 @@ second through a long corner and the camera swings out with the car while the sc
 - **Drift mode** with a score and combos up to x9, or **race mode** for grip driving
 - **Spawn point:** set it at a corner you like and jump back for another run
 
-## Planes and helicopters (new)
+### Drag wheelies (new)
+
+<p align="center"><img src="docs/media/drag.webp" width="800" alt="Gameplay: a black car launches on an airfield, its front comes up and it runs on through the gears on its back wheels, seen low from the side"></p>
+
+Hold the brake and the throttle, let the brake go, and the car launches with its front in the air. Then you hold it there on
+the same dial the bikes have, with the throttle, the brake and the stick, while a low camera follows from the side. Your best
+distance is saved.
+
+It's off when you install the mod. Switch it on under **Cars > Drag racing**.
+
+## Planes and helicopters
 
 <p align="center">
-<img src="docs/media/plane.webp" width="49%" alt="Gameplay: a yellow biplane flies a loop and the camera goes over the top with it">
-<img src="docs/media/helicopter.webp" width="49%" alt="Gameplay: a Sea Sparrow helicopter climbs from the water and over a bridge, with the skyline ahead">
+<img src="docs/media/plane.webp" width="49%" alt="Gameplay: an orange stunt plane flies a loop over the sea at night and the camera goes over the top with it">
+<img src="docs/media/helicopter.webp" width="49%" alt="Gameplay: a helicopter does a flip high over an airfield, with the camera going round with it">
 </p>
 
 I didn't really like the game's own camera for these, and I wanted to be able to adjust it. So I made one you can set up the
 way you like.
 
-It's on when you install the mod. If you prefer the game's camera, turn off **Air camera** on the **Aircraft** page of the
-menu. Planes and helicopters have separate settings, and there are four presets if you don't want to go through the
-sliders.
+It's on when you install the mod. If you prefer the game's camera, set **Camera** to **Game's own** under **Aircraft**,
+**Aircraft camera** in the menu. R1 + R3 goes through my camera, the game's own and first person while you fly. Planes and
+helicopters have separate settings, and there are four presets if you don't want to go through the sliders.
+
+You can do **stunts** too (new): hold X (A on an Xbox pad) and move the left stick. Back is a backflip or a loop, forward a
+frontflip, left and right a roll. Let go and you're flying normally again. If you don't want them to start near the ground,
+turn on **Starting height limit** and set the height. Go up to 150 m or more for the first ones.
+
+## The airboat (new)
+
+The airboat (the Airgator) was slow and not much use, so I gave it more. It pulls away harder, goes faster, turns quicker and
+slides less, and it keeps most of its speed over grass, mud and sand.
+
+It also does **360s** like a jet boat, on water only. At 45 km/h or more, push the stick all the way over and hold X (A on an
+Xbox pad, Space on the keyboard). It goes round once in about four seconds and loses about half its speed. Let go early and it's
+just a slide.
+
+It's on when you install the mod. **Airboats** in the menu has a switch for all of it, one for the 360s, and a slider for
+everything else. Other boats are left as they are.
+
+This is the newest part, and it has had the least driving so far. Tell me if something feels off.
 
 ## Why it's all one mod
 
@@ -101,7 +149,8 @@ fixed the annoying stuff:
 
 | Version | Date | What's new |
 |---|---|---|
-| 1.5.0 | not out yet | Set the wheelie angle, and hold a medium speed in a wheelie to get through traffic |
+| 1.6.0 | 28 December 2026 | Drag wheelies in cars with a camera of their own, wheelies that balance themselves, a faster airboat that runs on land and does 360s on water, and the menu in a new order |
+| 1.5.0 | 28 December 2026 | Stunts in helicopters and planes, a steadier air camera with first person on R1 + R3, side-by-sides and scooters taken for what they are, the wheelie angle, and a medium speed held in a wheelie |
 | 1.4.0 | 27 December 2026 | Rally stages: the time of day, a road that is dry, damp, wet or soaked whatever the weather, and the camera can be changed in a stage |
 | 1.3.0 | 27 December 2026 | Circle and Square work on the game's race screens and in the map, R1 goes to the game at once again, and a headset sound for the co-driver |
 | 1.2.0 | 26 December 2026 | Bikes and quads turn in a wheelie |
@@ -166,7 +215,7 @@ scores from them aren't carried over.
 (see below), then:
 
 ```
-install.bat -Mod path\to\ViceUnleashed-1.5.0.zip
+install.bat -Mod path\to\ViceUnleashed-1.6.0.zip
 ```
 
 `install.bat -RemoveMod viceunleashed` takes it out again. An update keeps what you set in the menu; `config.lua` is
@@ -179,20 +228,21 @@ replaced, so copy any edits you made to it first.
 - the `scripts\viceunleashed` folder into that mods folder's `scripts` folder, so you end up with
   `mods\scripts\viceunleashed\main.lua`.
 
-Start the game. `ViceHook.log` in the mods folder should soon have a line that says `ViceUnleashed.asi: 1.5.0 loaded` and
-one that says `ViceUnleashed 1.5.0 loaded`.
+Start the game. `ViceHook.log` in the mods folder should soon have a line that says `ViceUnleashed.asi: 1.6.0 loaded` and
+one that says `ViceUnleashed 1.6.0 loaded`.
 
 ## What starts how
 
 | You get in or on | Engine | Gears | Wheelies, hop | Drift camera, in-car view |
 |---|---|---|---|---|
-| A car | **Turn the key**: left stick round half a circle | manual | never | yes |
-| A motorbike or a quad | **Kick it**: hold the throttle, left stick up, then flick it down | manual | yes | no |
+| A car or a side-by-side | **Turn the key**: left stick round half a circle | manual | drag wheelies, when switched on | yes |
+| A motorbike, a scooter or a quad | **Kick it**: hold the throttle, left stick up, then flick it down | manual | yes | no |
 | A bicycle | none | none | yes | no |
 | An electric car | the game's | none | never | yes |
 | Something with no doors that could be a buggy or a bike | the game starts it | manual | not until it leans like a bike | yes |
 | A helicopter or a plane | the game's | none | never | the air camera |
-| Boats, trains | the game's | none | never | no |
+| An airboat | the game's | none | never: 360s on water | no |
+| Other boats, trains | the game's | none | never | no |
 
 The mod works out what you are on once, as you get in, and every part goes by that one answer. The top line of the
 menu says what it was taken for. If it is ever wrong, put the name from `ViceHook.log` under `car_models` or
@@ -210,12 +260,16 @@ menu says what it was taken for. If it is ever wrong, put the name from `ViceHoo
 | R1 held, then R3 | `key_view` | Next camera: the game's own, drift, driver's seat, hood, bumper |
 | R3, right stick | | Look behind, look to a side (drift camera) |
 | L1 + D-pad down / up, held | | Set a spawn point / go back to it |
+| Standing: brake + throttle held, then the brake let go (when it is on) | the same | Drag wheelie: throttle up, brake down, left stick (Z / T) trims |
 | **On a bike:** throttle held, left stick up, then flicked down | throttle held, T, then Z | Kick it over |
 | Before the kick: brake, held | brake, held | Walk the bike backwards |
 | Throttle + left stick back | throttle + Z | Wheelie |
 | Brake + left stick forward | brake + T | Stoppie |
 | Left stick flicked from bottom to top | B | Bunny hop |
 | **In both:** R1 held, then L1 | `key_toggle` | Automatic or manual |
+| **In an aircraft:** X held (A on an Xbox pad), left stick | X held (`key_stunt`), the stick or its keys | Stunts: back or forward flips, left or right rolls |
+| R1 held, then R3 | `key_view` | Next camera: the air camera, the game's own, first person |
+| **In an airboat:** on water at 45 km/h or more, left stick all the way over and X held (A on an Xbox pad) | steer and Space held | A 360 |
 | **In a stage:** R1 + L3, held half a second | the menu | Back on the road (+10 s); in time attack, start again; in a recording, save it |
 
 The keys in `this type` have none until you give them one. Buttons and keys are changed in the menu, under
@@ -225,11 +279,8 @@ If another of your mods opens on R1 + D-pad up as well, pick another pair for th
 
 ## The menu
 
-<p align="center"><img src="docs/media/menu.webp" width="800" alt="Gameplay: going through the sunset menu, from the Bikes page to the Rally page and a stage's start page with its map"></p>
-<p align="center"><em>One menu for everything: here from Bikes to a rally stage and its map.</em></p>
-
-<p align="center"><img src="docs/media/menu.png" width="860" alt="The menu: a sunset with palms over the rows Cars, Bikes, Rally, Aircraft, Camera, Screen and Options; beside it the Bikes page, and the small orange menu of a running stage"></p>
-<p align="center"><em>The first page, the Bikes page, and the one short page there is while a stage runs.</em></p>
+<p align="center"><img src="docs/media/menu.png" width="860" alt="The menu: a sunset with palms over the rows Cars, Bikes, Aircraft, Airboats, Rally, Camera, Screen and Options; beside it the Bikes page with Wheelies on Automatic, and the Airboats page"></p>
+<p align="center"><em>The first page, the Bikes page and the Airboats page.</em></p>
 
 Up and down pick a row, left and right change it, Cross opens a page, Circle goes back to the row you came from. A
 line at the foot says what each row does. Press the two together or R1 first: the game gets no D-pad up then, so the
@@ -241,12 +292,14 @@ card before a race, for one), and the gear panel is off. Press the clutch or tou
 R1 always goes to the game as well. With no weapon out, R1 at the wheel is the middle finger, so the pairs that begin
 with R1 raise it too.
 
-- **Cars**: the key, gears, race mode, brakes and drifting.
-- **Bikes**: the kickstart, gears, wheelies, the hop.
+- **Cars**: drag racing, the key, gears and the clutch, race mode, brakes and drifting.
+- **Bikes**: wheelies, the hop, the kickstart, gears.
+- **Aircraft**: the stunts, and the camera for helicopters and planes, with four presets and settings of their own for
+  each of the two.
+- **Airboats**: its speed, pull, steering and grip, how fast it is on land, and the 360s.
 - **Rally**: stages, the championship, time attack, your own stages, and their settings.
-- **Aircraft**: the camera for helicopters and planes. Four presets, and settings of their own for each of the two.
-- **Camera**: the game's own, the drift camera or the in-car view. One at a time. While your phone is out, the game's
-  own camera shows.
+- **Camera**: every camera there is. For cars the game's own, the drift camera or the in-car view, one at a time; the
+  drag wheelie camera and the aircraft camera open from here too. While your phone is out, the game's own camera shows.
 - **Screen**: what is shown, km/h or mph, and how strong the pad buzzes.
 - **Options**: the whole mod on or off, your own buttons and keys, and a reset that asks once more first.
 
@@ -275,7 +328,7 @@ nothing until the stage is over. The camera can be changed, with R1 + R3 or on t
 to a start of the championship is not part of the stage, so everything works on the way.
 
 **The co-driver's voice** is a real recording and comes with the mod. Its switch is in the menu under **Rally**, in
-**Rally settings**. **Headset sound**, under it and on a stage's own page, makes it sound like a co-driver heard through a
+**Rally settings**, **Pace notes and voice**. **Headset sound**, under it and on a stage's own page, makes it sound like a co-driver heard through a
 helmet's headset. There is nothing to make or run. For a Windows voice in its place, run `make-voice.ps1 -Replace` in PowerShell in
 `scripts\viceunleashed`. That writes over the recorded clips; installing the mod again brings them back.
 
@@ -307,6 +360,7 @@ the mod's buttons from the game, and places the drift camera and the in-car view
   your gear.
 - **The drift camera and the in-car view are for cars**, and work in game build 1.0.2.1 only. The drift camera doesn't
   avoid walls, and you can't aim from the car while it is on.
+- **Drag wheelies suit rear-wheel drive cars.** With the front up, front wheels pull nothing. They rest in a rally stage.
 - **The kickstart asks every time you get on**, also on a bike you left running a moment ago.
 - **Don't run it beside** Vice Shift or Vice Wheelie.
 - **The air camera** works in game build 1.0.2.1 only.

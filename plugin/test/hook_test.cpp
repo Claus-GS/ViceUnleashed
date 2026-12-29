@@ -137,7 +137,7 @@ static int fakeBuildName(char* out, int cap) {
     snprintf(out, cap, "%s", g_buildName);
     return static_cast<int>(strlen(g_buildName));
 }
-static char g_json[256], g_viewJson[256], g_chasedJson[256], g_helloJson[256], g_spentJson[400], g_logged[4096];
+static char g_json[256], g_viewJson[256], g_chasedJson[256], g_helloJson[384], g_spentJson[400], g_logged[4096];
 static int g_viewSaid, g_chasedSaid, g_spentSaid;
 static BOOL fakeEmit(const char* name, const char* json) {
     if (strcmp(name, "viceunleashed:gearbox") == 0) snprintf(g_json, sizeof(g_json), "%s", json);
@@ -1469,6 +1469,40 @@ static void chaseTests() {
             CHECK(g_chaseView.looks == 3, "a swing of 99 seconds is held to 3");
             chase("{\"on\":1,\"yaw\":0,\"rule\":1,\"looks\":-1}");
             CHECK(g_chaseView.looks == 0, "and one under nothing is none");
+        }
+        // over to the wheelie camera's place, the mod run on two frames of three: lower, further off and to the side.
+        // How uneven the camera's way is: the most its step changes from one frame to the next, millimetres
+        {
+            const auto over = [&](bool glides) {
+                settle(10);
+                neckfx::Vec c0 = fromCar(), step0{};
+                double worst = 0, t = 0, height = 1.6, dist = 5.5;
+                for (int i = 0; i < 210; i++, t += 1.0 / 60) {
+                    if (i % 3 != 1) {  // (as it was: the mod works the way over out, on its own frames)
+                        const double u = std::min(t / 0.9, 1.0), e = glides ? 1 : u * u * (3 - 2 * u);
+                        height = 1.6 - 1.1 * e, dist = 5.5 + 0.5 * e;
+                        char json[640];
+                        const double nose = noseYaw(d), look = 30 / kRad;
+                        snprintf(json, sizeof(json), "{\"on\":1,\"yaw\":%.9g,\"dist\":%.6g,\"height\":%.6g,\"aim\":0.7,"
+                                 "\"fov\":62,\"rule\":1,\"look\":%.9g,\"looks\":%g%s,\"tvx\":%.9g,\"tvy\":%.9g,\"anew\":%d}",
+                                 nose + look, dist, height, look, glides ? 1.3 : 0.9, glides ? ",\"glide\":1.3" : "",
+                                 10 * std::cos(nose), 10 * std::sin(nose), anew);
+                        chase(json);
+                    }
+                    frame(10);
+                    const neckfx::Vec c = fromCar(), step = c + c0 * -1.f, change = step + step0 * -1.f;
+                    if (i > 1) worst = std::max(worst, 1000 * double(std::sqrt(neckfx::dot(change, change))));
+                    c0 = c, step0 = step;
+                }
+                return worst;
+            };
+            const double before = over(false), after = over(true);
+            printf("     over to the wheelie camera, unevenness: %.1f mm a frame in the mod's steps, %.1f glided\n", before, after);
+            CHECK(after < before / 3 && after < 12, "the wheelie camera's place is glided to: no steps on the way");
+            CHECK(ours(noseYaw(d) + 30 / kRad, 6.0, 0.5) && looksAtCar(), "and there: 6 m off, half a metre up, 30 degrees round");
+            CHECK(has(g_helloJson, "\"glides\":true"), "the hello says the plugin does that");
+            settle(20);
+            CHECK(ours(noseYaw(d)), "with no glide asked for a place is there at once, as ever");
         }
         // the game paused: its clock stands, the view stays
         for (int i = 0; i < 120; i++) rule(0, 20), frame(20, 30, 0);

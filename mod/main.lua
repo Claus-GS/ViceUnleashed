@@ -10,6 +10,8 @@
 --   wheelie.lua   motorbikes, quads and bicycles only
 --   rally.lua     anything he drives: the stages, their clock, notes and rivals (rally_*.lua, courses.lua, stage-*)
 --   air.lua       helicopters and planes: the air camera (flight.lua, Vice Flight's own file)
+--   stunts.lua    helicopters and planes: flips, loops and rolls (stuntfly.lua, Vice Stunts' flying)
+--   boats.lua     the airboat: its speed, steering, land and spins (boatdrive.lua, Vice Airboat's driving)
 --   menu.lua      the one menu (buttons.lua: its pages for the buttons and the keys)
 --   keys.lua      the keys and the buttons, bound and said in one place
 -- A part that fails is stopped, gives back what it held and is said to be off; the others go on.
@@ -25,13 +27,15 @@ local TAG = C.TAG
 -- The parts, in the order of a frame. The bikes' side first: it says whether an engine waits for its kick, and the
 -- gears go by that in the same frame.
 local PARTS = {{file = "wheelie", what = "the bike side"}, {file = "gears", what = "the car side and the gears"},
-  {file = "rally", what = "the rally side"}, {file = "air", what = "the air camera"}}
+  {file = "rally", what = "the rally side"}, {file = "air", what = "the air camera"},
+  {file = "stunts", what = "the stunt side"}, {file = "boats", what = "the airboat side"}}
 
 local menu
 local function off(part, err)
   if part.mod then pcall(part.mod.stop) end
   part.mod, part.failed = nil, true
   if menu then menu.drop(part.file) end
+  if part.file == "stunts" and PARTS[4].mod then PARTS[4].mod.stunts = nil end  -- (its rows are on the aircraft's page)
   vh.log(string.format("%s: %s stopped after an error: %s", TAG, part.what, tostring(err)))
   C.note(string.format("%s: %s stopped after an error (see ViceHook.log)", TAG, part.what))
 end
@@ -45,9 +49,11 @@ local function tellMenu() menu.use(PARTS[2].mod, PARTS[1].mod) end
 tellMenu()
 keys.bind()
 do
-  local rally, air = PARTS[3].mod, PARTS[4].mod
-  if rally then menu.add("rally", "rally", "Rally", rally.tip, rally.pages, rally) end
+  local rally, air, boats = PARTS[3].mod, PARTS[4].mod, PARTS[6].mod
+  if air then air.stunts = PARTS[5].mod end
   if air then menu.add("air", "air", "Aircraft", air.tip, air.pages, air) end
+  if boats then menu.add("boats", "boats", "Airboats", boats.tip, boats.pages, boats) end
+  if rally then menu.add("rally", "rally", "Rally", rally.tip, rally.pages, rally) end
   menu.failed = function(name, err)
     for _, part in ipairs(PARTS) do if part.file == name then off(part, err) end end
   end
@@ -131,6 +137,9 @@ vh.exports.state = function()
     rally = PARTS[3].mod and PARTS[3].mod.S and PARTS[3].mod.S.state, aside = C.rival,
     air = PARTS[4].mod and PARTS[4].mod.flying() or nil}
 end
+
+vh.exports.stunts = function() if PARTS[5].mod then return PARTS[5].mod.inside() end end  -- (for the tests)
+vh.exports.boats = function() if PARTS[6].mod then return PARTS[6].mod.inside() end end
 
 vh.log(string.format("%s %s loaded: the key %s in cars, the kickstart %s on bikes, manual gears %s / %s, menu on %s",
   TAG, C.VERSION, cfg.ignition and "on" or "off", cfg.kickstart and "on" or "off", cfg.manual_cars and "on" or "off",

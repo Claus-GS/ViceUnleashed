@@ -300,15 +300,12 @@ test("what isn't a flick doesn't hop: slow, top to bottom, half way, round the r
 end)
 
 test("the flick is left alone in a wheelie and just after it, and on the brake", function()
-  for _, guide in ipairs({false, true}) do
-    local w = rolling({config = H.with({wheelie_guide = guide})}, 8)
-    for i = 1, 90 do
-      if guide then w.st.pitch, w.st.w.p = math.min(38, i * 3) * math.pi / 180, 0 end  -- (the game's own wheelie)
-      stick(w, 1, 1, 1)
-    end
+  for _, auto in ipairs({false, true}) do
+    local w = rolling({config = H.with({wheelie_auto = auto})}, 8)
+    stick(w, 1, 90, 1)
     eq(state().wheelie, "wheelie", "up")
     stick(w, 0, 1, 0.3) stick(w, -1, 60, 0)  -- pushed hard forward to bring the front down
-    eq(w.st.hops, 0, "the front is brought down, no hop, guide " .. tostring(guide))
+    eq(w.st.hops, 0, "the front is brought down, no hop, automatic " .. tostring(auto))
   end
   local w = rolling(nil, 15)
   flick(w, 0, 0.8)

@@ -211,7 +211,7 @@ function()
   ok(w.label("Preset: Standard (yours)"), "Standard with his lean")
   ok(w.store():find('"own":{"Standard":{"neck_lean":0.9', 1, true), "kept: " .. w.store())
   -- the mod loaded again (a game restart): the same preset, the same values
-  fake.load("mod")
+  fake.reload()
   fake.event("viceunleashed:plugin", PLUGIN)
   w.step(5, 1)
   fake.press("F12")

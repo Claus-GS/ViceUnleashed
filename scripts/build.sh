@@ -80,7 +80,7 @@ cp build/ViceUnleashed.asi "$STAGE/asi/"
 cp mod/config.lua mod/manifest.ini mod/make-voice.ps1 mod/README.md LICENSE NOTICE.md docs/RALLY.md "$STAGE/scripts/viceunleashed/"
 STAGES=$(cd mod && ls stage-ac-*.lua | sed 's/\.lua$//')
 [ "$(wc -w <<< "$STAGES")" = 8 ] || { echo "there should be eight stages" >&2; exit 1; }
-for f in main core settings keys buttons letters panel gears wheelie menu rally rally_geom rally_notes rally_stage rally_sums rally_hud rally_world courses air flight $STAGES; do
+for f in main core settings keys buttons letters panel gears wheelie menu rally rally_geom rally_notes rally_stage rally_sums rally_hud rally_world courses air flight stunts stuntfly boats boatdrive $STAGES; do
   cp "mod/$f.lua" "$STAGE/scripts/viceunleashed/"
   "$LUA" -e "assert(loadfile('$STAGE/scripts/viceunleashed/$f.lua'))" < /dev/null
 done

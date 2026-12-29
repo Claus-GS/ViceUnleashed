@@ -89,6 +89,24 @@ return {
                              -- puts the car back there (for trying a drift line over and over)
   spawn_fix = true,          -- going back to the spawn point repairs the car (in the menu too)
 
+  -- ==== DRAG WHEELIES (cars only; the menu's Cars page, Drag racing) ================================================
+  -- Standing, hold the brake and the throttle for a moment, then let the brake go: the car launches and its front comes
+  -- up. From there it is the bikes' balance wheelie: keep the needle on the green with the throttle, the brake and the
+  -- left stick (back = up, forward = down). Not in a rally stage. Best in a car driven by its back wheels: with the
+  -- front up, front wheels drive nothing.
+  drag = false,
+  drag_angle = 14,           -- the angle at the middle of the dial (degrees nose up, 8 to 45). Over some 20 most cars
+                             -- stand on their back bumper
+  drag_difficulty = 4,       -- how hard the wheelie is to keep, 1 to 10, as wheelie_difficulty below
+  drag_steering = 1,         -- how much the car is helped round a bend with its front up (0 to 2)
+  drag_flip = false,         -- true: too far back and the car goes over. false: the front only drops
+  drag_cam = true,           -- the wheelie camera: low and from the side, from the launch until the front is down.
+                             -- The camera you had comes back after. Needs ViceUnleashed.asi and game build 1.0.2.1
+  drag_cam_angle = 30,       -- how far round to the side it looks from (degrees; 0 straight behind, under 0 the car's
+                             -- left side, over 0 its right; -90 to 90)
+  drag_cam_distance = 5.5,   -- metres from the car (3 to 12)
+  drag_cam_height = 0.5,     -- metres up (0 to 3), as cam_height
+
   -- ==== WHEELIES, STOPPIES AND THE BUNNY HOP (bikes only) ===========================================================
   wheelies = true,           -- false: no balance wheelies, no assists and no dial: the game's own wheelie
   -- Wheelies and stoppies. Throttle with the left stick pulled back brings the front up, and a small round dial
@@ -96,12 +114,11 @@ return {
   -- (the save when it is going over), and the stick trims it (back = up, forward = down). The spot goes up the dial
   -- with the speed, and the needle gets livelier the longer the wheelie lasts. A stoppie is the same the other way
   -- round: the brake with the stick pushed forward.
-  wheelie_guide = false,     -- (the menu's "You hold the balance", the other way round)
-                             -- true: the wheelie and the stoppie are the game's own and the mod pushes nothing; the
-                             -- dial shows the bike's real angle and, in green, where the wheelie is at its best
-                             -- (as high as the nose goes while the engine still drives the bike). false: the
-                             -- balance wheelie the mod carries, with the settings below. (On the keyboard with
-                             -- true, the lean keys below do nothing.)
+  wheelie_auto = false,      -- true: the wheelie balances itself (the menu's "Automatic"). Hold the stick back on a
+                             -- little throttle and the front comes up to the wheelie angle (balance_point) and
+                             -- stays there; the throttle and the brake only set the speed. Let the stick go and it
+                             -- comes down. No dial. A stoppie the same way, on the brake with the stick forward.
+                             -- false: you balance it, on the dial, with the settings below
   wheelie_assist = true,     -- full throttle and the stick pulled back bring the front up by themselves (the
                              -- menu's "Wheelie start assist"). false: you get it up, the dial takes it from there
   stoppie_assist = true,     -- a hard brake with the stick pushed forward lifts the back wheel ("Stoppie start
@@ -229,7 +246,8 @@ return {
                              -- with + between them (ls+rs: both sticks clicked in), or "" for none
   pad_view = "rb+rs",        -- the next camera: hold R1, then click the right stick (R3). It goes through the
                              -- game's own, the drift camera, the driver's seat, the hood and the bumper, and round
-                             -- again, while you drive. R1 first: R3 alone looks behind.
+                             -- again, while you drive; in an aircraft through the air camera, the game's own and
+                             -- first person. R1 first: R3 alone looks behind.
                              -- Other buttons with + between them (the last one is the one to press), or "" for none.
                              -- (Neither this nor the next one works in a rally stage)
   key_view = "",             -- a key for the same, if you want one (HOME, ...)
@@ -305,9 +323,40 @@ return {
   air = {
     -- camera = false,       -- the game's own camera
     -- helicopter = {look = 9, below = 9, distance = 1.2},   -- degrees down, degrees the aircraft is under the middle,
-    -- plane = {look = -1, below = 7, distance = 1.15},       -- times as far back as the game's own
+    -- plane = {look = -5, below = 11, distance = 0.55,      -- times as far back as the game's own,
+    --   lens = 6,           -- degrees wider than the game's lens,
+    --   swing = 50,         -- how far the view falls behind (0 %: least, 100 %: loose; more in stunts),
+    --   fixed = 0,          -- 1: bolted to the aircraft, the horizon turns with every move,
+    --   height_lock = 100}, -- 100 %: the aircraft keeps its height in the picture; lower: it rises and sinks in it
     -- extra_helicopters = {"name"}, extra_planes = {"name"},  -- aircraft from other mods (ViceHook.log names them)
   },
+
+  -- Stunts: hold X (A on an Xbox pad) in a plane or a helicopter and move the left stick. Back is a backflip or a loop,
+  -- forward a frontflip, left and right a roll. Let go and the aircraft is yours again; a helicopter comes upright.
+  stunts = true,             -- false: none
+  stunt_limit = false,       -- true: no stunt begins below the height under it. false: at any height, in the air
+  stunt_height = 60,         -- metres above the ground, 10 to 500. A helicopter loses 30 to 60 m in a flip or a roll
+  key_stunt = "X",           -- the same on the keyboard, "" for none
+  stunt_turn = {             -- (only here, not in the menu)
+    -- helicopter_flip = 100, helicopter_roll = 90, plane_loop = 75, plane_roll = 130,  -- degrees a second at most
+    -- smoothness = 1,       -- how gently a turn begins and ends: 0.5 is quicker, 2 is heavier
+    -- invert_pitch = false, -- true: stick forward lifts the nose during a stunt
+    -- finish_flip = true,   -- a helicopter let go upside down comes round to upright by itself
+    -- hold_height = true,   -- a helicopter sinks only so fast while it is upside down
+  },
+
+  -- ==== AIRBOATS ====================================================================================================
+  -- The airboat (Airgator). The menu's Airboats page has all of these but the last.
+  airboat = true,            -- false: as the game has it
+  airboat_speed = 130,       -- top speed on water, km/h (60 to 220)
+  airboat_push = 7.0,        -- how hard it pulls away, m/s2 (2 to 15)
+  airboat_land = 85,         -- its top speed on grass, mud and sand, in percent of that on water (30 to 100)
+  airboat_steering = 60,     -- how quickly the nose turns, degrees a second at most (20 to 120)
+  airboat_grip = 2.0,        -- how quickly a slide dies away (0 to 5)
+  airboat_spins = true,      -- a 360 on water: 45 km/h or more, stick hard over, X (A on an Xbox pad, Space) held
+  airboat_spin_speed = 110,  -- degrees a second at its quickest (60 to 170). 110: once round in 4 s, 65: in 6 to 7
+  airboat_spin_cost = 50,    -- percent of the speed that a spin costs (20 to 80)
+  airboat_models = {"airgator"}, -- the boats all this is for (ViceHook.log has their names)
 
   -- ==== FOR REPORTS =================================================================================================
   record = false,            -- true: each wheelie and hop goes to bikelog-<model>.csv beside this file

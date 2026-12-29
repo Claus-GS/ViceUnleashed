@@ -18,8 +18,7 @@ end
 
 test("with the guide the wheelie is the game's own: the mod pushes nothing, the needle is the bike's real angle",
 function()
-  local w = H.sim({config = H.GUIDE})
-  w.step(30)
+  local w = H.guided()
   gameWheelie(w, 12, 38, 150)
   eq(state().wheelie, "wheelie", "the game's wheelie is seen")
   ok(state().guide, "the guide is on")
@@ -42,8 +41,7 @@ end)
 test("the green spot is the best angle at the speed the bike is going: lower the faster it goes", function()
   local function idealAt(speed)
     fake.reset()
-    local w = H.sim({config = H.GUIDE})
-    w.step(30)
+    local w = H.guided()
     gameWheelie(w, speed, 35, 200)
     eq(state().wheelie, "wheelie", "a wheelie at " .. speed)
     return state().ideal, state().spot
@@ -58,8 +56,7 @@ test("the green spot is the best angle at the speed the bike is going: lower the
 end)
 
 test("the spot goes with the speed during a wheelie, and the game's own wheelie counts too", function()
-  local w = H.sim({config = H.GUIDE})
-  w.step(30)
+  local w = H.guided()
   gameWheelie(w, 10, 41, 150)
   local was = state().ideal
   gameWheelie(w, 24, 28, 200)

@@ -501,9 +501,9 @@ test("the menu's Camera and Manual gears rows say their quick buttons, where the
     return tips(w, true)
   end
   local w = drive()
-  eq(at(w, "Camera >")["Camera: Drift"], "For cars. Next camera: R1 + D-pad up", "config.lua's")
-  eq(at(stock({drift_cam = false}), "Camera >")["Camera: Game's own"], "For cars. Next camera: R1 + R3", "as it comes")
-  eq(at(drive({pad_view = '""'}), "Camera >")["Camera: Drift"], "For cars. Bikes keep the game's camera",
+  eq(at(w, "Camera >")["Car camera: Drift"], "Next camera: R1 + D-pad up", "config.lua's")
+  eq(at(stock({drift_cam = false}), "Camera >")["Car camera: Game's own"], "Next camera: R1 + R3", "as it comes")
+  eq(at(drive({pad_view = '""'}), "Camera >")["Car camera: Drift"], "The view while you drive a car",
     "no button")
   eq(at(stock(), "Cars >")["Gears: Manual"], "Who shifts. Quick: R1 + L1", "the gears'")
 end)
@@ -680,6 +680,6 @@ test("the button leaves the drift camera out where it can't be placed, and the m
   tap(w, "rb", "rs")
   fake.press("F12")
   run(w, 3)
-  ok(w.go("Camera >") and w.label("Camera: In-car"), "the Camera row")
+  ok(w.go("Camera >") and w.label("Car camera: In-car"), "the Camera row")
   ok(w.go("Camera >", "In-car view settings >") and w.label("View: Hood"), "and the view")
 end)

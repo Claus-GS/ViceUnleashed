@@ -231,7 +231,7 @@ test("several keys, other keys and names that are none", function()
   eq(state().wheelie, "wheelie", "the second of two")
 end)
 
-test("with the guide on, or without the lean keys, the keyboard has the game's own wheelie as before", function()
+test("without the lean keys the keyboard has the game's own wheelie as before", function()
   local w = sim({config = H.GUIDE})
   w.rollTo(9)
   keys(true)
