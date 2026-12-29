@@ -63,6 +63,17 @@ with small pushes at the rate the stick asks for, gathered and lost gently. It n
 be in the air by the game's word and 3 m up, or 15 m up where the game doesn't say. The drones (`dzy...`) are left alone. With a
 separate Vice Stunts there it rests, or each push would be made twice.
 
+## The airboat
+
+`boatdrive.lua` is Vice Airboat 0.1.2 without its recorder, `boats.lua` joins it. It works on the models in `airboat_models`
+only, and only with the player at the wheel. Small pushes scaled by the boat's mass do all of it: along the nose until it
+gathers speed as asked, two opposite ones at the ends to turn it, and one sideways against the slide. Each goes on from the last
+one, changed by what was missing, so water, mud and grass need no numbers of their own. In a 360 the nose goes round once at a
+set pace while the boat is held on the path it was on. Nothing in the game's handling is changed. In the air, leaning over
+or after being flung about it doesn't push. It has nothing to do with the stunts, though both are on X: those are in the air
+in an aircraft only. The gears, the clutch, the key and the cameras leave every boat alone. It rests in a rally stage, and
+beside a separate Vice Airboat, or each push would be made twice.
+
 ## When a part fails
 
 Each part runs by itself inside the frame. One that raises an error is stopped, gives back what it held and is said to be

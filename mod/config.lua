@@ -346,6 +346,19 @@ return {
     -- hold_height = true,   -- a helicopter sinks only so fast while it is upside down
   },
 
+  -- ==== BOATS =======================================================================================================
+  -- The airboat (Airgator). The menu's Boats page has all of these but the last.
+  airboat = true,            -- false: as the game has it
+  airboat_speed = 130,       -- top speed on water, km/h (60 to 220)
+  airboat_push = 7.0,        -- how hard it pulls away, m/s2 (2 to 15)
+  airboat_land = 85,         -- its top speed on grass, mud and sand, in percent of that on water (30 to 100)
+  airboat_steering = 60,     -- how quickly the nose turns, degrees a second at most (20 to 120)
+  airboat_grip = 2.0,        -- how quickly a slide dies away (0 to 5)
+  airboat_spins = true,      -- a 360 on water: 45 km/h or more, stick hard over, X (A on an Xbox pad, Space) held
+  airboat_spin_speed = 110,  -- degrees a second at its quickest (60 to 170). 110: once round in 4 s, 65: in 6 to 7
+  airboat_spin_cost = 50,    -- percent of the speed that a spin costs (20 to 80)
+  airboat_models = {"airgator"}, -- the boats all this is for (ViceHook.log has their names)
+
   -- ==== FOR REPORTS =================================================================================================
   record = false,            -- true: each wheelie and hop goes to bikelog-<model>.csv beside this file
   debug = false,             -- true: what the bike side sees, each tenth of a second, in ViceHook.log

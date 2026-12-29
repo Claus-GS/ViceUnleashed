@@ -12,9 +12,16 @@
   after, both ways in one smooth move. Its angle, distance and height are in the menu.
 - Drag wheelies have only been through the offline tests so far, not the game. They rest in a rally stage. A front-wheel drive
   car has nothing pulling it while its front is up.
-- **The menu in a new order.** Cars, Bikes and Aircraft come first, then Rally, and each of the three goes the same way
-  down: its tricks, starting it, its gears, the rest. No page of settings has to be scrolled any more, except the list of
-  keyboard keys. Nothing is gone, and what you set stays.
+- **A better airboat** (the Airgator). It pulls away harder, goes faster, turns quicker and slides less, and keeps most of
+  its speed over grass, mud and sand. It is on from the start; **Boats** in the menu has the switch and the sliders. Other
+  boats are as they were.
+- **360s in the airboat**, on water only: at 45 km/h or more push the stick all the way over and hold X (A on an Xbox pad,
+  Space on the keyboard). Once round takes about 4 seconds and costs about half the speed. They have a switch of their own.
+- This was the separate test mod Vice Airboat. Take that one out if you have it: while it is there, the airboat side here
+  rests and says so. The airboat is the game's own in a rally stage.
+- **The menu in a new order.** Cars, Bikes, Aircraft and Boats come first, then Rally, and each of the first three goes the
+  same way down: its tricks, starting it, its gears, the rest. No page of settings has to be scrolled any more, except the
+  list of keyboard keys. Nothing is gone, and what you set stays.
 - **Camera** leads to every camera: the car's, the drag wheelie's and the aircraft's.
 - What moved: a wheelie's difficulty and steering are in **Wheelie settings**; the clutch, rev-matching and stalling are in
   **Gear settings, Clutch and stalling**; drift torque is in **Brakes and drift**; the air camera's settings are in

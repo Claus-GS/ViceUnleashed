@@ -1,12 +1,12 @@
 # ViceUnleashed
 
-**One mod for cars, bikes, rally and aircraft** in GTA VI story mode on PC: the manual gears, the ignition key, the drift
+**One mod for cars, bikes, rally, aircraft and the airboat** in GTA VI story mode on PC: the manual gears, the ignition key, the drift
 camera and the in-car view of Vice Shift, the wheelies, the bunny hop and the kickstart of Vice Wheelie, and the stages, the
 championship and the pace notes of Vice Rally, and the air camera of Vice Flight. One menu, one plugin, and no part gets
 in another's way.
 
-This is version 1.6.0. It passes its offline tests. What is new in it, the drag wheelies in cars, has not been driven in
-the game yet; nor have 1.5.0's wheelie angle and medium speed been ridden.
+This is version 1.6.0. It passes its offline tests. What is new in it, the drag wheelies in cars and the better airboat,
+has only been driven in the game a few times; nor have 1.5.0's wheelie angle and medium speed been ridden.
 
 ## What you need
 
@@ -32,7 +32,8 @@ the game yet; nor have 1.5.0's wheelie angle and medium speed been ridden.
 | An electric car | the game's | none | never | yes |
 | Something with no doors that could be a buggy or a bike | the game starts it | manual | not until it leans like a bike | yes |
 | A helicopter or a plane | the game's | none | never | the air camera |
-| Boats, trains | the game's | none | never | no |
+| An airboat | the game's | none | never: 360s on water | no |
+| Other boats, trains | the game's | none | never | no |
 
 The mod works out what you are on once, as you get in, and every part goes by that one answer. The top line of the
 menu says what it was taken for. If it is ever wrong, put the name from `ViceHook.log` under `car_models` or
@@ -94,6 +95,7 @@ pick others.
 | **In both:** R1 held, then L1 | `key_toggle` | Automatic or manual |
 | **In an aircraft:** X held (A on an Xbox pad), left stick | X held (`key_stunt`), the stick or its keys | Stunts: back or forward flips, left or right rolls |
 | R1 held, then R3 | `key_view` | Next camera: the air camera, the game's own, first person |
+| **In an airboat:** on water at 45 km/h or more, left stick all the way over and X held (A on an Xbox pad) | steer and Space held | A 360 |
 | **In a stage:** R1 + L3, held half a second | the menu | Back on the road (+10 s); in time attack, start again; in a recording, save it |
 
 The keys in `this type` have none until you give them one. Buttons and keys are changed in the menu, under
@@ -118,6 +120,7 @@ with R1 raise it too.
 - **Bikes**: wheelies, the hop, the kickstart, gears.
 - **Aircraft**: the stunts, and the camera for helicopters and planes, with four presets and settings of their own for
   each of the two.
+- **Boats**: the airboat: its speed, pull, steering and grip, how fast it is on land, and the 360s.
 - **Rally**: stages, the championship, time attack, your own stages, and their settings.
 - **Camera**: every camera there is. For cars the game's own, the drift camera or the in-car view, one at a time; the
   drag wheelie camera and the aircraft camera open from here too. While your phone is out, the game's own camera shows.

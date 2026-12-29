@@ -90,6 +90,18 @@ You can do **stunts** too: hold X (A on an Xbox pad) and move the left stick. Ba
 frontflip, left and right a roll. Let go and you're flying normally again. If you don't want them to start near the ground,
 turn on **Starting height limit** and set the height. Go up to 150 m or more for the first ones.
 
+## The airboat
+
+The airboat (the Airgator) was slow and not much use, so I gave it more. It pulls away harder, goes faster, turns quicker and
+slides less, and it keeps most of its speed over grass, mud and sand.
+
+It also does **360s** like a jet boat, on water only. At 45 km/h or more, push the stick all the way over and hold X (A on an
+Xbox pad, Space on the keyboard). It goes round once in about four seconds and loses about half its speed. Let go early and it's
+just a slide.
+
+It's on when you install the mod. **Boats** in the menu has a switch for all of it, one for the 360s, and a slider for
+everything else. Other boats are left as they are.
+
 ## Why it's all one mod
 
 The parts are better together. Manual gears make the rally stages more fun, and so do the cameras. Making it one mod also
@@ -107,7 +119,7 @@ fixed the annoying stuff:
 
 | Version | Date | What's new |
 |---|---|---|
-| 1.6.0 | 28 December 2026 | Drag wheelies: launch a car, hold its front up on the dial, with a wheelie camera |
+| 1.6.0 | 28 December 2026 | Drag wheelies: launch a car, hold its front up on the dial, with a wheelie camera; and a faster airboat that runs on land and does 360s on water |
 | 1.5.0 | 28 December 2026 | Stunts in helicopters and planes, a steadier air camera with first person on R1 + R3, side-by-sides and scooters taken for what they are, the wheelie angle, and a medium speed held in a wheelie |
 | 1.4.0 | 27 December 2026 | Rally stages: the time of day, a road that is dry, damp, wet or soaked whatever the weather, and the camera can be changed in a stage |
 | 1.3.0 | 27 December 2026 | Circle and Square work on the game's race screens and in the map, R1 goes to the game at once again, and a headset sound for the co-driver |
@@ -199,7 +211,8 @@ one that says `ViceUnleashed 1.6.0 loaded`.
 | An electric car | the game's | none | never | yes |
 | Something with no doors that could be a buggy or a bike | the game starts it | manual | not until it leans like a bike | yes |
 | A helicopter or a plane | the game's | none | never | the air camera |
-| Boats, trains | the game's | none | never | no |
+| An airboat | the game's | none | never: 360s on water | no |
+| Other boats, trains | the game's | none | never | no |
 
 The mod works out what you are on once, as you get in, and every part goes by that one answer. The top line of the
 menu says what it was taken for. If it is ever wrong, put the name from `ViceHook.log` under `car_models` or
@@ -226,6 +239,7 @@ menu says what it was taken for. If it is ever wrong, put the name from `ViceHoo
 | **In both:** R1 held, then L1 | `key_toggle` | Automatic or manual |
 | **In an aircraft:** X held (A on an Xbox pad), left stick | X held (`key_stunt`), the stick or its keys | Stunts: back or forward flips, left or right rolls |
 | R1 held, then R3 | `key_view` | Next camera: the air camera, the game's own, first person |
+| **In an airboat:** on water at 45 km/h or more, left stick all the way over and X held (A on an Xbox pad) | steer and Space held | A 360 |
 | **In a stage:** R1 + L3, held half a second | the menu | Back on the road (+10 s); in time attack, start again; in a recording, save it |
 
 The keys in `this type` have none until you give them one. Buttons and keys are changed in the menu, under
@@ -255,6 +269,7 @@ with R1 raise it too.
 - **Bikes**: wheelies, the hop, the kickstart, gears.
 - **Aircraft**: the stunts, and the camera for helicopters and planes, with four presets and settings of their own for
   each of the two.
+- **Boats**: the airboat: its speed, pull, steering and grip, how fast it is on land, and the 360s.
 - **Rally**: stages, the championship, time attack, your own stages, and their settings.
 - **Camera**: every camera there is. For cars the game's own, the drift camera or the in-car view, one at a time; the
   drag wheelie camera and the aircraft camera open from here too. While your phone is out, the game's own camera shows.

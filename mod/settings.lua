@@ -63,6 +63,10 @@ M.DEFAULTS = {
   air = {},
   -- stunts in helicopters and planes: STUNT_TURN goes over stuntfly.lua's own values
   stunts = true, stunt_limit = false, stunt_height = 60, stunt_turn = {}, key_stunt = "X",
+  -- the airboat
+  airboat = true, airboat_speed = 130, airboat_push = 7.0, airboat_land = 85, airboat_steering = 60,
+  airboat_grip = 2.0, airboat_spins = true, airboat_spin_speed = 110, airboat_spin_cost = 50,
+  airboat_models = {"airgator"},
   -- for reports
   record = false, debug = false, perf_log = false,
 }
@@ -93,6 +97,8 @@ M.RANGES = {
   rally_call_lead = {1, 5}, rally_voice_volume = {0, 1}, rally_countdown = {3, 10}, rally_place_lift = {0, 2},
   rally_rival_pace = {1, 2}, rally_level = {1, 3},
   stunt_height = {10, 500},
+  airboat_speed = {60, 220}, airboat_push = {2, 15}, airboat_land = {30, 100}, airboat_steering = {20, 120},
+  airboat_grip = {0, 5}, airboat_spin_speed = {60, 170}, airboat_spin_cost = {20, 80},
   dial_scale = {0.5, 2}, dial_x = {0.05, 0.95}, dial_y = {0.05, 0.95},
 }
 local WEATHER = {keep = true, sunny = true, clear = true, highpressure = true, mixed = true, fog = true,
@@ -108,7 +114,8 @@ local CHOICES = {units = {kmh = true, mph = true}, rally_call_order = {number = 
   rally_road_attack = setmetatable({random = true}, {__index = ROAD}),
   rally_road_rally = setmetatable({random = true}, {__index = ROAD})}
 local WHOLE = {"gears", "bike_gears", "panel_style", "neck_view", "wheelie_difficulty", "rally_hud", "rally_look",
-  "rally_call_lead", "rally_countdown", "rally_rival_pace", "rally_level", "stunt_height", "drag_difficulty"}
+  "rally_call_lead", "rally_countdown", "rally_rival_pace", "rally_level", "stunt_height", "drag_difficulty",
+  "airboat_speed", "airboat_land", "airboat_steering", "airboat_spin_speed", "airboat_spin_cost"}
 
 -- What the menu changes and store.json keeps. Anything else in the store's "menu" is passed over.
 M.MENU_KEYS = {}
@@ -129,6 +136,8 @@ for k in ([[mod_on units ignition starter_sound ignition_off
   pad_up pad_down pad_clutch pad_menu pad_view pad_toggle key_up key_down key_clutch key_menu key_view key_toggle
   key_ignition key_lean_back key_lean_forward key_hop key_stunt
   stunts stunt_limit stunt_height
+  airboat airboat_speed airboat_push airboat_land airboat_steering airboat_grip airboat_spins airboat_spin_speed
+  airboat_spin_cost
   rally_hud rally_hud_scale rally_notes rally_call_lead rally_call_order rally_voice rally_voice_headset
   rally_map_dots rally_drive_rally
   rally_drive_attack rally_countdown rally_repair_service rally_repair_start rally_restarts rally_auto_menu

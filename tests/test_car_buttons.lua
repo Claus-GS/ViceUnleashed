@@ -210,7 +210,7 @@ test("with the pad alone: Cross on the row, then Circle and Square turned round 
   local w = drive()
   -- L1 with the arrows isn't used: down to the Buttons row with the D-pad, Cross
   menu(w)
-  for _ = 1, 6 do tap(w, "down", 1) end
+  for _ = 1, 7 do tap(w, "down", 1) end
   tap(w, "a", 2)
   tap(w, "down", 1)
   tap(w, "a", 2)
