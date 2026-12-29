@@ -150,7 +150,7 @@ fixed the annoying stuff:
 
 | Version | Date | What's new |
 |---|---|---|
-| 1.6.1 | not out yet | In automatic wheelies the triggers set the speed at any angle, and the front stays up for as long as the stick is back |
+| 1.6.1 | 29 December 2026 | In automatic wheelies the triggers set the speed at any angle, and the front stays up for as long as the stick is back |
 | 1.6.0 | 28 December 2026 | Drag wheelies in cars with a camera of their own, wheelies that balance themselves, a faster airboat that runs on land and does 360s on water, and the menu in a new order |
 | 1.5.0 | 28 December 2026 | Stunts in helicopters and planes, a steadier air camera with first person on R1 + R3, side-by-sides and scooters taken for what they are, the wheelie angle, and a medium speed held in a wheelie |
 | 1.4.0 | 27 December 2026 | Rally stages: the time of day, a road that is dry, damp, wet or soaked whatever the weather, and the camera can be changed in a stage |
