@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.1
+
+- **Automatic wheelies: the stick has the wheelie, the triggers have the speed.** The front stays up for as long as the stick
+  is back: after a jump, a knock or a stop it comes up again without the stick having to be let go first, and sweeping the
+  stick from one side to the other no longer ends it.
+- **The triggers really change the speed**, at a steep wheelie angle too. Over about 45 degrees the game's engine hardly pulls
+  any more; the mod now makes up what is missing, on the throttle and on the brake. How far the throttle is in is how fast
+  you get. With manual gears each gear still has its top speed, so shift up to go faster.
+- **"Hold a medium speed" is gone**, and its "Wheelie speed" with it: it took the speed away from the throttle. If you had it on,
+  there is nothing to do.
+
 ## 1.6.0
 
 - **Drag wheelies in cars**, in the menu under **Cars, Drag racing**. It is off until you switch it on. Standing still, hold

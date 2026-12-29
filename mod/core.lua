@@ -643,6 +643,8 @@ function C.begin(now)
   F.on, F.pad, F.phone, F.gtAsked, F.swAsked = true, nil, nil, false, false
   F.seated, F.ftAsked = false, false
   C.lookForOld(now)
+  -- (the speed the gears held the vehicle to in the last frame, or nothing: the bikes' side runs before them)
+  C.cap = C.drive and C.drive.cap > 0 and C.drive.cap or nil
   C.drew, C.drive, C.now = false, nil, now
   for k in pairs(C.hide) do C.hide[k] = nil end
   local pad = C.pad()
