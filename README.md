@@ -28,7 +28,8 @@ you think.
 - **[The airboat](#the-airboat-new)** is faster, turns better, runs on land and does 360s on water
 - **[A tidier menu](#the-menu):** every vehicle has its own page, and you don't have to scroll through settings any more
 
-Download it from [Releases](../../releases). Everything else that changed is in [CHANGELOG.md](CHANGELOG.md).
+Download it from [Releases](../../releases). There are two longer videos on the
+[LibertyCity page](https://libertycity.net/files/gta-6/251354-viceunleashed-the-ultimate-driving.html). Everything else that changed is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Rally
 
