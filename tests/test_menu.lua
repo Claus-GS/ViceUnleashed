@@ -368,6 +368,24 @@ test("the wheelie angle on the Wheelie settings page is the bike's he is on, and
   end
 end)
 
+test("the automatic wheelie is picked on the Bikes page, and its settings leave out what it has no use for", function()
+  local w = B.sim({})
+  w.step(5, 0)
+  fake.press("F12")
+  w.step(3, 0)
+  ok(w.go("Bikes >"), "the page")
+  ok(w.has("You balance") and not w.has("With a dial"), "as it comes")
+  fake.mouse_state = nil
+  local n = 0
+  while not (w.hot() or ""):find("Wheelies", 1, true) and n < 20 do w.key("DOWN") n = n + 1 end
+  w.key("LEFT")
+  ok(w.has("Automatic") and w.has("Hold the stick back: it balances itself"), "picked")
+  ok(w.store():find('"wheelie_auto":true', 1, true), "kept")
+  ok(w.click("Wheelie settings >"), "its settings")
+  ok(w.has("Wheelie angle") and w.has("Wheelie steering") and w.has("Hold a medium speed"))
+  for _, s in ipairs({"Difficulty", "Flip over", "Wheelie start assist"}) do ok(not w.has(s), "no " .. s) end
+end)
+
 test("no page of settings has to be scrolled, whatever is switched on", function()
   local function look(config, ride)
     fake.reset()

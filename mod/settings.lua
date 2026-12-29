@@ -38,7 +38,7 @@ M.DEFAULTS = {
   neck_bumper_forward = 0,
   -- wheelies, stoppies and the bunny hop (bikes)
   wheelies = true, wheelie_steering = 1.0, wheelie_hold_speed = false, wheelie_speed = 60,
-  wheelie_guide = false, wheelie_assist = true, stoppie_assist = true, wheelie_difficulty = 5,
+  wheelie_auto = false, wheelie_assist = true, stoppie_assist = true, wheelie_difficulty = 5,
   balance_difficulty = 1.0, balance_assist = 30, balance_point = 32, balance_point_bicycle = 32,
   balance_point_quad = 30, loop_out = true, soft_set_down = true, invert_stick = false,
   hop = true, hop_flick = true, pad_hop = "", pad_hop_bicycle = "", key_hop = "B",
@@ -128,7 +128,7 @@ for k in ([[mod_on units ignition starter_sound ignition_off
   neck_slide neck_slide_amount neck_track neck_track_amount neck_track_distance neck_steering neck_lean neck_tilt
   neck_push neck_bumps neck_seat_height neck_seat_forward neck_slide_speed neck_slide_from neck_track_speed
   neck_steer_speed neck_view neck_hood_height neck_hood_forward neck_bumper_height neck_bumper_forward
-  wheelies wheelie_guide wheelie_assist stoppie_assist wheelie_difficulty loop_out wheelie_steering hop hop_height
+  wheelies wheelie_auto wheelie_assist stoppie_assist wheelie_difficulty loop_out wheelie_steering hop hop_height
   hop_height_bicycle hop_height_quad balance_point balance_point_bicycle balance_point_quad
   wheelie_hold_speed wheelie_speed
   drag drag_angle drag_difficulty drag_steering drag_flip drag_cam drag_cam_angle drag_cam_distance drag_cam_height
@@ -341,8 +341,15 @@ end
 -- update's zip brings its own config.lua. Returns what the menu kept.
 local function menuOver()
   local menu = menuStore()
+  -- ("With a dial", up to 1.5.0 and in 1.6.0's test builds: who had it picked has the wheelies that balance themselves)
+  local moved = menu.wheelie_guide ~= nil
+  if moved then
+    if menu.wheelie_auto == nil then menu.wheelie_auto = menu.wheelie_guide end
+    menu.wheelie_guide = nil
+    if type(menu._file) == "table" then menu._file.wheelie_guide = nil end
+  end
   local fresh = type(menu._file) ~= "table" or menu._version ~= M.VERSION
-  local was, wrote, won = fresh and {} or menu._file, false, {}
+  local was, wrote, won = fresh and {} or menu._file, moved, {}
   for k in pairs(M.MENU_KEYS) do
     local v = menu[k]
     if v ~= nil then
@@ -382,6 +389,10 @@ function M.load()
     local ok, t = false, err
     if chunk then ok, t = pcall(chunk) end
     if ok and type(t) == "table" then
+      if t.wheelie_guide ~= nil then  -- (its old name: menuOver)
+        if t.wheelie_auto == nil then t.wheelie_auto = t.wheelie_guide end
+        t.wheelie_guide = nil
+      end
       for k, v in pairs(t) do
         given[k] = accept(k, v, "config.lua")
         lines[k] = lineText(v)

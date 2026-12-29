@@ -125,8 +125,7 @@ test("on all wheels, in the air, in a stoppie and in the game's own wheelie noth
   eq(seen, "stoppie", "a stoppie")
   eq(w.st.yawPushes + w.st.sidePushes, 0, "in a stoppie")
   fake.reset()
-  w = H.sim({config = H.GUIDE, oneWheel = true})
-  w.step(30)
+  w = H.guided({oneWheel = true})
   w.rollTo(12)
   for i = 1, 120 do  -- (the game's wheelie, as test_bike_guide.lua has it)
     w.st.s, w.st.pitch, w.st.w.p = 12, math.min(38, i * 3) / DEG, 0

@@ -19,6 +19,11 @@
   Space on the keyboard). Once round takes about 4 seconds and costs about half the speed. They have a switch of their own.
 - This was the separate test mod Vice Airboat. Take that one out if you have it: while it is there, the airboat side here
   rests and says so. The airboat is the game's own in a rally stage.
+- **Wheelies that balance themselves.** Under **Bikes, Wheelies** there is **Automatic** in place of "With a dial". Hold the
+  stick back on a little throttle: the front comes up to your wheelie angle and stays there, and the throttle and the brake
+  only set the speed. Let the stick go and it comes down. No dial and nothing to balance; you can still steer. It works on
+  motorbikes, quads and bicycles, for stoppies too (brake, stick forward), and has a best distance of its own. Who had
+  "With a dial" picked gets it. "You balance" is as it was.
 - **The menu in a new order.** Cars, Bikes, Aircraft and Boats come first, then Rally, and each of the first three goes the
   same way down: its tricks, starting it, its gears, the rest. No page of settings has to be scrolled any more, except the
   list of keyboard keys. Nothing is gone, and what you set stays.

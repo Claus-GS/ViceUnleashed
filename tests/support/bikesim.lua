@@ -82,11 +82,20 @@ local KINDS = {
 H.BOTH = H.CONFIG
 H.CONFIG = H.with({pad_menu = '"rb+right"'})  -- (what the ported tests press; it comes with R1 + D-pad down)
 if not GEARED then H.CONFIG = H.with({manual_bikes = false}) end
-H.GUIDE = H.with({wheelie_guide = true})
+-- the game's own wheelie with the dial as a guide: no controller (H.guided) and no lean keys
+H.GUIDE = H.with({key_lean_back = '""'})
+function H.guided(opts)
+  opts = opts or {}
+  opts.config = opts.config or H.GUIDE
+  local w = H.sim(opts)
+  w.st.noPad = true
+  w.step(90)
+  return w
+end
 -- For the tests of a hop on a button (none as the mod comes): from here on every sim's hop is on R3 as well.
 function H.onR3()
   H.CONFIG = H.with({pad_hop = '"rs"', pad_hop_bicycle = '"rs"'})
-  H.GUIDE = H.with({wheelie_guide = true})
+  H.GUIDE = H.with({key_lean_back = '""'})
 end
 
 function H.sim(opts)

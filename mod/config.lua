@@ -114,12 +114,11 @@ return {
   -- (the save when it is going over), and the stick trims it (back = up, forward = down). The spot goes up the dial
   -- with the speed, and the needle gets livelier the longer the wheelie lasts. A stoppie is the same the other way
   -- round: the brake with the stick pushed forward.
-  wheelie_guide = false,     -- (the menu's "You hold the balance", the other way round)
-                             -- true: the wheelie and the stoppie are the game's own and the mod pushes nothing; the
-                             -- dial shows the bike's real angle and, in green, where the wheelie is at its best
-                             -- (as high as the nose goes while the engine still drives the bike). false: the
-                             -- balance wheelie the mod carries, with the settings below. (On the keyboard with
-                             -- true, the lean keys below do nothing.)
+  wheelie_auto = false,      -- true: the wheelie balances itself (the menu's "Automatic"). Hold the stick back on a
+                             -- little throttle and the front comes up to the wheelie angle (balance_point) and
+                             -- stays there; the throttle and the brake only set the speed. Let the stick go and it
+                             -- comes down. No dial. A stoppie the same way, on the brake with the stick forward.
+                             -- false: you balance it, on the dial, with the settings below
   wheelie_assist = true,     -- full throttle and the stick pulled back bring the front up by themselves (the
                              -- menu's "Wheelie start assist"). false: you get it up, the dial takes it from there
   stoppie_assist = true,     -- a hard brake with the stick pushed forward lifts the back wheel ("Stoppie start

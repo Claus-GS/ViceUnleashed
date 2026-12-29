@@ -280,8 +280,8 @@ PAGES.drift = {title = "Brakes and drift", up = "cars", draw = function()
 end}
 
 -- The wheelie's two switches as one choice
-local WHEELIES = {"Game's own", "With a dial", "You balance"}
-local WHEELIE_TIPS = {"The game's own, with no dial", "The game's wheelie, the dial as a guide",
+local WHEELIES = {"Game's own", "Automatic", "You balance"}
+local WHEELIE_TIPS = {"The game's own, with no dial", "Hold the stick back: it balances itself",
   "You hold the balance yourself, on the dial"}
 -- The speed a wheelie is held at, in the units on the screen
 local function wheelieSpeed()
@@ -292,14 +292,16 @@ local function wheelieSpeed()
   if moved then SET.keep("wheelie_speed", math.floor(got * per + 0.5)) end
 end
 PAGES.bikes = {title = "Bikes", draw = function()
-  local how = not cfg.wheelies and 1 or cfg.wheelie_guide and 2 or 3
-  local new = row.pick("Wheelies", WHEELIES, how, WHEELIE_TIPS[how])
+  local how = not cfg.wheelies and 1 or cfg.wheelie_auto and 2 or 3
+  local new = row.pick("Wheelies", WHEELIES, how, how == 2 and W and W.S.keys and
+    "Hold the lean back key: it balances itself" or WHEELIE_TIPS[how])
   if new then
     SET.keep("wheelies", new > 1)
-    if new > 1 then SET.keep("wheelie_guide", new == 2) end
+    if new > 1 then SET.keep("wheelie_auto", new == 2) end
   end
-  if cfg.wheelies and not cfg.wheelie_guide then
-    row.page("wheelie", "Wheelie settings", "Difficulty, angle, steering, a steady speed")
+  if cfg.wheelies then
+    row.page("wheelie", "Wheelie settings", cfg.wheelie_auto and "Angle, steering, a steady speed" or
+      "Difficulty, angle, steering, a steady speed")
   end
   row.switch("hop", "Bunny hop", W and W.S.keys and "Hold its key for a higher hop, let go to jump" or
     "Flick the left stick from bottom to top")
@@ -319,17 +321,23 @@ PAGES.bikes = {title = "Bikes", draw = function()
 end}
 
 PAGES.wheelie = {title = "Wheelies", up = "bikes", draw = function()
-  if row.slider("wheelie_difficulty", "Difficulty", "Now: " .. SET.LEVEL_NAME[cfg.wheelie_difficulty]) then
+  local auto = cfg.wheelie_auto  -- (nothing to balance: no difficulty, no flip, and the stick alone lifts the front)
+  if not auto and
+     row.slider("wheelie_difficulty", "Difficulty", "Now: " .. SET.LEVEL_NAME[cfg.wheelie_difficulty]) then
     SET.applyLevel()
   end
   row.slider(W and W.angleKey() or "balance_point", "Wheelie angle",
-    "How high the front rides. Over 35\u{B0} you lose speed")
+    (auto and "The angle it holds" or "How high the front rides") .. ". Over 35\u{B0} you lose speed")
   row.percent("wheelie_steering", "Wheelie steering", "How well you turn with the front up. 0: as in the game")
-  row.switch("loop_out", "Flip over when too far back", "Off: the front only drops, the bike never flips")
+  if not auto then
+    row.switch("loop_out", "Flip over when too far back", "Off: the front only drops, the bike never flips")
+  end
   row.switch("wheelie_hold_speed", "Hold a medium speed", "A wheelie stays at one speed, to weave with")
   if cfg.wheelie_hold_speed then wheelieSpeed() end
-  row.switch("wheelie_assist", "Wheelie start assist", W and W.S.keys and
-    "Always on when you ride on the keyboard" or "Full throttle + stick back lifts the front wheel")
+  if not auto then
+    row.switch("wheelie_assist", "Wheelie start assist", W and W.S.keys and
+      "Always on when you ride on the keyboard" or "Full throttle + stick back lifts the front wheel")
+  end
   row.switch("stoppie_assist", "Stoppie start assist", W and W.S.keys and
     "Always on when you ride on the keyboard" or "Hard brake + stick forward lifts the back wheel")
 end}

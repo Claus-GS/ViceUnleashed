@@ -51,6 +51,8 @@ down you see how far you got, and then you want to beat it.
 
 - **You can steer:** bikes and quads now turn with the front wheel up, and you set how much in the menu
 - **You set the angle**, and a wheelie can hold a medium speed, so you can weave through traffic
+- **Don't want to balance?** Pick **Automatic**: hold the stick back and the bike keeps the angle by itself, you only do the
+  speed
 - **Your best distance is saved**
 - **You set the difficulty** and how steep it is
 - **Stoppies** work the same way, on the front wheel
