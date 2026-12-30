@@ -140,13 +140,28 @@ test("pulling away: the bow comes up, then it planes and lies down, quicker than
 end)
 
 test("a long, fast boat (a blade500 is 17 m): it planes, comes up a little and leans too", function()
-  local w = sim({model = "blade500", long = 17, engine = 5})
-  w.pad.rt = 1
-  local high = 0
-  w.go(12, function() high = math.max(high, w.b.p * DEG) end)
-  ok(w.state().ride.planing and high > 1.2 and high < 7, "the bow came up " .. high)
-  w.pad.lx = 1 w.go(3)
-  ok(w.b.q * DEG > 2.5, "leans " .. w.b.q * DEG)
+  -- (how hard it is to turn: 24 m2 is that of an even beam of its length, 8 has the weight well in the middle)
+  for _, inertia in ipairs({8, 15, 24}) do
+    for _, ms in ipairs({7, 16, 33}) do
+      fake.reset()
+      fake.frame_ms = ms
+      local w = sim({model = "blade500", long = 17, engine = 5, inertia = inertia})
+      local what = "inertia " .. inertia .. ", " .. ms .. " ms: "
+      w.pad.rt = 1
+      local high = 0
+      w.go(12, function() high = math.max(high, w.b.p * DEG) end)
+      ok(w.state().ride.planing and high > 1.8 and high < 8, what .. "the bow came up " .. high)
+      local mean, swing = w.swing(3)
+      ok(mean > 0.5 and mean < 3.2 and swing < 0.6, what .. "lies at " .. mean .. ", " .. swing)
+      local h = w.b.h
+      w.pad.lx = 1 w.go(3)
+      ok(w.b.q * DEG > 2.5, what .. "leans " .. w.b.q * DEG)
+      local turned = (h - w.b.h) * DEG
+      ok(turned > 25 and -w.b.w * DEG < 40, what .. "turned " .. turned .. " at " .. -w.b.w * DEG)
+      w.pad.lx = 0 w.go(3)
+      ok(math.abs(w.b.w) < 0.05, what .. "straight again " .. w.b.w)
+    end
+  end
 end)
 
 test("turning: tighter than the game's, leaning into it, straight again after; none at 0", function()

@@ -16,7 +16,8 @@ local M = {}
 local RAD = math.pi / 180
 local LONGEST, UNKNOWN = 30, 16        -- metres: of a boat known by name (a blade500 is 17), and of any other
 local ARM = 1.5                        -- metres from the middle that the turning pushes are made at
-local INERTIA, ROLL_INERTIA = 2.5, 0.8 -- m2, guesses: what is asked for is found from there
+local INERTIA, ROLL_INERTIA = 2.5, 0.8 -- m2, guesses: what is asked for is found from there. INERTIA is a 7 m boat's;
+                                       -- it goes with the length squared (S.inertia), a blade500 has six times that
 local LAT = 9                          -- m/s2: the hardest it is turned at speed
 local TURN, FOLLOW, SETTLE, TURN_MOST = 32 * RAD, 5, 0.3, 12
 local DEAD = 0.15
@@ -90,6 +91,7 @@ local function find(now)
   end
   S.car, S.name, S.long, S.lookAt, S.wet, S.dryFor = car, v.name or "boat", long, -1e9, true, 0
   S.ride, S.bumps, S.resting = hull.new(long), 0, false
+  S.inertia = INERTIA * clamp(long / 7, 1, 3) ^ 2
   S.log = {top = 0, plane = 0, low = 0, high = 0, f = 0, roll = 0, wet = 0, dry = 0, ashore = 0}
   forget()
   vh.log(string.format("%s, motorboat: driving a %s, %.1f m long (%s; the game's word on it: %s)", C.TAG, S.name, long,
@@ -171,7 +173,7 @@ local function steer(dt, speed, share)
   local right = goal ~= 0 and goal > 0 or goal == 0 and S.want > 0
   S.turnF = clamp(S.turnF + SETTLE * ((S.want - was) / dt + FOLLOW * (S.want - S.yaw) - got),
     right and 0 or -TURN_MOST, right and TURN_MOST or 0)
-  twist(S.F, clamp(S.turnF * share * dt * INERTIA / (2 * ARM), -1, 1), 0)
+  twist(S.F, clamp(S.turnF * share * dt * S.inertia / (2 * ARM), -3, 3), 0)
 end
 
 local function drive(now, dt, pad)
@@ -243,7 +245,7 @@ local function drive(now, dt, pad)
   local share = clamp((U.z - 0.6) / 0.3, 0, 1) * dt  -- (none for one that has gone over)
   if share <= 0 then return end
   shove(F.x * add.ahead * share, F.y * add.ahead * share)
-  twist(N, 0, add.pitch * share * INERTIA / (2 * ARM))
+  twist(N, 0, add.pitch * share * S.inertia / (2 * ARM))
   twist(R, 0, -add.roll * share * ROLL_INERTIA / (2 * ARM))
   steer(dt, speed, share / dt)
 end
