@@ -196,10 +196,13 @@ end
 --          height taken together)
 --   up     the height over the road, and the point looked at, as many times bigger as the roof is higher
 -- The game says a vehicle's box (its lowest and highest corner from its middle). It is asked as the player sits down,
--- and the answer held: nothing is asked while driving. No answer, or an odd one: the camera as set.
+-- and once more as he drives off: an open door is in the box (claus's caracara4x4, Dec 30: 3.4 m wide as he got in,
+-- 2.5 with the doors shut), so the smaller of the two is held, and the camera glides to it.
+-- No answer, or an odd one: the camera as set.
 HAND.FIT = {TAIL = 2.3, TAIL_MIN = 2.0, TAIL_MAX = 2.5,  -- metres from a usual car's middle to its back bumper
   ROOF_MIN = 1.15, ROOF_MAX = 1.5,                       -- metres from the road to its roof
   LOOK_MIN = 1.5, LOOK_MAX = 1.75,                       -- the root of its width times its height
+  MOVING = 3,                                            -- m/s: the doors are shut by then
   LEAST = 0.85, MOST = 3}                                -- how many times nearer or further at most
 function HAND.fitMeasure(car)
   S.box, S.fit = nil, nil
@@ -217,6 +220,19 @@ function HAND.fitMeasure(car)
     return
   end
   S.box = {wide = wide, long = long, tail = tail, low = low, top = top}
+end
+-- The second look, on the first frame over FIT.MOVING
+function HAND.fitAgain(now)
+  if S.boxSure or not S.box or not S.speed or S.speed < HAND.FIT.MOVING then return end
+  S.boxSure = true
+  local box, fit = S.box, S.fit
+  HAND.fitMeasure(S.car)
+  local new = S.box
+  if new and (new.wide < box.wide - 0.05 or new.top < box.top - 0.05 or new.long < box.long - 0.05) then
+    S.glideUntil = math.max(S.glideUntil or 0, now + 2 * HAND.DRAG_S * 1000)
+  else
+    S.box, S.fit = box, fit
+  end
 end
 -- How the camera goes with the vehicle driven: {back, look, roof}, or nil for a usual car and with cam_fit off
 function HAND.fit()
@@ -817,6 +833,7 @@ local function camTick(pos, fv, dt, pad, now)
   elseif S.phoneAside then
     S.phoneAside, S.camWait = false, nil  -- straight back
   end
+  HAND.fitAgain(now)
   local fl = math.sqrt(fv.x * fv.x + fv.y * fv.y)
   if fl < 0.1 then return end
   local fx, fy = fv.x / fl, fv.y / fl
@@ -995,6 +1012,7 @@ local function setUp(car, me)
     0, 0, nil, 0, false, nil, nil, nil
   S.easedAim = nil
   S.ride, S.rideDone, S.rideAt = rideKnown(name), false, nil
+  S.boxSure = false
   HAND.fitMeasure(car)
   S.clutchIn, S.kickUntil = false, 0
   S.stallSince, S.launchSince, S.launchArmed, S.blipUntil = nil, nil, false, 0

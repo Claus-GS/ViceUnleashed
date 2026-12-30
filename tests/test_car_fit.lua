@@ -84,7 +84,32 @@ test("cam_fit off, no answer, or an answer that makes no sense: the camera as se
   end
 end)
 
-test("the size is asked once for a car, not while driving", function() eq(drive(BOXTRUCK, 0.8).asked, 1, "asked") end)
+test("the size is asked twice for a car, as he sits down and as he drives off, not while driving", function()
+  eq(drive(BOXTRUCK, 0.8).asked, 2, "asked")
+end)
+
+test("a door open as he gets in is no width: the camera glides to the car's own size as he drives off", function()
+  local box = {3.4, 6.5, 3.2, -0.8, 1.4}
+  fake.reset()
+  local w = H.sim({config = H.with({drift_cam = true, cam_distance = 5}), pluginJson = CHASE, chased = false})
+  fake.natives[HEIGHT] = function() return 1.35 end
+  fake.natives[BOX] = function(_, a, b)
+    a:set_f32(0, -box[1] / 2) a:set_f32(4, -box[3]) a:set_f32(8, box[4])
+    b:set_f32(0, box[1] / 2) b:set_f32(4, box[2] - box[3]) b:set_f32(8, box[5])
+  end
+  fake.enter(w.car)
+  w.step(70, 0)
+  local open = last().dist
+  box[1] = 2.5
+  local glides = false
+  for i = 1, 90 do
+    if i % 30 == 1 then fake.event("viceunleashed:chased", H.PLACED) end
+    w.step(1, 1)
+    if last().dist < open - 0.3 and last().glide > 1 then glides = true end
+  end
+  near(last().dist, drive({2.5, 6.5, 3.2, -0.8, 1.4}, 1.35).dist, "as with the doors shut")
+  ok(glides, "in a glide, not a jump")
+end)
 
 test("a truck's middle over 1.5 m up is measured too", function()
   local v = drive({3, 8, 4, -1.8, 2}, 1.8)
