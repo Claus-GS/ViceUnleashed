@@ -41,8 +41,9 @@ function R.drive(cars, opts)
   N["ENTITY::DOES_ENTITY_EXIST"] = function(e) return not e.deleted end
   N["TASK::TASK_VEHICLE_DRIVE_WANDER"] = function(_, e) by[e].told = true end
   N["ENTITY::VI_GET_ENTITY_BOUNDING_BOX"] = function(_, a, b)
-    a:set_f32(0, -HALF_W) a:set_f32(4, -HALF_L) a:set_f32(8, -0.6)
-    b:set_f32(0, HALF_W) b:set_f32(4, HALF_L) b:set_f32(8, 0.8)
+    local half = HALF_W + (w.door or 0)  -- (an open door is in the box)
+    a:set_f32(0, -half) a:set_f32(4, -HALF_L) a:set_f32(8, -0.6)
+    b:set_f32(0, half) b:set_f32(4, HALF_L) b:set_f32(8, 0.8)
   end
   N["PATHFIND::GET_CLOSEST_VEHICLE_NODE_WITH_HEADING"] = function(p, out, h)  -- two carriageways, 5 m either side
     w.nodes = w.nodes + 1

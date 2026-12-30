@@ -199,6 +199,14 @@ test("a car is one car, however the game names it: a handle written anew each fr
   eq(r.passes, 1) eq(r.score, 100)
 end)
 
+test("a door open as he gets in isn't the car's width: the distance is the one from its side", function()
+  local w = R.drive({{x = side(0.8), y = 60, v = 10}})
+  w.door = 0.7 w.ride(1, 2)
+  w.door = nil w.ride(11, 27.8)
+  eq(w.run().passes, 1)
+  near(w.run().last.close, 0.78, 0.05)
+end)
+
 local function behind(more)
   local cars = {}
   for i = 1, 6 do cars[i] = {x = 5, y = -60 - 20 * i, v = 25} end

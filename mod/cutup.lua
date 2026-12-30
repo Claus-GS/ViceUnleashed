@@ -371,6 +371,11 @@ local function drive(now, car)
 
   local left, right
   if speed >= MIN_SPEED and moved > 0 then
+    if not me.half then
+      -- (only now: a door still open as he gets in is in the box, and a caracara4x4 was 3.4 m wide with one, not 2.5)
+      me.half, me.nose = sizeOf(car)
+      if me.two then me.half = math.max(me.half, RIDER) end
+    end
     left, right = look(speed, -1), look(speed, 1)
     seek(speed)
   else
@@ -413,9 +418,7 @@ function M.frame(now)
     if me.car then over() end
     forget()
     me = {car = car}
-    me.half, me.nose = sizeOf(car)
     me.two = C.isBike(kind)
-    if me.two then me.half = math.max(me.half, RIDER) end
   end
   drive(now, car)
   if not (C.shy or C.menuOpen) then draw() end
