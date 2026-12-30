@@ -37,7 +37,8 @@ local STEP = {gears = 1, bike_gears = 1, spacing = 0.05, top_speed_scale = 0.05,
   cam_distance = 0.25, cam_height = 0.1, cam_fov = 1, neck_track_distance = 5, neck_seat_height = 0.01,
   neck_seat_forward = 0.01, neck_hood_height = 0.05, neck_hood_forward = 0.05, neck_bumper_height = 0.05,
   neck_bumper_forward = 0.05, wheelie_difficulty = 1, hop_height = 0.1, hop_height_bicycle = 0.1,
-  hop_height_quad = 0.1, stunt_height = 10, balance_point = 1, balance_point_bicycle = 1, balance_point_quad = 1,
+  hop_height_quad = 0.1, stunt_height = 10, cutup_traffic = 10,
+  balance_point = 1, balance_point_bicycle = 1, balance_point_quad = 1,
   drag_angle = 1, drag_difficulty = 1, drag_cam_angle = 5, drag_cam_distance = 0.25, drag_cam_height = 0.1,
   airboat_push = 0.5, airboat_land = 5, airboat_steering = 5, airboat_grip = 0.25, airboat_spin_speed = 5,
   airboat_spin_cost = 5}
@@ -46,7 +47,7 @@ local UNIT = {shift_time = " s", cam_distance = " m", cam_height = " m", cam_fov
   neck_bumper_height = " m", neck_bumper_forward = " m", hop_height = " m", hop_height_bicycle = " m",
   hop_height_quad = " m", stunt_height = " m", balance_point = "\u{B0}", balance_point_bicycle = "\u{B0}",
   balance_point_quad = "\u{B0}", drag_angle = "\u{B0}", drag_cam_angle = "\u{B0}", drag_cam_distance = " m",
-  drag_cam_height = " m", airboat_land = " %", airboat_spin_cost = " %"}
+  drag_cam_height = " m", cutup_traffic = " %", airboat_land = " %", airboat_spin_cost = " %"}
 
 local function clamp(x, a, b) if x < a then return a elseif x > b then return b end return x end
 local function number(v)
@@ -202,12 +203,12 @@ end
 -- the menu without scrolling: a row below the last one shown is a row nobody finds.)
 PAGES.cars = {title = "Cars", draw = function()
   row.page("drag", "Drag racing", "Launch the car into a wheelie and hold it", cfg.drag and "On" or "Off")
+  if PAGES.cutup then row.page("cutup", "Cut up", "Weave through traffic for points", PAGES.cutup.sum()) end
   if row.switch("ignition", "Turn the key to start", "Left stick round in a half circle starts the car") then
     keys.bind()
   end
   if cfg.ignition then row.page("key", "Key settings", "The starter's sound, the engine off by hand") end
   shifts("manual_cars", quick(cfg.toggle_combo, "Who shifts. Quick: ", "Who shifts: you, or the game"))
-  gearLine(false)
   if cfg.manual_cars then
     row.page("gearing", "Gear settings", "How many gears, how long, the clutch, stalling")
     row.switch("race", "Race mode", "Grip driving: no drift torque, no drift help")
@@ -240,7 +241,11 @@ PAGES.key = {title = "The key", up = "cars", draw = function()
 end}
 
 PAGES.gearing = {title = "Gears", up = "cars", draw = function()
-  if cfg.native_gears then row.label("The game's own gearbox is on: its gears") end
+  if cfg.native_gears and not (G and G.HAND.NATIVE.live) then
+    row.label("The game's own gearbox is on: its gears")
+  else
+    gearLine(false)
+  end
   if row.switch("car_gears", "Each car's own gear count", "As many gears as the car has in the game") then regear() end
   if not cfg.car_gears then
     if row.slider("gears", "Number of gears", "How many gears every car gets") then regear() end
@@ -495,7 +500,7 @@ local FIRST = {title = TAG, status = function()
   return status()
 end, draw = function()
   if not cfg.mod_on then return row.page("options", "Options", "Turn the mod back on here", "Mod is off", "options") end
-  row.page("cars", "Cars", "Drag racing, the key, gears, brakes, drifting", SHIFTS[cfg.manual_cars and 1 or 2], "cars")
+  row.page("cars", "Cars", "Drag racing, cut up, the key, gears, drifting", SHIFTS[cfg.manual_cars and 1 or 2], "cars")
   row.page("bikes", "Bikes", "Wheelies, the bunny hop, the kick, gears", SHIFTS[cfg.manual_bikes and 1 or 2], "bikes")
   for _, e in ipairs(M.extras) do row.page(e.name, e.label, e.tip, e.sum and e.sum(), e.name) end
   row.page("camera", "Camera", "For cars, drag wheelies and aircraft", CAMERAS[camera()], "camera")
@@ -674,6 +679,8 @@ function M.add(part, name, label, tip, pages, more)
     shut = more.shut}
   for k, p in pairs(pages or {}) do p.part = part PAGES[k] = p end
 end
+-- Pages of a part that a row of another page leads to (cut up's is on Cars), with no row on the first page
+function M.put(part, pages) for k, p in pairs(pages) do p.part = part PAGES[k] = p end end
 function M.drop(part)
   for i = #M.extras, 1, -1 do if M.extras[i].part == part then table.remove(M.extras, i) end end
   for k, p in pairs(PAGES) do if p.part == part then PAGES[k] = nil end end

@@ -22,7 +22,7 @@ end
 -- every page, by the way to it, with everything on that opens one
 local ALL = {{}, {"Cars >"}, {"Cars >", "Gear settings >"}, {"Cars >", "Gear settings >", "Clutch and stalling >"}, {"Cars >", "Brakes and drift >"}, {"Bikes >"},
   {"Cars >", "Drag racing >"}, {"Cars >", "Drag racing >", "Wheelie camera >"},
-  {"Bikes >", "Wheelie settings >"}, {"Camera >"}, {"Camera >", "In-car view settings >"},
+  {"Cars >", "Cut up >"}, {"Bikes >", "Wheelie settings >"}, {"Camera >"}, {"Camera >", "In-car view settings >"},
   {"Camera >", "In-car view settings >", "Following >"}, {"Camera >", "In-car view settings >", "Head and position >"},
   {"Screen >"}, {"Cars >", "Key settings >"}, {"Options >"}, {"Options >", "Buttons >"},
   {"Options >", "Buttons >", "Keyboard >"}, {"Aircraft >"}, {"Aircraft >", "Aircraft camera >"},
@@ -34,7 +34,7 @@ test("the first page: what he is in, the places to go and how each stands, and n
   local w = open()
   local got = table.concat(w.rows(), "|")
   ok(got:find("Car: banshee|Cars: Manual|Bikes: Manual|Aircraft: Air camera|Airboats: On|Rally: 8 stages|Camera: Game's own|Screen: km/h|Options|" ..
-    "Drag racing, the key, gears, brakes, drifting", 1, true), got)
+    "Drag racing, cut up, the key, gears, drifting", 1, true), got)
   eq(w.hot(), "Cars: Manual", "in a car the cursor is on Cars")
 end)
 
@@ -78,7 +78,7 @@ test("the same switch on the two pages is two switches: a car's gears and a bike
 end)
 
 test("looking through every page changes nothing, every page fits the screen, and every row says what it does", function()
-  local w = open(C.with({cam_inside = true, clutch = true, ignition = true, drag = true}))
+  local w = open(C.with({cam_inside = true, clutch = true, ignition = true, drag = true, cutup = true}))
   for _, way in ipairs(ALL) do
     ok(w.go(table.unpack(way)), "to " .. (way[#way] or "the first page"))
     -- down through its rows with the keys, once round: each one the cursor is on has a line at the foot

@@ -12,6 +12,7 @@
 --   air.lua       helicopters and planes: the air camera (flight.lua, Vice Flight's own file)
 --   stunts.lua    helicopters and planes: flips, loops and rolls (stuntfly.lua, Vice Stunts' flying)
 --   boats.lua     the airboat: its speed, steering, land and spins (boatdrive.lua, Vice Airboat's driving)
+--   cutup.lua     cars and motorbikes: points for weaving through traffic (traffic.lua: more cars ahead)
 --   menu.lua      the one menu (buttons.lua: its pages for the buttons and the keys)
 --   keys.lua      the keys and the buttons, bound and said in one place
 -- A part that fails is stopped, gives back what it held and is said to be off; the others go on.
@@ -28,7 +29,8 @@ local TAG = C.TAG
 -- gears go by that in the same frame.
 local PARTS = {{file = "wheelie", what = "the bike side"}, {file = "gears", what = "the car side and the gears"},
   {file = "rally", what = "the rally side"}, {file = "air", what = "the air camera"},
-  {file = "stunts", what = "the stunt side"}, {file = "boats", what = "the airboat side"}}
+  {file = "stunts", what = "the stunt side"}, {file = "boats", what = "the airboat side"},
+  {file = "cutup", what = "cut up"}}
 
 local menu
 local function off(part, err)
@@ -53,6 +55,7 @@ do
   if air then air.stunts = PARTS[5].mod end
   if air then menu.add("air", "air", "Aircraft", air.tip, air.pages, air) end
   if boats then menu.add("boats", "boats", "Airboats", boats.tip, boats.pages, boats) end
+  if PARTS[7].mod then menu.put("cutup", PARTS[7].mod.pages) end
   if rally then menu.add("rally", "rally", "Rally", rally.tip, rally.pages, rally) end
   menu.failed = function(name, err)
     for _, part in ipairs(PARTS) do if part.file == name then off(part, err) end end
@@ -140,6 +143,8 @@ end
 
 vh.exports.stunts = function() if PARTS[5].mod then return PARTS[5].mod.inside() end end  -- (for the tests)
 vh.exports.boats = function() if PARTS[6].mod then return PARTS[6].mod.inside() end end
+
+vh.exports.cutup = function() if PARTS[7].mod then return PARTS[7].mod.inside() end end
 
 vh.log(string.format("%s %s loaded: the key %s in cars, the kickstart %s on bikes, manual gears %s / %s, menu on %s",
   TAG, C.VERSION, cfg.ignition and "on" or "off", cfg.kickstart and "on" or "off", cfg.manual_cars and "on" or "off",

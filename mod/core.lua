@@ -254,6 +254,13 @@ function C.learn(car, name, keep)
     how = keep and "by its lean" or "the game says so", skip = name and SKIP[name] == true or false}
 end
 
+-- What the lists say a model is, or nil for a car or one they don't name
+function C.kindOf(name)
+  if CARS[name] then return nil end
+  return OTHER[name] and "other" or QUADS[name] and "quad" or BICYCLES[name] and "bicycle" or
+    MOTORBIKES[name] and "motorbike" or nil
+end
+
 function C.isBike(kind) return kind == "motorbike" or kind == "quad" end
 
 -- Is it a bike, a quad or a bicycle, the last one asked about?
