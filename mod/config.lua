@@ -175,6 +175,9 @@ return {
   cam_follow_road = true,    -- on a hill the camera keeps its height over the road, uphill, downhill and across
                              -- (false: level in the world, so high over the road behind a car that climbs)
   cam_height = 1.6,          -- metres up (0.5 to 4), kept the same above the road on low and high cars
+  cam_fit = true,            -- the distance and the height go with the vehicle's size: further back and higher on a
+                             -- truck, a little nearer on a tiny car. What is set is for a usual car. The drag
+                             -- wheelie's camera too. false: the same metres on everything
   cam_fov = 62.0,            -- field of view (40 to 100)
   cam_reverse = true,        -- backing up from a stop with the brake held, the view swings round to where the car
                              -- goes, and back when it drives off (not after a hit, in a spin or rolling back).

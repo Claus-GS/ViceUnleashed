@@ -378,6 +378,7 @@ end
 PAGES.driftcam = {title = "Drift camera", up = "camera", draw = function()
   row.slider("cam_distance", "Distance", "How far behind the car the camera sits")
   row.slider("cam_height", "Height", "How high above the car the camera sits")
+  row.switch("cam_fit", "Fit to vehicle", "Further back and higher on a truck. The sliders are for a normal car")
   row.slider("cam_fov", "Field of view", "Wider shows more and feels faster")
   row.slider("cam_swing", "Swing", "How far the camera swings out in a slide")
   row.slider("cam_lag", "Swing speed", "How quickly the camera follows a slide")

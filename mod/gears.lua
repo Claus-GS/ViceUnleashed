@@ -157,6 +157,7 @@ end
 -- its camera in place from the first frame, and the same place every time: a new measurement only replaces the
 -- remembered one when it is 10 cm or more away (a lowered car), not for the odd 5 cm.
 local RIDE = 0.45  -- the usual height of a car's middle above the road, that cam_height is from
+local RIDE_MOST = 2.5  -- (the biggest trucks' middles: 1.5 was the most, and left those out)
 local RIDES = nil
 local function rideKnown(name)
   if not RIDES then
@@ -164,12 +165,12 @@ local function rideKnown(name)
     RIDES = type(t) == "table" and t or {}
   end
   local h = name and RIDES[name]
-  return type(h) == "number" and h == h and h >= 0.1 and h <= 1.5 and h or nil
+  return type(h) == "number" and h == h and h >= 0.1 and h <= RIDE_MOST and h or nil
 end
 local function rideTick()
   if S.rideDone or not S.car or not S.onWheels or S.speed > 8 then return end
   local h = try("ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND", S.car, true)
-  if type(h) ~= "number" or h ~= h or h < 0.1 or h > 1.5 then return end
+  if type(h) ~= "number" or h ~= h or h < 0.1 or h > RIDE_MOST then return end
   S.rideAt = S.rideAt or {}
   S.rideAt[#S.rideAt + 1] = h
   if #S.rideAt >= 60 then
@@ -177,7 +178,7 @@ local function rideTick()
     local ride, known = math.floor(S.rideAt[30] * 20 + 0.5) / 20, rideKnown(S.name)
     S.rideDone, S.rideAt = true, nil
     if known and math.abs(ride - known) < 0.075 then return end  -- as remembered, or as good as
-    S.ride = ride
+    S.ride, S.fit = ride, nil
     if S.name then
       RIDES[S.name] = ride
       vh.store.set("ride", RIDES)
@@ -186,6 +187,67 @@ local function rideTick()
       S.ride, math.abs(RIDE - S.ride), S.ride < RIDE and "higher on it" or "lower on it"))
   end
 end
+
+-- The same view of every vehicle (cam_fit). claus, Dec 30: "automatically adjust to the height and distance of the car
+-- that I'm using, so I don't have to manually change if I'm in a truck or a car". The distance and the height set are
+-- for a usual car, and any car within FIT's usual sizes has exactly those. Past them the camera goes with the size:
+--   back   how much further the back bumper is from the middle, which the distance is from (so a long truck doesn't
+--          swallow the camera), and the room left behind it as many times bigger as the vehicle looks (its width and
+--          height taken together)
+--   up     the height over the road, and the point looked at, as many times bigger as the roof is higher
+-- The game says a vehicle's box (its lowest and highest corner from its middle). It is asked as the player sits down,
+-- and the answer held: nothing is asked while driving. No answer, or an odd one: the camera as set.
+HAND.FIT = {TAIL = 2.3, TAIL_MIN = 2.0, TAIL_MAX = 2.5,  -- metres from a usual car's middle to its back bumper
+  ROOF_MIN = 1.15, ROOF_MAX = 1.5,                       -- metres from the road to its roof
+  LOOK_MIN = 1.5, LOOK_MAX = 1.75,                       -- the root of its width times its height
+  LEAST = 0.85, MOST = 3}                                -- how many times nearer or further at most
+function HAND.fitMeasure(car)
+  S.box, S.fit = nil, nil
+  if not car or S.twoWheels then return end
+  HAND.FIT.boxes = HAND.FIT.boxes or {vh.buffer(16), vh.buffer(16)}
+  local a, b = HAND.FIT.boxes[1], HAND.FIT.boxes[2]
+  if not call("ENTITY::VI_GET_ENTITY_BOUNDING_BOX", car, a, b) then return end
+  local wide, long, tail = b:f32(0) - a:f32(0), b:f32(4) - a:f32(4), -a:f32(4)
+  local low, top = a:f32(8), b:f32(8)
+  -- (a box round the vehicle's own middle, and of a vehicle's size: every comparison is false for a NaN)
+  if not (wide > 0.8 and wide < 12 and long > 1.5 and long < 60 and tail > long * 0.2 and tail < long * 0.8 and
+          low < 0.5 and low > -5 and top > 0 and top - low > 0.5 and top < 25) then
+    vh.log(string.format("%s: %s's size makes no sense (%.1f x %.1f m, %.1f to %.1f up): the camera is as set", TAG,
+      S.name or "this car", wide, long, low, top))
+    return
+  end
+  S.box = {wide = wide, long = long, tail = tail, low = low, top = top}
+end
+-- How the camera goes with the vehicle driven: {back, look, roof}, or nil for a usual car and with cam_fit off
+function HAND.fit()
+  local box = cfg.cam_fit and S.box
+  if not box then return nil end
+  if S.fit == nil then
+    local F = HAND.FIT
+    local function past(x, least, most) return x < least and x / least or x > most and x / most or 1 end
+    local roof = math.max(box.top + (S.ride or -box.low), 0.5)
+    local tail = box.tail
+    local f = {back = tail > F.TAIL_MAX and tail - F.TAIL_MAX or tail < F.TAIL_MIN and tail - F.TAIL_MIN or 0,
+      look = clamp(past(math.sqrt(box.wide * roof), F.LOOK_MIN, F.LOOK_MAX), F.LEAST, F.MOST),
+      roof = clamp(past(roof, F.ROOF_MIN, F.ROOF_MAX), F.LEAST, F.MOST)}
+    S.fit = (f.back ~= 0 or f.look ~= 1 or f.roof ~= 1) and f or false
+    vh.log(string.format("%s: %s is %.1f m long, %.1f wide and %.1f high: the camera is %s", TAG, S.name or "this car",
+      box.long, box.wide, roof, not S.fit and "as set" or string.format("%.1f m back for %.1f set, and %.1f m over " ..
+      "the road for %.1f", HAND.fitBack(cfg.cam_distance), cfg.cam_distance, HAND.fitUp(cfg.cam_height + RIDE),
+      cfg.cam_height + RIDE)))
+  end
+  return S.fit or nil
+end
+-- A distance from the car's middle, and a height over the road, as set, for the vehicle driven
+function HAND.fitBack(d)
+  local f = HAND.fit()
+  return f and math.max(HAND.FIT.TAIL + f.back + (d - HAND.FIT.TAIL) * f.look, 1.5) or d
+end
+function HAND.fitUp(h)
+  local f = HAND.fit()
+  return f and h * f.roof or h
+end
+
 -- (the drag wheelie's camera is the drift camera with a place of its own: S.dragK says how far the view has gone
 -- over to it, 0 to 1)
 function HAND.dragMix(drift, own)
@@ -194,8 +256,8 @@ function HAND.dragMix(drift, own)
 end
 -- The wheelie camera wanted now: "run", "after" (the view on its way back), or nil. wheelie.lua says when (C.drag).
 function HAND.dragCam() return cfg.drag_cam and C.drag or nil end
-local function camH() return HAND.dragMix(cfg.cam_height, cfg.drag_cam_height) + RIDE - (S.ride or RIDE) end
-local function aimAt() return {x = 0, y = 0, z = 0.7 + RIDE - (S.ride or RIDE)} end
+local function camH() return HAND.fitUp(HAND.dragMix(cfg.cam_height, cfg.drag_cam_height) + RIDE) - (S.ride or RIDE) end
+local function aimAt() return {x = 0, y = 0, z = HAND.fitUp(0.7 + RIDE) - (S.ride or RIDE)} end
 
 -- ---- this side's own swing ----
 -- The rule for where the drift camera looks from (swingTarget, HAND.dead, the eased aim, the spring) is worked out
@@ -668,7 +730,7 @@ function HAND.one(now, sw, snap)
   m.yaw, m.rate, m.look, m.anew = wrap(sw.y + (snap or 0)), sw.v, snap or 0, O.anew
   m.looks = S.lookS or HAND.LOOK_S  -- (seconds the view takes to swing round to a look, or back from it)
   m.glide = S.glideUntil and now < S.glideUntil and HAND.DRAG_S or 0  -- (and the distance and the height likewise)
-  m.dist, m.height = HAND.dragMix(cfg.cam_distance, cfg.drag_cam_distance), camH()
+  m.dist, m.height = HAND.fitBack(HAND.dragMix(cfg.cam_distance, cfg.drag_cam_distance)), camH()
   m.aim, m.fov = aimAt().z, cfg.cam_fov
   m.gx, m.gy, m.tvx, m.tvy = G and G.x or 0, G and G.y or 0, S.tvx or 0, S.tvy or 0
   -- the rule's numbers, as they are now (chasefx.h has the same ones as built)
@@ -933,6 +995,7 @@ local function setUp(car, me)
     0, 0, nil, 0, false, nil, nil, nil
   S.easedAim = nil
   S.ride, S.rideDone, S.rideAt = rideKnown(name), false, nil
+  HAND.fitMeasure(car)
   S.clutchIn, S.kickUntil = false, 0
   S.stallSince, S.launchSince, S.launchArmed, S.blipUntil = nil, nil, false, 0
   -- (the gears spread again from the menu, the engine off: it stays off, the key still to be turned)

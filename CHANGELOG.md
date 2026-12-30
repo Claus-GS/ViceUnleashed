@@ -9,6 +9,9 @@
 - **Cut up.** Off until you switch it on under **Cars, Cut up**: points for close passes, gaps between two cars and
   driving against the traffic, a multiplier for passes in a row, and your best run is kept. A crash ends the run. The
   traffic slider brings up to twice the cars onto the road ahead.
+- **The drift camera fits what you drive.** On a truck or a van it sits further back and higher, on a tiny car a little nearer,
+  so the view is the same without touching the sliders. They are for a normal car, which looks as it did. The drag wheelie
+  camera does it too. **Fit to vehicle** on the drift camera's page switches it off.
 - The first page of the menu says **Boats** now, with Motorboats and Airboats in it. The airboat is as it was.
 
 ## 1.6.1
