@@ -35,7 +35,7 @@ function R.drive(cars, opts)
   wrap("VEHICLE::GET_PED_IN_VEHICLE_SEAT", function(c) return c.v ~= 0 and fake.player or nil end)
   wrap("VEHICLE::SET_VEHICLE_FORWARD_SPEED", function(c, v) c.v = c.h > 1.6 and -v or v end)
   wrap("ENTITY::SET_ENTITY_COORDS", function(c, p) c.e.pos.x, c.e.pos.y, c.e.pos.z, c.put = p.x, p.y, p.z, true end)
-  wrap("ENTITY::SET_ENTITY_HEADING", function(c, h) c.h = h end)
+  wrap("ENTITY::SET_ENTITY_HEADING", function(c, h) c.h, c.asked = opts.degrees and math.rad(h) or h, h end)
   N["ENTITY::IS_ENTITY_A_VEHICLE"] = function(e) return by[e] ~= nil end
   N["ENTITY::IS_ENTITY_A_MISSION_ENTITY"] = function(e) return by[e] ~= nil and by[e].mission == true end
   N["ENTITY::DOES_ENTITY_EXIST"] = function(e) return not e.deleted end
@@ -49,7 +49,8 @@ function R.drive(cars, opts)
     if opts.noRoad then return false end
     local other = p.x < 0
     out:set_f32(0, other and -5 or 5) out:set_f32(4, p.y) out:set_f32(8, p.z)
-    h:set_f32(0, opts.across and 1.57 or other and math.pi or 0)
+    local way = opts.across and 1.57 or other and math.pi or 0
+    h:set_f32(0, opts.degrees and math.deg(way) or way)  -- (degrees: a game that writes its headings so)
     return true
   end
   fake.ray = function(a, b, opt)
