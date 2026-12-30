@@ -170,7 +170,7 @@ test("both in one frame, or the arrow a moment before R1: the view switches all 
   eq(switches(w), 3, "and it switched nothing")
 end)
 
-test("only at the wheel of a car the view can show in: not on foot, on a bike, with the mod off or without " ..
+test("only at the wheel of a car the view can show in: not on foot, in a train, with the mod off or without " ..
   "ViceShift.asi", function()
   local function nothing(w, what)
     for _, order in ipairs({"R1 first", "together"}) do
@@ -198,7 +198,7 @@ test("only at the wheel of a car the view can show in: not on foot, on a bike, w
   run(w, 5)
   tap(w)
   eq(asked(), 1, "back at the wheel it works")
-  nothing(drive(nil, {bike = true}), "a bike")
+  nothing(drive(nil, {name = "freight"}), "a train")
   nothing(drive({mod_on = false}), "the whole mod off")
   w = drive(nil, {plugin = false})
   nothing(w, "no ViceShift.asi")

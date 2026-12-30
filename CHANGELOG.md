@@ -12,6 +12,11 @@
 - **The drift camera fits what you drive.** On a truck or a van it sits further back and higher, on a tiny car a little nearer,
   so the view is the same without touching the sliders. They are for a normal car, which looks as it did. The drag wheelie
   camera does it too. **Fit to vehicle** on the drift camera's page switches it off.
+- **Cameras on bikes and in boats.** R1 + R3 goes through them there too, and each kind of vehicle remembers its own. On a
+  bike: the game's own, the drift camera, first person. In a boat: the game's own, a new boat camera, first person, and the
+  bow. The boat camera sits behind the stern and over the roof whatever the boat's size, and the waves move it less than the
+  boat. Distance, height, wave smoothing and the bow's place are on **Camera, Bike camera** and **Boat camera**. While you
+  aim from a bike or a boat you have the game's own camera.
 - The first page of the menu says **Boats** now, with Motorboats and Airboats in it. The airboat is as it was.
 
 ## 1.6.1

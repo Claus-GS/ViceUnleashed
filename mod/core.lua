@@ -263,6 +263,9 @@ function C.kindOf(name)
     MOTORBIKES[name] and "motorbike" or nil
 end
 
+-- Is it a boat (V: C.vehicle's word)? By its name, or because the game says so.
+function C.isBoat(v) return v.kind == "other" and (v.name ~= nil and C.BOATS[v.name] == true or v.how == "a boat") end
+
 function C.isBike(kind) return kind == "motorbike" or kind == "quad" end
 
 -- Is it a bike, a quad or a bicycle, the last one asked about?

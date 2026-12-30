@@ -71,7 +71,7 @@ gathers speed as asked, two opposite ones at the ends to turn it, and one sidewa
 one, changed by what was missing, so water, mud and grass need no numbers of their own. In a 360 the nose goes round once at a
 set pace while the boat is held on the path it was on. Nothing in the game's handling is changed. In the air, leaning over
 or after being flung about it doesn't push. It has nothing to do with the stunts, though both are on X: those are in the air
-in an aircraft only. The gears, the clutch, the key and the cameras leave every boat alone. It rests in a rally stage, and
+in an aircraft only. The gears, the clutch and the key leave every boat alone; the cameras have a row of views for boats (gears.lua, `HAND.cams`). It rests in a rally stage, and
 beside a separate Vice Airboat, or each push would be made twice.
 
 ## Motorboats

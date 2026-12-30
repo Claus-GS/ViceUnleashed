@@ -83,6 +83,7 @@ private:
 class Place {
 public:
     void set(float to) { at_ = to, v_ = 0; }
+    float at() const { return at_; }
     // SECONDS: about how long it takes (0: at once). DT: the frame's length, 0 when there was none.
     float step(float to, float seconds, float dt) {
         if (!(seconds >= 0.02f)) return set(to), at_;

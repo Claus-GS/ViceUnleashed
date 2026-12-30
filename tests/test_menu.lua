@@ -29,7 +29,8 @@ local ALL = {{}, {"Cars >"}, {"Cars >", "Gear settings >"}, {"Cars >", "Gear set
   {"Aircraft >", "Aircraft camera >", "Cruise >"}, {"Aircraft >", "Aircraft camera >", "Landing and speed >"},
   {"Aircraft >", "Aircraft camera >", "Movement >"}, {"Camera >", "Aircraft camera >"},
   {"Camera >", "Drag wheelie camera >"}, {"Boats >"}, {"Boats >", "Airboats >"},
-  {"Boats >", "Airboats >", "360 settings >"}, {"Boats >", "Motorboats >"}}
+  {"Boats >", "Airboats >", "360 settings >"}, {"Boats >", "Motorboats >"}, {"Camera >", "Bike camera >"},
+  {"Camera >", "Boat camera >"}}
 
 test("the first page: what he is in, the places to go and how each stands, and no more", function()
   local w = open()
@@ -79,7 +80,7 @@ test("the same switch on the two pages is two switches: a car's gears and a bike
 end)
 
 test("looking through every page changes nothing, every page fits the screen, and every row says what it does", function()
-  local w = open(C.with({cam_inside = true, clutch = true, ignition = true, drag = true, cutup = true, boat = true}))
+  local w = open(C.with({cam_inside = true, clutch = true, ignition = true, drag = true, cutup = true, boat = true, bike_view = 2, boat_view = 4}))
   for _, way in ipairs(ALL) do
     ok(w.go(table.unpack(way)), "to " .. (way[#way] or "the first page"))
     -- down through its rows with the keys, once round: each one the cursor is on has a line at the foot
@@ -115,7 +116,7 @@ test("Back, Escape and Circle's way out: the cursor is on the row that led there
   w.step(3, 1)
   eq(foot(), "Wheelies, the bunny hop, the kick, gears", "out: on Bikes again")
   w.key("DOWN", 4)
-  eq(foot(), "For cars, drag wheelies and aircraft", "and it goes on from there")
+  eq(foot(), "For cars, bikes, boats and aircraft", "and it goes on from there")
 end)
 
 test("the camera is one row: two of them can't be on at once", function()
@@ -412,7 +413,7 @@ test("no page of settings has to be scrolled, whatever is switched on", function
     end
   end
   look(C.with({cam_inside = true, clutch = true, ignition = true, drag = true, car_gears = false, lug = true}))
-  look(C.with({drift_cam = true, clutch = true, ignition = true, drag = true}))
+  look(C.with({drift_cam = true, clutch = true, ignition = true, drag = true, bike_view = 2, boat_view = 2}))
   look(B.BOTH, true)
 end)
 

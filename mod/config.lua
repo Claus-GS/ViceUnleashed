@@ -184,7 +184,6 @@ return {
                              -- false: the view stays behind the nose; R3 looks back
   put_gun_away = true,       -- with the drift camera on, a weapon left out while driving is put away after a
                              -- second and a half (not while it is aimed or fired). false: left as the game has it
-  drift_cam_bikes = false,   -- true: the drift camera on motorbikes and quads too
 
   -- ==== THE IN-CAR VIEW (cars only) =================================================================================
   -- In-car view (also in the menu, on its own page): the game's own first person while you drive a car, with your
@@ -212,6 +211,18 @@ return {
   neck_hood_forward = 0,     -- and forward (+) or back (-), metres (-1 to 1)
   neck_bumper_height = 0,    -- the bumper camera higher (+) or lower (-), metres (-0.5 to 0.5)
   neck_bumper_forward = 0,   -- and forward (+) or back (-), metres (-1 to 1)
+
+  -- ==== THE CAMERAS ON BIKES AND IN BOATS (the menu's Camera page; R1 + R3 goes through them) =======================
+  -- The swing, its speed, the field of view and the reverse view are the drift camera's, above
+  bike_view = 1,             -- 1 the game's own, 2 the drift camera, 3 first person
+  bike_cam_distance = 4.2,   -- metres behind the bike's middle (2 to 10)
+  bike_cam_height = 1.3,     -- metres up (0.3 to 3)
+  boat_view = 1,             -- 1 the game's own, 2 the boat camera, 3 first person, 4 the bow
+  boat_cam_distance = 5.0,   -- metres behind the stern, so the same view of a dinghy and a yacht (2 to 15)
+  boat_cam_height = 1.2,     -- metres over the boat's highest point (0 to 5)
+  boat_cam_steady = 70,      -- how much of the waves' up and down the camera leaves out (0 to 100)
+  boat_bow_height = 0,       -- the bow camera higher (+) or lower (-), metres (-1.5 to 1.5)
+  boat_bow_forward = 0,      -- and forward (+) or back (-), metres (-5 to 2)
 
   -- ==== WHAT IS SHOWN ===============================================================================================
   units = "kmh",             -- or "mph"

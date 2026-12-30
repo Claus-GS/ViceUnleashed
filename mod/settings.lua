@@ -32,12 +32,16 @@ M.DEFAULTS = {
   limiter_buzz = true, buzz_strength = 3.0, buzz_peak = 180,
   -- the drift camera and the in-car view (cars)
   drift_cam = false, cam_swing = 0.9, cam_lag = 5.0, cam_distance = 5.5, cam_follow_road = true, cam_height = 1.6,
-  cam_fit = true, cam_fov = 62.0, cam_reverse = true, put_gun_away = true, drift_cam_bikes = false,
+  cam_fit = true, cam_fov = 62.0, cam_reverse = true, put_gun_away = true,
   cam_inside = false, neck_slide = true, neck_slide_amount = 0.5, neck_track = true, neck_track_amount = 0.7,
   neck_track_distance = 20, neck_steering = 0.7, neck_lean = 1, neck_tilt = 1, neck_push = 1, neck_bumps = 1,
   neck_seat_height = 0, neck_seat_forward = 0, neck_slide_speed = 1, neck_slide_from = 1, neck_track_speed = 1,
   neck_steer_speed = 1, neck_view = 1, neck_hood_height = 0, neck_hood_forward = 0, neck_bumper_height = 0,
   neck_bumper_forward = 0,
+  -- the cameras on bikes and in boats
+  bike_view = 1, bike_cam_distance = 4.2, bike_cam_height = 1.3,
+  boat_view = 1, boat_cam_distance = 5.0, boat_cam_height = 1.2, boat_cam_steady = 70,
+  boat_bow_height = 0, boat_bow_forward = 0,
   -- wheelies, stoppies and the bunny hop (bikes)
   wheelies = true, wheelie_steering = 1.0,
   wheelie_auto = false, wheelie_assist = true, stoppie_assist = true, wheelie_difficulty = 5,
@@ -88,6 +92,9 @@ M.RANGES = {
   neck_slide_speed = {0.25, 4}, neck_slide_from = {0, 2}, neck_track_speed = {0.25, 4}, neck_steer_speed = {0.25, 4},
   neck_view = {1, 3}, neck_hood_height = {-0.5, 0.5}, neck_hood_forward = {-1, 1},
   neck_bumper_height = {-0.5, 0.5}, neck_bumper_forward = {-1, 1},
+  bike_view = {1, 3}, bike_cam_distance = {2, 10}, bike_cam_height = {0.3, 3},
+  boat_view = {1, 4}, boat_cam_distance = {2, 15}, boat_cam_height = {0, 5}, boat_cam_steady = {0, 100},
+  boat_bow_height = {-1.5, 1.5}, boat_bow_forward = {-5, 2},
   buzz_strength = {0.25, 3}, buzz_peak = {1, 255},
   panel_x = {0, 0.95}, panel_y = {0, 0.95}, panel_scale = {0.5, 2}, panel_style = {1, 6},
   balance_point = {20, 60}, balance_point_bicycle = {20, 60}, balance_point_quad = {20, 55},
@@ -122,7 +129,7 @@ local WHOLE = {"gears", "bike_gears", "panel_style", "neck_view", "wheelie_diffi
   "rally_call_lead", "rally_countdown", "rally_rival_pace", "rally_level", "stunt_height",
   "cutup_traffic", "drag_difficulty",
   "airboat_speed", "airboat_land", "airboat_steering", "airboat_spin_speed", "airboat_spin_cost",
-  "boat_power", "boat_steering"}
+  "boat_power", "boat_steering", "bike_view", "boat_view", "boat_cam_steady"}
 
 -- What the menu changes and store.json keeps. Anything else in the store's "menu" is passed over.
 M.MENU_KEYS = {}
@@ -135,6 +142,8 @@ for k in ([[mod_on units ignition starter_sound ignition_off
   neck_slide neck_slide_amount neck_track neck_track_amount neck_track_distance neck_steering neck_lean neck_tilt
   neck_push neck_bumps neck_seat_height neck_seat_forward neck_slide_speed neck_slide_from neck_track_speed
   neck_steer_speed neck_view neck_hood_height neck_hood_forward neck_bumper_height neck_bumper_forward
+  bike_view bike_cam_distance bike_cam_height
+  boat_view boat_cam_distance boat_cam_height boat_cam_steady boat_bow_height boat_bow_forward
   wheelies wheelie_auto wheelie_assist stoppie_assist wheelie_difficulty loop_out wheelie_steering hop hop_height
   hop_height_bicycle hop_height_quad balance_point balance_point_bicycle balance_point_quad
   drag drag_angle drag_difficulty drag_steering drag_flip drag_cam drag_cam_angle drag_cam_distance drag_cam_height
@@ -401,6 +410,9 @@ function M.load()
         if t.wheelie_auto == nil then t.wheelie_auto = t.wheelie_guide end
         t.wheelie_guide = nil
       end
+      -- (the drift camera on bikes had a switch, before they had a row of views of their own)
+      if t.drift_cam_bikes == true and t.bike_view == nil then t.bike_view = 2 end
+      t.drift_cam_bikes = nil
       t.wheelie_hold_speed, t.wheelie_speed = nil, nil  -- ("Hold a medium speed", in 1.5.0 and 1.6.0: it is gone)
       for k, v in pairs(t) do
         given[k] = accept(k, v, "config.lua")

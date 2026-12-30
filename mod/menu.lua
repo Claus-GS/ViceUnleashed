@@ -36,6 +36,8 @@ local STEP = {gears = 1, bike_gears = 1, spacing = 0.05, top_speed_scale = 0.05,
   shift_time = 0.02, engine_braking = 0.25, clutch_kick = 0.1, brake_strength = 0.1, cam_swing = 0.05, cam_lag = 0.5,
   cam_distance = 0.25, cam_height = 0.1, cam_fov = 1, neck_track_distance = 5, neck_seat_height = 0.01,
   neck_seat_forward = 0.01, neck_hood_height = 0.05, neck_hood_forward = 0.05, neck_bumper_height = 0.05,
+  bike_cam_distance = 0.2, bike_cam_height = 0.1, boat_cam_distance = 0.5, boat_cam_height = 0.1,
+  boat_cam_steady = 10, boat_bow_height = 0.1, boat_bow_forward = 0.25,
   neck_bumper_forward = 0.05, wheelie_difficulty = 1, hop_height = 0.1, hop_height_bicycle = 0.1,
   hop_height_quad = 0.1, stunt_height = 10, cutup_traffic = 10,
   balance_point = 1, balance_point_bicycle = 1, balance_point_quad = 1,
@@ -44,6 +46,8 @@ local STEP = {gears = 1, bike_gears = 1, spacing = 0.05, top_speed_scale = 0.05,
   airboat_spin_cost = 5, boat_power = 10, boat_steering = 10}
 local UNIT = {shift_time = " s", cam_distance = " m", cam_height = " m", cam_fov = "\u{B0}", neck_track_distance = " m",
   neck_seat_height = " m", neck_seat_forward = " m", neck_hood_height = " m", neck_hood_forward = " m",
+  bike_cam_distance = " m", bike_cam_height = " m", boat_cam_distance = " m", boat_cam_height = " m",
+  boat_cam_steady = " %", boat_bow_height = " m", boat_bow_forward = " m",
   neck_bumper_height = " m", neck_bumper_forward = " m", hop_height = " m", hop_height_bicycle = " m",
   hop_height_quad = " m", stunt_height = " m", balance_point = "\u{B0}", balance_point_bicycle = "\u{B0}",
   balance_point_quad = "\u{B0}", drag_angle = "\u{B0}", drag_cam_angle = "\u{B0}", drag_cam_distance = " m",
@@ -361,15 +365,50 @@ PAGES.camera = {title = "Camera", draw = function()
   for _, e in ipairs(M.extras) do
     if e.camera then row.link(e.camera.page, e.camera.label, e.camera.tip, e.sum and e.sum()) end
   end
-  row.label("On a bike the game's own camera stays")
+  row.page("bikecam", "Bike camera", "Drift camera and first person on bikes", M.camName("bike"))
+  row.page("boatcam", "Boat camera", "Behind the boat, first person or the bow", M.camName("boat"))
 end}
 
--- All the cameras on one row, for the short page of a stage: those that the quick button goes through. Cars only.
+-- The cameras of CLASS ("bike", "boat") as the menu writes them, and the one picked
+local function camNames(class)
+  local names = {}
+  for i, n in ipairs(G and G.HAND.cams(class) or {}) do names[i] = n:sub(1, 1):upper() .. n:sub(2) end
+  return names
+end
+function M.camName(class) return camNames(class)[cfg[class .. "_view"]] end
+-- The row that picks it. In that very vehicle it is what the quick button does.
+local function camPick(class, tip)
+  local new = row.pick("Camera", camNames(class), cfg[class .. "_view"], quick(cfg.view_combo, "Next camera: ", tip))
+  if not (new and G) then return end
+  if G.S.class == class then G.HAND.viewTo(new) else SET.keep(class .. "_view", new) end
+end
+PAGES.bikecam = {title = "Bike camera", up = "camera", draw = function()
+  camPick("bike", "The view while you ride")
+  if cfg.bike_view ~= 2 then return end
+  row.slider("bike_cam_distance", "Distance", "How far behind the bike the camera sits")
+  row.slider("bike_cam_height", "Height", "How high above the bike the camera sits")
+  row.label("Swing and field of view: the drift camera's")
+end}
+PAGES.boatcam = {title = "Boat camera", up = "camera", draw = function()
+  camPick("boat", "The view while you drive a boat")
+  if cfg.boat_view == 2 then
+    row.slider("boat_cam_distance", "Distance", "Metres behind the stern, on small and big boats")
+    row.slider("boat_cam_height", "Height", "Metres over the highest part of the boat")
+    row.slider("boat_cam_steady", "Wave smoothing", "How little the waves move the camera. 0: it rides along")
+    row.label("Swing and field of view: the drift camera's")
+  elseif cfg.boat_view == 4 then
+    if G and G.S.class == "boat" and not G.HAND.bowCan() then row.label("Restart the game for the bow view", WARN) end
+    row.slider("boat_bow_height", "Bow height", "Higher or lower")
+    row.slider("boat_bow_forward", "Bow forward", "Forward, or back over the deck")
+  end
+end}
+
+-- All the cameras on one row, for the short page of a stage: those that the quick button goes through.
 function M.cameraRow()
-  if not G or G.S.twoWheels or not G.S.car then return end
+  if not G or not G.S.class or not G.S.car then return end
   local H = G.HAND
   local names = {}
-  for i, n in ipairs(H.CAMS) do names[i] = n:sub(1, 1):upper() .. n:sub(2) end
+  for i, n in ipairs(H.cams()) do names[i] = n:sub(1, 1):upper() .. n:sub(2) end
   local new = row.pick("Camera", names, H.viewNow(), quick(cfg.view_combo, "Also while you drive: ",
     "The view for the rest of the stage, and after"))
   if new then H.viewTo(new) end
@@ -505,7 +544,7 @@ end, draw = function()
   row.page("cars", "Cars", "Drag racing, cut up, the key, gears, drifting", SHIFTS[cfg.manual_cars and 1 or 2], "cars")
   row.page("bikes", "Bikes", "Wheelies, the bunny hop, the kick, gears", SHIFTS[cfg.manual_bikes and 1 or 2], "bikes")
   for _, e in ipairs(M.extras) do row.page(e.name, e.label, e.tip, e.sum and e.sum(), e.name) end
-  row.page("camera", "Camera", "For cars, drag wheelies and aircraft", CAMERAS[camera()], "camera")
+  row.page("camera", "Camera", "For cars, bikes, boats and aircraft", CAMERAS[camera()], "camera")
   row.page("screen", "Screen", "Gear panel, dials, km/h or mph, rumble",
     cfg.units == "mph" and "mph" or "km/h", "screen")
   row.page("options", "Options", "Mod on or off, buttons, reset", nil, "options")

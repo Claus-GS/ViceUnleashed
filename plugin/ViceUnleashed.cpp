@@ -932,6 +932,7 @@ constexpr int32_t kThird = 0, kFirstPerson = 2, kNoRequest = -1;
 constexpr uint32_t kLookRestMs = 1500;  // after the player's own look the head stays the game's this long
 // The hood and bumper views, from the driver's eyes: metres ahead of them and below them (mountShift)
 constexpr float kHoodAhead = 0.85f, kHoodDown = 0.05f, kBumperAhead = 2.6f, kBumperDown = 0.65f;
+constexpr float kBowDown = 0.3f;  // a boat's bow view: below the driver's eyes (how far ahead, the mod says)
 
 #define VS_MS_ABI __attribute__((ms_abi))  // (the game's calling convention; the tests run this on Linux)
 
@@ -956,7 +957,8 @@ std::atomic<float> g_optLean{1.f}, g_optTilt{1.f}, g_optPush{1.f}, g_optBumps{1.
 std::atomic<float> g_optUp{0.f}, g_optFwd{0.f};                                      // the head from the seat's place, m
 std::atomic<float> g_optSlidePace{1.f}, g_optSteerPace{1.f}, g_optRoadPace{1.f};     // how fast each look follows
 std::atomic<float> g_optSlideFrom{1.f};                                              // NeckFX's dead zone, the share kept
-std::atomic<int> g_optView{0};                                                       // 0 the seat, 1 the hood, 2 the bumper
+std::atomic<int> g_optView{0};                                                       // 0 the seat, 1 the hood, 2 the bumper, 3 a boat's bow
+std::atomic<float> g_optBow{2.f}, g_optBowUp{0.f};                                   // the bow: metres ahead of the boat's middle
 std::atomic<float> g_neckUp{0.f}, g_neckFwd{0.f};                                              // the head from the seat, m
 std::atomic<ULONGLONG> g_neckAt{0};                      // and when
 std::atomic<uint8_t*> g_neckCar{nullptr};                // the player's CVehicle while the view is wanted
@@ -1111,12 +1113,16 @@ bool centreView(Pose& pose, const Pose& car, bool looking, float step) {
 // driver's eyes to a place on the car's middle line: over the hood just ahead of the windscreen, or ahead of the
 // bumper, low. The game gives a plugin no car sizes, so the place is measured from the driver's eyes, which sit
 // much the same way behind the windscreen in every car; the menu's height and forward move it.
-// How far to move the camera, in the world's axes. VIEW: 1 the hood, 2 the bumper.
-neckfx::Vec mountShift(const Pose& cam, const Pose& car, int view) {
+// How far to move the camera, in the world's axes. VIEW: 1 the hood, 2 the bumper, 3 the bow of a boat:
+// BOW metres ahead of its middle (the mod knows its length) and BOWUP over the usual height, with the whole boat between
+// the driver and there.
+neckfx::Vec mountShift(const Pose& cam, const Pose& car, int view, float bow = 0, float bowUp = 0) {
     const neckfx::Vec right = car.right.vec(), forward = car.forward.vec(), up = car.up.vec();
     const neckfx::Vec eyes{cam.at.x - car.at.x + 32.f * float(cam.at.sx - car.at.sx),
                            cam.at.y - car.at.y + 32.f * float(cam.at.sy - car.at.sy), cam.at.z - car.at.z};
-    if (!(neckfx::dot(eyes, eyes) < 5.f * 5.f)) return {};  // (not a seat in this car: left where it is)
+    const float reach = view == 3 ? 30.f : 5.f;
+    if (!(neckfx::dot(eyes, eyes) < reach * reach)) return {};  // (not a seat in this car: left where it is)
+    if (view == 3) return right * -neckfx::dot(eyes, right) + forward * (bow - neckfx::dot(eyes, forward)) + up * (bowUp - kBowDown);
     const float ahead = view == 2 ? kBumperAhead : kHoodAhead, down = view == 2 ? kBumperDown : kHoodDown;
     return right * -neckfx::dot(eyes, right) + forward * ahead + up * -down;
 }
@@ -1157,7 +1163,8 @@ void leanCamera(uint8_t* cam) {
     const int view = g_optView.load(std::memory_order_relaxed);
     s.rigid = view != 0;
     const neckfx::Lean l = g_head.at(p, ms, step, look, s, g_neckFar.load(std::memory_order_relaxed));
-    const neckfx::Vec mount = view != 0 ? mountShift(c.pose, p, view) : neckfx::Vec{};
+    const neckfx::Vec mount = view != 0 ? mountShift(c.pose, p, view, g_optBow.load(std::memory_order_relaxed),
+                                                         g_optBowUp.load(std::memory_order_relaxed)) : neckfx::Vec{};
     const bool mounted = neckfx::dot(mount, mount) > 1e-8f;
     if (mounted) c.pose.at = moved(c.pose.at, mount);
     g_neckFrames.fetch_add(1, std::memory_order_relaxed);
@@ -1398,6 +1405,7 @@ constexpr uint32_t kChaseBreakMs = 250;  // not placed for this long (another ca
 constexpr float kChaseEase = 0.35f;      // seconds from the game's own camera to ours, and back
 constexpr float kChaseAhead = 0.1f;      // the yaw is carried on at its turning speed for this long at most
 constexpr float kChaseFar = 60.f;        // metres: further than this from the game's own camera, something is wrong
+constexpr float kHeaveMost = 1.5f;       // metres: a boat's camera is never further than this off the height it rides at
 constexpr float kChaseGrade = 0.6f;      // (the mod's GRADE_MAX)
 
 struct ChaseView {  // the mod's word
@@ -1410,6 +1418,7 @@ struct ChaseView {  // the mod's word
     chasefx::Settings set;
     float look = 0, looks = 0, tvx = 0, tvy = 0;  // (looks: seconds the view takes to swing round to a look; 0: a cut)
     float glide = 0;  // seconds the distance and the height take to get to what is asked for (0: there at once)
+    float heave = 0;  // seconds the camera takes to follow the vehicle's own height: a boat on waves (0: it rides along)
     int anew = 0;
     uint32_t ms = 0;  // the game's time when it came
 };
@@ -1440,6 +1449,7 @@ struct Chaser {  // (the thread the game works its camera out on)
     // the mod's count of new beginnings
     chasefx::Rule rule;
     chasefx::Look look;  // the player's look on top of it, as far round as it has swung
+    chasefx::Place level;         // the height a boat rides at, without its waves
     chasefx::Place dist, height;  // and how far off and how high the camera is, on its way to the mod's
     uint32_t ruleMs = 0;
     Packed was{};
@@ -1555,7 +1565,15 @@ void placeCamera(uint8_t* cam) {
     const float d = k.dist.step(v.dist, glide, took), height = k.height.step(v.height, glide, took);
     neckfx::Vec off{-d * std::cos(yaw), -d * std::sin(yaw), 0};
     off.z = height + std::clamp(v.gx * off.x + v.gy * off.y, -kChaseGrade * d, kChaseGrade * d);
-    neckfx::Vec f = neckfx::unit(p.up.vec() * v.aim + off * -1.f);  // at the car's middle, AIM up
+    // A boat goes up and down with every wave, and rolls. The camera, and the point it looks at, keep to the height it
+    // rides at instead: a spring behind the boat's own, never further off it than kHeaveMost. So the horizon is still
+    // and the boat is what moves in the picture. (Not for a car: v.heave is 0, and nothing below differs.)
+    const bool steady = v.heave > 0;
+    if (!steady || begins || std::fabs(k.level.at() - p.at.z) > 10.f) k.level.set(p.at.z);
+    const float behind = steady ? k.level.step(p.at.z, v.heave, took) - p.at.z : 0.f;
+    const neckfx::Vec aim = steady ? neckfx::Vec{0, 0, v.aim} : p.up.vec() * v.aim;
+    neckfx::Vec f = neckfx::unit(aim + off * -1.f);  // at the car's middle, AIM up
+    if (steady) off.z += kHeaveMost * std::tanh(behind / kHeaveMost);
     const Packed ours = moved(p.at, off);
     const neckfx::Vec gap = between(game.at, ours);
     if (!(neckfx::dot(gap, gap) < kChaseFar * kChaseFar)) {
@@ -1776,7 +1794,7 @@ void sayHello() {
     char json[384];
     snprintf(json, sizeof(json),
              "{\"version\":%d,\"build\":\"%s\",\"hooked\":%s,\"native\":true,\"inside\":true,\"gate\":true,"
-             "\"back\":true,\"chase\":true,\"rule\":true,\"looks\":true,\"brief\":true,\"glides\":true,\"pad\":%d,"
+             "\"back\":true,\"chase\":true,\"rule\":true,\"looks\":true,\"brief\":true,\"glides\":true,\"bow\":true,\"pad\":%d,"
              "\"gradient\":%s,\"styled\":%s%s}",
              kProtocol, MG_VERSION_STR, g_hooked.load() ? "true" : "false", g_padKind, g_gradient ? "true" : "false",
              g_styled ? "true" : "false", g_family.load() ? ",\"family\":true" : "");
@@ -1823,7 +1841,8 @@ void onNeck(const char*, const char* json, void*) {
     option(g_optUp, "up", 0, -1.f, 1.f), option(g_optFwd, "fwd", 0, -1.5f, 1.5f);
     option(g_optSlidePace, "sspeed", 1, 0.1f, 8.f), option(g_optSteerPace, "stspeed", 1, 0.1f, 8.f);
     option(g_optRoadPace, "tspeed", 1, 0.1f, 8.f), option(g_optSlideFrom, "from", 1, 0.f, 2.f);
-    g_optView.store(std::clamp(static_cast<int>(field(json, "view", 0)), 0, 2), std::memory_order_relaxed);
+    option(g_optBow, "bow", 2, -20.f, 30.f), option(g_optBowUp, "bowup", 0, -2.f, 2.f);
+    g_optView.store(std::clamp(static_cast<int>(field(json, "view", 0)), 0, 3), std::memory_order_relaxed);
     g_neckAt.store(GetTickCount64(), std::memory_order_relaxed);
 }
 void onChase(const char*, const char* json, void*) {
@@ -1862,6 +1881,7 @@ void onChase(const char*, const char* json, void*) {
     v.aim = number("aim", 0.7, -2.f, 5.f);
     v.gx = number("gx", 0, -kChaseGrade, kChaseGrade), v.gy = number("gy", 0, -kChaseGrade, kChaseGrade);
     v.lens = number("fov", 0, 0.f, 120.f);
+    v.heave = number("heave", 0, 0.f, 8.f);
     // the rule worked out here: its numbers as main.lua has them (each held to what makes sense)
     v.rule = field(json, "rule", 0) > 0;
     const chasefx::Settings built;

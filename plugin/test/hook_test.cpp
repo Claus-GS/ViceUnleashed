@@ -608,7 +608,7 @@ static void inCarTests() {
         CHECK(early > own + 0.3f && own >= never, "slide starts at: lower looks into a smaller slide");
         neck("{\"in\":1,\"look\":1,\"sspeed\":99,\"from\":-3,\"tspeed\":0,\"stspeed\":1e9,\"view\":7}");
         CHECK(g_optSlidePace.load() == 8.f && g_optSlideFrom.load() == 0.f && g_optRoadPace.load() == 0.1f &&
-              g_optSteerPace.load() == 8.f && g_optView.load() == 2, "out of range: brought into it");
+              g_optSteerPace.load() == 8.f && g_optView.load() == 3, "out of range: brought into it");
         neck("{\"in\":1,\"look\":1}");
         CHECK(g_optSlidePace.load() == 1.f && g_optSlideFrom.load() == 1.f && g_optView.load() == 0, "none given: as before");
     }
@@ -627,9 +627,9 @@ static void inCarTests() {
                                     with.at.y - bare.at.y + 32.f * (with.at.sy - bare.at.sy), with.at.z - bare.at.z};
             const neckfx::Vec eyes = {bare.at.x - car.at.x + 32.f * (bare.at.sx - car.at.sx),
                                       bare.at.y - car.at.y + 32.f * (bare.at.sy - car.at.sy), bare.at.z - car.at.z};
-            struct At { float right, ahead, up, side, look; };
+            struct At { float right, ahead, up, side, look, seat; };
             return At{neckfx::dot(by, car.right.vec()), neckfx::dot(by, car.forward.vec()), neckfx::dot(by, car.up.vec()),
-                      neckfx::dot(eyes, car.right.vec()), look};
+                      neckfx::dot(eyes, car.right.vec()), look, neckfx::dot(eyes, car.forward.vec())};
         };
         const auto hood = place("{\"in\":1,\"look\":1,\"view\":1}");
         CHECK(std::fabs(hood.ahead - kHoodAhead) < 0.005f && std::fabs(hood.up + kHoodDown) < 0.005f,
@@ -642,6 +642,15 @@ static void inCarTests() {
         const auto raised = place("{\"in\":1,\"look\":1,\"view\":2,\"up\":0.2,\"fwd\":-0.5}");
         CHECK(std::fabs(raised.ahead - kBumperAhead + 0.5f) < 0.02f && std::fabs(raised.up + kBumperDown - 0.2f) < 0.02f,
               "the menu's height and forward move it from there");
+        // a boat's bow: so many metres ahead of its middle, wherever in the boat the driver sits
+        const auto bow = place("{\"in\":1,\"look\":1,\"view\":3,\"bow\":8.5}");
+        const auto nearer = place("{\"in\":1,\"look\":1,\"view\":3,\"bow\":6,\"bowup\":0.5}");
+        CHECK(std::fabs(bow.ahead + bow.seat - 8.5f) < 0.01f && std::fabs(bow.up + kBowDown) < 0.01f &&
+              std::fabs(bow.right + bow.side) < 0.01f, "the bow view: 8.5 m ahead of the middle, a little under the eyes");
+        CHECK(std::fabs(bow.ahead - nearer.ahead - 2.5f) < 0.02f && std::fabs(nearer.up - bow.up - 0.5f) < 0.02f,
+              "and the menu moves it");
+        sayHello();
+        CHECK(has(g_helloJson, "\"bow\":true"), "the hello says the plugin has it");
         const auto seat = place("{\"in\":1,\"look\":1}");
         CHECK(std::hypot(seat.right, seat.ahead) < 0.03f, "the driver's seat again: the head's few millimetres");
         run(4, 14, 40, -40);
@@ -1503,6 +1512,37 @@ static void chaseTests() {
             CHECK(has(g_helloJson, "\"glides\":true"), "the hello says the plugin does that");
             settle(20);
             CHECK(ours(noseYaw(d)), "with no glide asked for a place is there at once, as ever");
+        }
+        // a boat on waves half a metre high, three seconds each: the camera keeps its height, and the horizon is still
+        {
+            const auto waves = [&](const char* heave, double& height, double& tilt) {
+                settle(10);
+                const double z0 = d.z;
+                double low = 1e9, high = -1e9, least = 9, most = -9;
+                for (int i = 0; i < 900; i++) {
+                    d.z = z0 + 0.5 * std::sin(i / 60.0 * 2 * 3.14159265 / 3);
+                    const double nose = noseYaw(d);
+                    char json[500];
+                    snprintf(json, sizeof(json), "{\"on\":1,\"yaw\":%.9g,\"dist\":9,\"height\":2.5,\"aim\":0.6,\"fov\":62,"
+                             "\"rule\":1%s,\"tvx\":%.9g,\"tvy\":%.9g,\"anew\":%d}", nose, heave, 10 * std::cos(nose),
+                             10 * std::sin(nose), anew);
+                    chase(json), frame(10);
+                    if (i < 360) continue;
+                    const double z = d.z + fromCar().z, f = followPose().forward.z;
+                    low = std::min(low, z), high = std::max(high, z), least = std::min(least, f), most = std::max(most, f);
+                }
+                d.z = z0, height = high - low, tilt = (most - least) * kRad;
+                for (int i = 0; i < 60; i++) frame(10);
+            };
+            double rides, still, tilt0, tilt1;
+            waves("", rides, tilt0), waves(",\"heave\":2.8", still, tilt1);
+            printf("     on waves 1 m from low to high the camera moves %.2f m, steadied %.2f m\n", rides, still);
+            CHECK(rides > 0.95 && still < 0.6 * rides, "wave smoothing: the waves move the camera much less");
+            CHECK(tilt1 < 0.05, "and it doesn't nod with them");
+            // up a wave far bigger than any: never left behind
+            settle(10);
+            chase("{\"on\":1,\"yaw\":0,\"rule\":1,\"heave\":99}");
+            CHECK(g_chaseView.heave == 8, "a smoothing of 99 seconds is held to 8");
         }
         // the game paused: its clock stands, the view stays
         for (int i = 0; i < 120; i++) rule(0, 20), frame(20, 30, 0);
