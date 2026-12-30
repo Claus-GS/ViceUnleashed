@@ -5,7 +5,7 @@ camera and the in-car view of Vice Shift, the wheelies, the bunny hop and the ki
 championship and the pace notes of Vice Rally, and the air camera of Vice Flight. One menu, one plugin, and no part gets
 in another's way.
 
-This is version 1.6.1. It passes its offline tests. The better airboat has only been driven in the game a few times, and what
+This is version 1.7.0. It passes its offline tests; its motorboats and cut up have not been run in the game yet. The better airboat has only been driven in the game a few times, and what
 is new in 1.6.1, the triggers' speed in an automatic wheelie, has not been ridden yet.
 
 ## What you need
@@ -33,6 +33,7 @@ is new in 1.6.1, the triggers' speed in an automatic wheelie, has not been ridde
 | Something with no doors that could be a buggy or a bike | the game starts it | manual | not until it leans like a bike | yes |
 | A helicopter or a plane | the game's | none | never | the air camera |
 | An airboat | the game's | none | never: 360s on water | no |
+| A motorboat, once switched on | the game's | none | never: trim | no |
 | Other boats, trains | the game's | none | never | no |
 
 The mod works out what you are on once, as you get in, and every part goes by that one answer. The top line of the
@@ -64,7 +65,7 @@ Check **What you need** above, then close the game.
 2. Put this one in:
 
    ```
-   install.bat -Mod path\to\ViceUnleashed-1.6.1.zip
+   install.bat -Mod path\to\ViceUnleashed-1.7.0.zip
    ```
 
 By hand: copy `asi\ViceUnleashed.asi` into the mods folder (the one with `ViceHook.dll`), and the folder
@@ -120,7 +121,7 @@ with R1 raise it too.
 - **Bikes**: wheelies, the hop, the kickstart, gears.
 - **Aircraft**: the stunts, and the camera for helicopters and planes, with four presets and settings of their own for
   each of the two.
-- **Airboats**: its speed, pull, steering and grip, how fast it is on land, and the 360s.
+- **Boats**: motorboats with trim, planing and porpoising; the airboat: its speed, pull, steering and grip, how fast it is on land, and the 360s.
 - **Rally**: stages, the championship, time attack, your own stages, and their settings.
 - **Camera**: every camera there is. For cars the game's own, the drift camera or the in-car view, one at a time; the
   drag wheelie camera and the aircraft camera open from here too. While your phone is out, the game's own camera shows.

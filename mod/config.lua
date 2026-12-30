@@ -349,7 +349,7 @@ return {
   },
 
   -- ==== AIRBOATS ====================================================================================================
-  -- The airboat (Airgator). The menu's Airboats page has all of these but the last.
+  -- The airboat (Airgator). The menu's Boats, Airboats page has all of these but the last.
   airboat = true,            -- false: as the game has it
   airboat_speed = 130,       -- top speed on water, km/h (60 to 220)
   airboat_push = 7.0,        -- how hard it pulls away, m/s2 (2 to 15)
@@ -360,6 +360,15 @@ return {
   airboat_spin_speed = 110,  -- degrees a second at its quickest (60 to 170). 110: once round in 4 s, 65: in 6 to 7
   airboat_spin_cost = 50,    -- percent of the speed that a spin costs (20 to 80)
   airboat_models = {"airgator"}, -- the boats all this is for (ViceHook.log has their names)
+
+  -- ==== MOTORBOATS ==================================================================================================
+  -- Trim, planing and porpoising on every motorboat up to 16 m. Under way D-pad up and down trim the bow (on the
+  -- keyboard key_up and key_down, the gears' keys). All of it is in the menu too: Boats, Motorboats.
+  boat = false,              -- true: on
+  boat_power = 100,          -- what is added to the game's engine, in percent (0 to 200, 0: nothing)
+  boat_steering = 100,       -- how hard it turns, in percent (0 to 200, 0: the game's own)
+  boat_bounce = 100,         -- how far the bow bounces with too much trim, in percent (0 to 200)
+  boat_gauge = true,         -- the small trim scale; it sits where the gears are shown in a car (panel_x, panel_y)
 
   -- ==== FOR REPORTS =================================================================================================
   record = false,            -- true: each wheelie and hop goes to bikelog-<model>.csv beside this file

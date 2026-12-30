@@ -74,6 +74,21 @@ or after being flung about it doesn't push. It has nothing to do with the stunts
 in an aircraft only. The gears, the clutch, the key and the cameras leave every boat alone. It rests in a rally stage, and
 beside a separate Vice Airboat, or each push would be made twice.
 
+## Motorboats
+
+`hull.lua` is the riding as numbers, `motorboat.lua` measures the boat, pushes it and has the gauge and the page. The game's own
+engine, water and waves stay; everything is added as small impulses scaled by the mass. How stiffly a hull floats in the
+game's water isn't known, so the pushes for the bow's angle, the bounce and the lean each go on from the last one, changed by
+what was missing, within limits. They go by the mean angle over 0.8 s, which leaves the waves alone. At the end of a drive
+one line in ViceHook.log says how it went and how hard was pushed: that is what to tune from.
+
+The arrows are kept from the game only above 2 m/s and for 3 s after, so the phone opens when the boat lies still.
+
+## Cut up
+
+`cutup.lua` looks with rays, one out of each side and one ahead per frame, because the game's own lists miss cars. The game takes
+no traffic density over 1 from a mod, so `traffic.lua` moves cars you have passed and can't see any more onto the road ahead.
+
 ## When a part fails
 
 Each part runs by itself inside the frame. One that raises an error is stopped, gives back what it held and is said to be

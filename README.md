@@ -128,8 +128,9 @@ It also does **360s** like a jet boat, on water only. At 45 km/h or more, push t
 Xbox pad, Space on the keyboard). It goes round once in about four seconds and loses about half its speed. Let go early and it's
 just a slide.
 
-It's on when you install the mod. **Airboats** in the menu has a switch for all of it, one for the 360s, and a slider for
-everything else. Other boats are left as they are.
+It's on when you install the mod. **Boats, Airboats** in the menu has a switch for all of it, one for the 360s, and a slider for
+everything else. Motorboats have a page of their own, **Boats, Motorboats**, and are left as
+they are until you switch it on: trim on the D-pad, planing, porpoising and more weight in the steering.
 
 This is the newest part, and it has had the least driving so far. Tell me if something feels off.
 
@@ -150,6 +151,7 @@ fixed the annoying stuff:
 
 | Version | Date | What's new |
 |---|---|---|
+| 1.7.0 | not out yet | Motorboats with trim, planing and porpoising, and cut up: points for weaving through traffic |
 | 1.6.1 | 29 December 2026 | In automatic wheelies the triggers set the speed at any angle, and the front stays up for as long as the stick is back |
 | 1.6.0 | 28 December 2026 | Drag wheelies in cars with a camera of their own, wheelies that balance themselves, a faster airboat that runs on land and does 360s on water, and the menu in a new order |
 | 1.5.0 | 28 December 2026 | Stunts in helicopters and planes, a steadier air camera with first person on R1 + R3, side-by-sides and scooters taken for what they are, the wheelie angle, and a medium speed held in a wheelie |
@@ -217,7 +219,7 @@ scores from them aren't carried over.
 (see below), then:
 
 ```
-install.bat -Mod path\to\ViceUnleashed-1.6.1.zip
+install.bat -Mod path\to\ViceUnleashed-1.7.0.zip
 ```
 
 `install.bat -RemoveMod viceunleashed` takes it out again. An update keeps what you set in the menu; `config.lua` is
@@ -230,8 +232,8 @@ replaced, so copy any edits you made to it first.
 - the `scripts\viceunleashed` folder into that mods folder's `scripts` folder, so you end up with
   `mods\scripts\viceunleashed\main.lua`.
 
-Start the game. `ViceHook.log` in the mods folder should soon have a line that says `ViceUnleashed.asi: 1.6.1 loaded` and
-one that says `ViceUnleashed 1.6.1 loaded`.
+Start the game. `ViceHook.log` in the mods folder should soon have a line that says `ViceUnleashed.asi: 1.7.0 loaded` and
+one that says `ViceUnleashed 1.7.0 loaded`.
 
 ## What starts how
 
@@ -244,6 +246,7 @@ one that says `ViceUnleashed 1.6.1 loaded`.
 | Something with no doors that could be a buggy or a bike | the game starts it | manual | not until it leans like a bike | yes |
 | A helicopter or a plane | the game's | none | never | the air camera |
 | An airboat | the game's | none | never: 360s on water | no |
+| A motorboat, once switched on | the game's | none | never: trim | no |
 | Other boats, trains | the game's | none | never | no |
 
 The mod works out what you are on once, as you get in, and every part goes by that one answer. The top line of the
@@ -298,7 +301,7 @@ with R1 raise it too.
 - **Bikes**: wheelies, the hop, the kickstart, gears.
 - **Aircraft**: the stunts, and the camera for helicopters and planes, with four presets and settings of their own for
   each of the two.
-- **Airboats**: its speed, pull, steering and grip, how fast it is on land, and the 360s.
+- **Boats**: motorboats with trim, planing and porpoising; the airboat: its speed, pull, steering and grip, how fast it is on land, and the 360s.
 - **Rally**: stages, the championship, time attack, your own stages, and their settings.
 - **Camera**: every camera there is. For cars the game's own, the drift camera or the in-car view, one at a time; the
   drag wheelie camera and the aircraft camera open from here too. While your phone is out, the game's own camera shows.

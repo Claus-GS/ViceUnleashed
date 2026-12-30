@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.7.0
+
+- **Motorboats with trim.** Off until you switch it on under **Boats, Motorboats**. Under way D-pad up and down trim the bow, and
+  a small scale where a car has its gears shows it. The bow comes up as you pull away, then the boat planes and lies down.
+  Trim out for more speed; too far and the bow starts to bounce (porpoising) or the propeller slips (ventilation) until
+  you trim in or ease off. It turns harder and leans into the turn. Engine power, steering and porpoising have sliders.
+- It works on every motorboat up to 16 m, not on jet skis, sailing boats and yachts. Lying still, the arrows are the
+  game's, so the phone still opens.
+- **Cut up.** Off until you switch it on under **Cars, Cut up**: points for close passes, gaps between two cars and
+  driving against the traffic, a multiplier for passes in a row, and your best run is kept. A crash ends the run. The
+  traffic slider brings up to twice the cars onto the road ahead.
+- The first page of the menu says **Boats** now, with Motorboats and Airboats in it. The airboat is as it was.
+
 ## 1.6.1
 
 - **Automatic wheelies: the stick has the wheelie, the triggers have the speed.** The front stays up for as long as the stick
