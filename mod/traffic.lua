@@ -41,8 +41,8 @@ local OFFICIAL = {"police", "sheriff", "ambul", "fire", "riot", "swat", "fib", "
 local function free(car)
   if vh.entity_owner and vh.entity_owner(car) ~= nil then return nil end
   if native("ENTITY::IS_ENTITY_A_MISSION_ENTITY", car) ~= false then return nil end
-  local name = vh.model_name(vh.model_key(car))
-  if type(name) ~= "string" then return nil end
+  local known, name = pcall(function() return vh.model_name(vh.model_key(car)) end)  -- (it may be gone by now)
+  if not known or type(name) ~= "string" then return nil end
   for _, o in ipairs(OFFICIAL) do if name:find(o, 1, true) then return nil end end
   if C.kindOf(name) ~= nil then return nil end  -- (no bikes, boats or aircraft: cars)
   local speed = native("ENTITY::GET_ENTITY_SPEED", car)
@@ -85,13 +85,30 @@ local function lookRound(now, me, at, front)
   end
 end
 
+-- How the game writes a road's heading. ViceHook's pages say radians, and nobody has read one in the game yet; the
+-- games before this one wrote degrees. The numbers say which: a turn in radians never goes over 6.3, and in degrees
+-- hardly one in fifty stays under it. So the first few are only read, and no car is put down before SURE of them
+-- have agreed. A car is given the heading as the game wrote it, whichever it is.
+local SURE = 4
+local read, degrees = 0, false
+local function unit(a)
+  read = read + 1
+  if not degrees and math.abs(a) > 6.6 then
+    degrees = true
+    vh.log(C.TAG .. ": more traffic: the game writes a road's heading in degrees")
+  end
+  return degrees and math.rad(a) or a
+end
+
 -- The road at AT: the place, which way it goes and its heading
 local function road(at)
   outs = outs or {vh.buffer(16), vh.buffer(16)}
   local p, h = outs[1], outs[2]
   if native("PATHFIND::GET_CLOSEST_VEHICLE_NODE_WITH_HEADING", at, p, h, 1, 3.0, false) ~= true then return nil end
-  local a = h:f32(0)
-  return {x = p:f32(0), y = p:f32(4), z = p:f32(8)}, -math.sin(a), math.cos(a), a
+  local raw = h:f32(0)
+  if raw ~= raw then return nil end
+  local a = unit(raw)
+  return {x = p:f32(0), y = p:f32(4), z = p:f32(8)}, -math.sin(a), math.cos(a), raw
 end
 
 -- Along the road from AT, the way you go, to a point NEAR to FAR metres on, on either side of it
@@ -110,7 +127,9 @@ local function ahead(at, front)
     here, dx, dy, gone = p, rx, ry, gone + HOP
   end
   local rest, side = want - gone, (math.random() - 0.5) * 30
+  local was = degrees
   local p, rx, ry, a = road({x = here.x + dx * rest + dy * side, y = here.y + dy * rest - dx * side, z = here.z})
+  if read < SURE or was ~= degrees then return nil end  -- (not sure yet of what was read on the way here)
   if not p or math.abs(rx * dx + ry * dy) < 0.7 then return nil end
   -- (the point is the middle of the road: a lane is to its right)
   return {x = p.x + ry * 2, y = p.y - rx * 2, z = p.z + 0.5}, a
@@ -133,13 +152,12 @@ local function move(now, at, front, speed)
   native("VEHICLE::SET_VEHICLE_FORWARD_SPEED", car, go, false)
   -- (its way was planned from where it was)
   native("TASK::TASK_VEHICLE_DRIVE_WANDER", driver, car, go, STYLE, false)
-  local id = tostring(car)
-  moved[id] = {car = car, z = to.z, at = now}
+  moved[tostring(car)] = {car = car, z = to.z, at = now}
   put = put + 1
   if put == 1 or put % 50 == 0 then
     vh.log(string.format("%s: more traffic: %d cars put on the road ahead so far, %d fell", C.TAG, put, falls))
   end
-  return id
+  return car
 end
 
 local able
@@ -148,7 +166,7 @@ function M.can()
   return able and not off
 end
 
--- CAR: yours, at AT with its nose along FRONT, SPEED m/s. Returns the name of a car that was put ahead in this frame
+-- CAR: yours, at AT with its nose along FRONT, SPEED m/s. Returns a car that was put ahead in this frame
 function M.frame(now, car, at, front, speed)
   if cfg.cutup_traffic <= 100 or speed < MIN_SPEED or not M.can() then return end
   if now - lookAt >= LIST then
@@ -163,6 +181,8 @@ function M.frame(now, car, at, front, speed)
 end
 
 function M.stop() moved, queue, lookAt = {}, {}, -1e9 end
-function M.inside() return {moved = moved, queue = queue, put = put, falls = falls, off = off} end
+function M.inside()
+  return {moved = moved, queue = queue, put = put, falls = falls, off = off, degrees = degrees, read = read}
+end
 
 return M

@@ -172,6 +172,33 @@ test("on a motorbike as well", function()
   eq(w.run().passes, 1)
 end)
 
+test("a motorbike that leans: the ray out of its side stays level, and starts past its rider", function()
+  local w = R.drive({{x = side(0.8), y = 40, v = 10}}, {name = "bati", bike = true})
+  local N, ray, from = fake.natives, fake.ray, {}
+  N["ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS"] = function(e, p)  -- 35 degrees over to the right, nose along y
+    local at = e.pos
+    return {x = at.x + p.x * 0.82, y = at.y + p.y, z = at.z + p.z * 0.82 - p.x * 0.57}
+  end
+  fake.ray = function(a, b, opt)
+    if b.z < a.z - 0.5 then return nil end  -- (into the road)
+    if math.abs(b.x - a.x) > 1 then from[#from + 1] = math.abs(a.x - w.car.pos.x) end
+    return ray(a, b, opt)
+  end
+  w.ride(3, 27.8)
+  eq(w.run().passes, 1)
+  for _, d in ipairs(from) do ok(d >= 0.5, "from " .. d .. " m out") end
+end)
+
+test("a car is one car, however the game names it: a handle written anew each frame counts once", function()
+  local w = R.drive({{x = side(1.5), y = 40, v = 10}})
+  local e, n = w.cars[1].e, 0
+  getmetatable(e).__tostring = function(v) n = n + 1 return "entity " .. v.id .. " at " .. n end
+  w.ride(4, 27.8)
+  getmetatable(e).__tostring = function(v) return "entity " .. v.id end
+  local r = w.run()
+  eq(r.passes, 1) eq(r.score, 100)
+end)
+
 local function behind(more)
   local cars = {}
   for i = 1, 6 do cars[i] = {x = 5, y = -60 - 20 * i, v = 25} end
@@ -207,6 +234,35 @@ test("traffic at 200: cars behind are put on the road ahead, in the lane's way, 
   end
   w.ride(10, 30)
   ok(put(w) >= 4, "cars: " .. put(w))
+end)
+
+test("a game that writes headings in degrees: found from the numbers, and the cars still stand the lane's way", function()
+  local w = R.drive(behind(), {config = {cutup = true, cutup_traffic = 200}, degrees = true})
+  local seen = {}
+  w.each = function()
+    for _, c in ipairs(w.cars) do
+      if c.put and not seen[c] then
+        seen[c] = true
+        ok((c.e.pos.x > 0) == (c.v > 0), "on its own side")
+        ok(math.abs(math.abs(c.e.pos.x) - 7) < 0.1, "to the right of the middle: " .. c.e.pos.x)
+        ok(c.asked == 0 or c.asked == 180, "its heading as the game writes it: " .. c.asked)
+      end
+    end
+  end
+  w.ride(10, 30)
+  ok(put(w) >= 4, "cars: " .. put(w))
+  ok(w.logged("in degrees"))
+  local T = select(4, w.run())
+  eq(T.degrees, true)
+end)
+
+test("no car is put down before the headings are sure: the first looks are only read", function()
+  local w = R.drive(behind(), {config = {cutup = true, cutup_traffic = 200}})
+  local first
+  w.each = function() if not first and put(w) > 0 then first = w.nodes end end
+  w.ride(10, 30)
+  ok(first and first >= 4, "nodes read before the first car: " .. tostring(first))
+  eq(select(4, w.run()).degrees, false)
 end)
 
 test("never moved: parked, a mission's, another mod's, the police; nor in view, nor onto a crossing road", function()

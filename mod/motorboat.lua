@@ -65,7 +65,7 @@ local function out()
       C.TAG, S.name, S.long, g.top * 3.6, g.plane, g.bounce, g.slip, g.low, g.high, g.swing, g.f, g.drive, g.roll))
   end
   S.car, S.log, S.ride, C.hide.motorboat = nil, nil, nil, nil
-  S.under = nil
+  S.under, S.mine = nil, nil
 end
 function M.stop() out() S.lookedAt = -1e9 S.seen = nil end
 
@@ -142,6 +142,7 @@ local function trims(now, dt, pad, speed)
   if math.abs(speed) >= UNDER_WAY then S.under = now end
   local mine = S.under and now - S.under < STILL_MS and not C.elsewhere() and not C.menuOpen and not C.menuDrain
   C.hide.motorboat = mine and ARROWS or nil
+  S.mine = mine and now or nil
   if not mine then S.armed = false return end
   local up, down = pad and pad.up == true, pad and pad.down == true
   -- (an arrow that was down already as they became the trim's was pressed for the game)
@@ -327,6 +328,9 @@ function M.frame(now)
   if C.paused then return end
   if now - S.lookedAt >= 250 then find(now) end
   if not S.car then return end
+  -- (the arrows stay the trim's through a frame that is let pass, a hitch or a jump: given back for that one frame,
+  -- an arrow held for the trim would open the game's phone)
+  if S.mine and now - S.mine < 500 then C.hide.motorboat = ARROWS end
   local dt = timeStep()
   if dt > 0 then drive(now, dt, C.pad()) end
   if not (C.shy or C.faded or C.menuOpen or C.aside) then gauge() end

@@ -256,6 +256,29 @@ test("the arrows: the game's lying still, the trim's under way, a pair's with R1
   eq(w.state().trim, 0, "it ends")
 end)
 
+test("a hitch or a jump with an arrow held: the arrows stay the trim's, the phone stays shut", function()
+  local w = sim()
+  local function kept()
+    local last
+    for _, e in ipairs(fake.emitted) do if e.name == "viceunleashed:state" then last = e.json end end
+    return last and tonumber(last:match('"hide":(%d+)')) or 0
+  end
+  local ARROWS = (1 << 11) | (1 << 12)
+  w.pad.rt = 1 w.go(4)
+  w.pad.up = true w.go(0.3)
+  eq(kept() & ARROWS, ARROWS, "under way")
+  local ms = fake.frame_ms
+  fake.frame_ms = 400 w.step(1) fake.frame_ms = ms   -- a hitch
+  eq(kept() & ARROWS, ARROWS, "through a hitch")
+  w.step(1)
+  eq(kept() & ARROWS, ARROWS)
+  w.b.vx, w.b.vy = w.b.vx * 0.2, w.b.vy * 0.2        -- a jump of its speed
+  for _ = 1, 4 do w.step(1) eq(kept() & ARROWS, ARROWS, "through a jump") end
+  w.pad.up, w.pad.rt = false, 0
+  fake.enter(nil) w.step(40)
+  eq(kept() & ARROWS, 0, "out of the boat they are the game's")
+end)
+
 test("the gauge: there under way, where the gears are, and gone with its switch", function()
   local w = sim()
   local function says(s) for _, d in ipairs(fake.draws) do if d.text == s then return d end end end

@@ -123,6 +123,8 @@ local function sizeOf(car)
   local two = C.isBike((C.nowOn(car) or {}).kind)
   return two and 0.4 or 0.95, two and 1.1 or 2.3
 end
+local RIDER = 0.5  -- metres from a bike's middle to past its rider's knees: a ray from nearer in would meet him
+
 
 local function vector(v) return type(v) == "table" and type(v.x) == "number" and v end
 local RIGHT, FRONT = {x = 1, y = 0, z = 0}, {x = 0, y = 1, z = 0}
@@ -161,12 +163,25 @@ local function passing(e, speed)
   return speed - v * along >= MIN_FASTER, along < 0
 end
 
+-- A car's name in the lists below. ViceHook writes a handle the same way each time, and should one ever not, the
+-- car is known by being the same one: a pass must never count once for every frame the car is beside you.
+local names, named = {}, 0
+local function nameOf(e)
+  local id = tostring(e)
+  local n = names[id]
+  if n then return n.id end
+  for _, o in pairs(names) do if o.car == e then return o.id end end
+  if named >= 200 then names, named = {}, 0 end
+  names[id], named = {car = e, id = id}, named + 1
+  return id
+end
+
 local waiting = {}  -- cars seen at a side, until they are behind: {car, side, close, wrong, till}
 local function look(speed, sign)
   local r = me.right
   local e, d = ray(sign * (me.half + 0.02), 0, sign * r.x, sign * r.y, sign * r.z, REACH)
   if not e then return nil end
-  local id = tostring(e)  -- (the same for a car each time, in every ViceHook)
+  local id = nameOf(e)
   local w = waiting[id]
   if w then
     if w.side == sign then w.close, w.till = math.min(w.close, d), R.t + WAIT end
@@ -203,7 +218,7 @@ local function seek(speed)
   local e, d = ray(LANES[turn], me.nose + 0.1, n.x, n.y, n.z, AHEAD)
   local T = R.target
   if e and (not T or d < T.d + 3 or R.t - T.seen > 0.3) then
-    local id = tostring(e)
+    local id = nameOf(e)
     if not R.recent[id] and passing(e, speed) then
       if T and T.id == id then T.d, T.seen = d, R.t
       else R.target = {id = id, car = e, d = d, seen = R.t, since = R.t} end
@@ -302,11 +317,12 @@ local live, was = false, nil
 -- (more traffic is a thing of its own: should it fail, the points go on)
 local function traffics(now, car, speed)
   if traffic.failed then return end
-  local ok, id = pcall(traffic.frame, now, car, me.at, me.front, speed)
+  local ok, put = pcall(traffic.frame, now, car, me.at, me.front, speed)
   if not ok then
     traffic.failed = true
-    vh.log(C.TAG .. ": more traffic stopped after an error: " .. tostring(id))
-  elseif id then
+    vh.log(C.TAG .. ": more traffic stopped after an error: " .. tostring(put))
+  elseif put then
+    local id = nameOf(put)
     waiting[id], R.recent[id] = nil, nil  -- (it is ahead again: another car to pass)
   end
 end
@@ -331,6 +347,12 @@ local function drive(now, car)
   if dt > 0.4 then old, waiting, R.target = nil, {}, nil end
   me.at = pos
   me.right = {x = r.x - pos.x, y = r.y - pos.y, z = r.z - pos.z}
+  if me.two then
+    -- (a bike leans: its own right points at the road in a turn, and the ray would end there. Level, it meets cars)
+    local flat = math.sqrt(me.right.x ^ 2 + me.right.y ^ 2)
+    if flat < 0.3 then return forget() end  -- (it lies on its side)
+    me.right = {x = me.right.x / flat, y = me.right.y / flat, z = 0}
+  end
   me.front = {x = f.x - pos.x, y = f.y - pos.y, z = f.z - pos.z}
   dt = math.min(dt, 0.1)
   R.t = (R.t or 0) + dt
@@ -392,6 +414,8 @@ function M.frame(now)
     forget()
     me = {car = car}
     me.half, me.nose = sizeOf(car)
+    me.two = C.isBike(kind)
+    if me.two then me.half = math.max(me.half, RIDER) end
   end
   drive(now, car)
   if not (C.shy or C.menuOpen) then draw() end
