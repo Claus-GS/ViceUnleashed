@@ -365,7 +365,7 @@ return {
   airboat_models = {"airgator"}, -- the boats all this is for (ViceHook.log has their names)
 
   -- ==== MOTORBOATS ==================================================================================================
-  -- Every motorboat up to 16 m: the bow comes up, then it planes. In the menu: Boats, Motorboats.
+  -- Every motorboat, but no yachts: the bow comes up, then it planes. In the menu: Boats, Motorboats.
   boat = false,              -- true: on
   boat_power = 100,          -- what is added to the game's engine, in percent (0 to 200, 0: nothing)
   boat_steering = 100,       -- how hard it turns, in percent (0 to 200, 0: the game's own)

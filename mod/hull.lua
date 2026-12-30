@@ -39,7 +39,7 @@ function M.new(length)
   local long = clamp(length or 7, 3, 20)
   local r = setmetatable({
     k = clamp(math.sqrt(long / 7), 0.8, 1.4),    -- a longer hull planes later
-    size = clamp(7 / long, 0.4, 1.1),            -- and moves less
+    size = clamp(7 / long, 0.6, 1.1),            -- and moves less
   }, Ride)
   r:rest()
   return r

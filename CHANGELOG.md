@@ -5,7 +5,7 @@
 - **Motorboats that handle like boats.** Off until you switch it on under **Boats, Motorboats**. The bow comes up as you pull
   away, then the boat planes and lies down. It turns harder and leans into the turn. Engine
   power and steering have sliders. No new buttons.
-- It works on every motorboat up to 16 m, not on jet skis, sailing boats and yachts.
+- It works on every motorboat, not on jet skis, sailing boats and yachts.
 - **Cut up.** Off until you switch it on under **Cars, Cut up**: points for close passes, gaps between two cars and
   driving against the traffic, a multiplier for passes in a row, and your best run is kept. A crash ends the run. The
   traffic slider brings up to twice the cars onto the road ahead.

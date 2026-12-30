@@ -3,8 +3,8 @@
 -- menu's page. It takes no button and shows nothing on the screen.
 --
 -- Which boats: the ones core.lua names, and any other the game calls a boat; but not the airboat (boats.lua has that
--- one), what has no engine to speak of or is ridden (a jet ski, a kayak, a sailing boat, the inflatables), nor anything
--- longer than LONGEST. The log says which it took, and of every other "other" vehicle why it didn't.
+-- one), what has no engine to speak of or is ridden (a jet ski, a kayak, a sailing boat, the inflatables), nor a
+-- ship (LONGEST). The log says which it took, and of every other "other" vehicle why it didn't.
 local C = require("core")
 local SET = require("settings")
 local menu = require("menu")
@@ -14,7 +14,7 @@ local row, cfg, try = menu.row, SET.cfg, C.try
 local M = {}
 
 local RAD = math.pi / 180
-local LONGEST = 16                     -- metres
+local LONGEST, UNKNOWN = 30, 16        -- metres: of a boat known by name (a blade500 is 17), and of any other
 local ARM = 1.5                        -- metres from the middle that the turning pushes are made at
 local INERTIA, ROLL_INERTIA = 2.5, 0.8 -- m2, guesses: what is asked for is found from there
 local LAT = 9                          -- m/s2: the hardest it is turned at speed
@@ -84,7 +84,7 @@ local function find(now)
       tostring(says)))
   end
   local long = lengthOf(car)
-  if long > LONGEST then
+  if long > (listed and LONGEST or UNKNOWN) then
     return vh.log(string.format("%s, motorboat: a %s is %.0f m long: left as the game has it", C.TAG, v.name or "?",
       long))
   end

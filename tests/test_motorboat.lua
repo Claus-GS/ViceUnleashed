@@ -99,7 +99,7 @@ test("off from the start: not a push, and the arrows are the game's", function()
 end)
 
 test("which boats: no airboat, no jet ski, no yacht; a boat nobody listed too", function()
-  for _, c in ipairs({{"airgator", 5}, {"seashark", 3}, {"marquis", 12}, {"squalo", 7, true}, {"newboat", 7, true}, {"sedna", 30}}) do
+  for _, c in ipairs({{"airgator", 5}, {"seashark", 3}, {"marquis", 12}, {"squalo", 7, true}, {"newboat", 7, true}, {"blade500", 17, true}, {"newship", 25}, {"sedna", 45}}) do
     fake.reset()
     local w = sim({model = c[1], long = c[2], config = "boat = true, airboat = false"})
     eq(w.state().car ~= nil, c[3] == true, c[1])
@@ -137,6 +137,16 @@ test("pulling away: the bow comes up, then it planes and lies down, quicker than
       ok(w.speed() > 82, what .. ": " .. w.speed() .. " km/h, the game's own 79")
     end
   end
+end)
+
+test("a long, fast boat (a blade500 is 17 m): it planes, comes up a little and leans too", function()
+  local w = sim({model = "blade500", long = 17, engine = 5})
+  w.pad.rt = 1
+  local high = 0
+  w.go(12, function() high = math.max(high, w.b.p * DEG) end)
+  ok(w.state().ride.planing and high > 1.2 and high < 7, "the bow came up " .. high)
+  w.pad.lx = 1 w.go(3)
+  ok(w.b.q * DEG > 2.5, "leans " .. w.b.q * DEG)
 end)
 
 test("turning: tighter than the game's, leaning into it, straight again after; none at 0", function()
