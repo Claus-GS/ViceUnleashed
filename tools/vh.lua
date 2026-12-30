@@ -10,6 +10,12 @@ return function(vh)
   local focus         -- the title of the window the keys and the pad steer
   local typed = {}    -- answers from vh.ask_text, by window and row, until the widget picks them up
   local w             -- the window being built
+  local frame = 0     -- counts frames, so a window that was not drawn for a while is known
+  vh.on_frame(function() frame = frame + 1 end)  -- added before the mod's own, so all of them see the same number
+  local boxes, boxFrame = {}, nil  -- where this frame's windows are, in the order they are drawn, and which frame it is
+  local top           -- the window the mouse is on: the last one drawn there in the frame before
+
+  local function inside(m, x, y, width, h) return m.x >= x and m.x <= x + width and m.y >= y and m.y < y + h end
 
   local function nextRow(s, from, step)
     for k = 1, s.n do
@@ -25,16 +31,17 @@ return function(vh)
     w.i = w.i + 1
     local i, s = w.i, w.s
     w.items[i] = focusable or false
-    if w.same then  -- vh.ui.same_line: the right half of the row before
-      w.same = false
+    w.pair = w.same and not w.pair and w.rows > 0  -- vh.ui.same_line: the right half of the row before, if it is free
+    w.same = false
+    if w.pair then
       w.x, w.width = w.x0 + w.width0 / 2, w.width0 / 2
     else
       w.rows = w.rows + 1
-      w.x, w.width = w.x0, w.width0
+      w.x, w.width = w.x0, s.split[i] and w.width0 / 2 or w.width0  -- only half if same_line followed it last frame
     end
     local y = w.y + (w.rows - 1) * ROW
     local m = w.m
-    local over = m and m.inside and m.x >= w.x and m.x <= w.x + w.width and m.y >= y and m.y < y + ROW or false
+    local over = m and w.reach and m.inside and m.x >= w.x and m.x < w.x + w.width and m.y >= y and m.y < y + ROW or false
     if over and focusable and w.moved then s.hot = i end
     local hot = focusable and s.hot == i and (w.focused or over)
     if hot then vh.draw.rect(w.x, y, w.width, ROW, C.hot) end
@@ -54,35 +61,56 @@ return function(vh)
     if type(title) ~= "string" or type(fn) ~= "function" then error("vh.ui.window(title, x, y, width, fn)", 2) end
     local s = windows[title]
     if not s then
-      s = {x = x, y = y, hot = 1, n = 0, items = {}, pad = {}}
+      s = {x = x, y = y, hot = 1, n = 0, items = {}, split = {}}
       windows[title] = s
     end
+    local opened = not s.frame or frame - s.frame > 1  -- the first time, or not drawn in the frame before
+    s.frame = frame
     focus = focus or title
+    -- While the name page of vh.ask_text is open the mouse, the keys and the pad are its own. What is held is still
+    -- followed, so the press that closes the page is not read as a new one here.
+    local asking = vh.asking()
     local m, p = vh.mouse(), vh.pad() or {}
+    if opened then s.left, s.pad, s.drag, s.slide, s.had = true, p, nil, nil, false end  -- a button already down is no click
+    if boxFrame ~= frame then  -- the first window of this frame
+      top = nil
+      if m and boxFrame == frame - 1 then
+        for _, b in ipairs(boxes) do if inside(m, b.x, b.y, b.width, b.h) then top = b.s end end
+      end
+      boxes, boxFrame = {}, frame
+    end
+    local reach = not top or top == s  -- false: another window is over this one at the mouse
     local left = m and m.left or false
     local click = left and not s.left
     local moved = m and (m.x ~= s.mx or m.y ~= s.my) or false
     s.left, s.mx, s.my = left, m and m.x, m and m.y
+    if asking then m, left, click, moved = nil, false, false, false end
+    click = click and reach
     local function padEdge(b) local e = p[b] and not s.pad[b] s.pad[b] = p[b] return e end
     local barH = ROW
+    if not left then s.slide = nil end  -- also when the slider isn't drawn now, such as on another tab
     -- The title bar: a click takes the keys, a drag moves the window
-    if click and m.x >= s.x and m.x <= s.x + width and m.y >= s.y and m.y < s.y + barH then
-      s.drag = {m.x - s.x, m.y - s.y}
-    end
+    if click and inside(m, s.x, s.y, width, barH) then s.drag = {m.x - s.x, m.y - s.y} end
     if s.drag and left then s.x, s.y = m.x - s.drag[1], m.y - s.drag[2] elseif not left then s.drag = nil end
     local h = barH + (s.rows or s.n) * ROW + PAD
-    if m and m.x >= s.x and m.x <= s.x + width and m.y >= s.y and m.y < s.y + h then vh.block_input("mouse") end
-    if click and m.x >= s.x and m.x <= s.x + width and m.y >= s.y and m.y < s.y + h then focus = title end
-    local focused = focus == title
+    if m and inside(m, s.x, s.y, width, h) then vh.block_input("mouse") end
+    if click and inside(m, s.x, s.y, width, h) then focus = title end
+    local focused = focus == title and not asking
+    -- The press that gave this window the focus (Enter in another one, a click) is no press in it: it hears the keys and
+    -- the pad only when it had the focus the last time it was drawn too
+    local hears = s.had
+    s.had = focus == title
     local up, down = padEdge("up"), padEdge("down")
     local lft, rgt, a, b = padEdge("left"), padEdge("right"), padEdge("a"), padEdge("b")
+    if not hears then up, down, lft, rgt, a, b = false, false, false, false, false, false end
     local back = false
     if focused then
-      if vh.key_pressed("UP") or up then s.hot = nextRow(s, s.hot, -1) end
-      if vh.key_pressed("DOWN") or down then s.hot = nextRow(s, s.hot, 1) end
-      lft, rgt = vh.key_pressed("LEFT") or lft, vh.key_pressed("RIGHT") or rgt
-      a = vh.key_pressed("RETURN") or a
-      back = vh.key_pressed("ESCAPE") or vh.key_pressed("BACK") or b
+      local function key(k) return hears and vh.key_pressed(k) end
+      if key("UP") or up then s.hot = nextRow(s, s.hot, -1) end
+      if key("DOWN") or down then s.hot = nextRow(s, s.hot, 1) end
+      lft, rgt = key("LEFT") or lft, key("RIGHT") or rgt
+      a = key("RETURN") or a
+      back = key("ESCAPE") or key("BACK") or b
       for _, k in ipairs({"UP", "DOWN", "LEFT", "RIGHT", "RETURN", "ESCAPE", "BACK"}) do vh.block_input(k) end
       vh.block_input("pad")
     end
@@ -90,10 +118,11 @@ return function(vh)
     vh.draw.rect(s.x, s.y, width, barH, focused and C.accent or C.bar)
     vh.draw.text(title, s.x + PAD, s.y + (barH - SIZE) / 2, SIZE, C.text)
     w = {s = s, title = title, x = s.x, y = s.y + barH, width = width, x0 = s.x, width0 = width, rows = 0, i = 0,
-         items = {}, m = m, moved = moved,
+         items = {}, split = {}, m = m, moved = moved, reach = reach,
          click = click, focused = focused, enter = a, left = lft, right = rgt}
     local ok, err = pcall(fn)
-    s.n, s.rows, s.items = w.i, w.rows, w.items
+    s.n, s.rows, s.items, s.split = w.i, w.rows, w.items, w.split
+    boxes[#boxes + 1] = {s = s, x = s.x, y = s.y, width = width, h = barH + s.rows * ROW + PAD}
     if s.n > 0 and not s.items[s.hot] then s.hot = nextRow(s, s.hot, 1) end
     w = nil
     if not ok then error(err, 0) end
@@ -110,10 +139,12 @@ return function(vh)
     vh.draw.rect(w.x + PAD, y + ROW / 2, w.width - 2 * PAD, 0.002, C.box)
   end
 
-  -- The next widget goes in the right half of the row before it: best after a short label or a button.
+  -- The next widget goes in the right half of the row before it: best after a short label or a button. A row holds two,
+  -- so a third one starts a new row.
   function ui.same_line()
     if not w then error("vh.ui widgets go inside vh.ui.window's function", 2) end
     w.same = true
+    if not w.pair then w.split[w.i] = true end
   end
 
   -- One of the colours (bg, bar, hot, accent, text, dim, box) for what is drawn after, until pop_color.
@@ -180,12 +211,16 @@ return function(vh)
     return value
   end
 
-  -- Text the player types on ViceMenu's name page (vh.ask_text), opened by Enter, A or a click.
+  -- Text the player types on ViceMenu's name page (vh.ask_text), opened by Enter, A or a click. The window reads no
+  -- keys, pad or mouse while the page is open.
   function ui.text_input(text, value)
     local i, y, _, used = row(true)
     local key = w.title .. "\0" .. i
     if typed[key] then value, typed[key] = typed[key], nil end
-    if used then vh.ask_text(text, value or "", function(t) typed[key] = t end) end
+    if used then
+      local _, why = vh.ask_text(text, value or "", function(t) typed[key] = t end)
+      if why then vh.notify(why) end
+    end
     label(text, y)
     right((value == nil or value == "") and "..." or value, y, C.dim)
     return value
@@ -233,8 +268,16 @@ return function(vh)
       if it.options then
         if type(it.options) ~= "table" or #it.options == 0 then error("vh.settings " .. it.key .. ": options is a list", 2) end
       elseif t == "number" then
-        if type(it.min) ~= "number" or type(it.max) ~= "number" or not (it.max > it.min) then
+        if type(it.min) ~= "number" or type(it.max) ~= "number" or not (it.max > it.min and
+          it.max - it.min > 0 and it.max - it.min < math.huge) then  -- math.maxinteger - math.mininteger is -1
           error("vh.settings " .. it.key .. ": a number needs min and max", 2)
+        end
+        local step = tonumber(it.step)
+        if it.step ~= nil and not (step and step > 0 and step < math.huge) then
+          error("vh.settings " .. it.key .. ": the step is a number over 0", 2)
+        end
+        if step and (it.max - it.min) / step == math.huge then
+          error("vh.settings " .. it.key .. ": the step is too small", 2)
         end
       elseif t ~= "boolean" and t ~= "string" then
         error("vh.settings " .. it.key .. ": the default is a boolean, a number, a string or one of options", 2)
@@ -250,8 +293,11 @@ return function(vh)
     local page = vh.page((vh.mod and vh.mod.name or "Mod") .. " settings", "settings")  -- once every entry is good
     local build
     local function set(key, v)
-      values[key], saved[key] = v, v
-      vh.store.set("settings", saved)
+      local now = vh.store.get("settings")  -- as it is now: the mod can have a second settings page
+      if type(now) ~= "table" then now = {} end
+      now[key] = v
+      vh.store.set("settings", now)
+      values[key] = v
       if on_change then on_change(key, v) end
     end
     function build()
@@ -267,19 +313,22 @@ return function(vh)
         elseif type(it.default) == "boolean" then
           page:toggle(it.label, v, function(on) set(key, on) end)
         elseif type(it.default) == "number" then
-          local step = it.step or (it.max - it.min) / 10
+          local step = tonumber(it.step) or (it.max - it.min) / 10
+          -- Each step is a choice on the page: 10000 at most. The 1e-9 is for a range that is 10000 steps but for the rounding.
+          step = step * math.max(1, math.ceil((it.max - it.min) / step / 10000 - 1e-9))
           local steps, at = {}, 1
-          for k = 0, math.floor((it.max - it.min) / step + 0.5) do
-            local n = it.min + k * step
+          for k = 0, math.floor((it.max - it.min) / step + 1e-6) do
+            local n = math.min(it.min + k * step, it.max)
             steps[#steps + 1] = n
-            if math.abs(n - v) < step / 2 then at = #steps end
+            if v > n - step / 2 then at = #steps end  -- the nearest step, the last one for a value past it
           end
           local shown = {}
           for k, n in ipairs(steps) do shown[k] = math.type(n) == "integer" and tostring(n) or string.format("%.2f", n) end
           page:choice(it.label, shown, at, function(k) set(key, steps[k]) end)
         else
           page:action(it.label .. ": " .. v, function()
-            vh.ask_text(it.label, values[key], function(text) set(key, text) build() end)
+            local _, why = vh.ask_text(it.label, values[key], function(text) set(key, text) build() end)
+            if why then vh.notify(why) end
           end)
         end
       end
