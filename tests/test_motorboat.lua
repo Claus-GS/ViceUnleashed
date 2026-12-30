@@ -19,7 +19,7 @@ local function sim(o)
   end
   local function dot(a, c) return a.x * c.x + a.y * c.y + a.z * c.z end
   N["VEHICLE::GET_PED_IN_VEHICLE_SEAT"] = function() return fake.player end
-  N["VEHICLE::IS_THIS_MODEL_A_BOAT"] = function() return true end
+  N["VEHICLE::IS_THIS_MODEL_A_BOAT"] = function() return o.says ~= false end
   N["ENTITY::VI_GET_ENTITY_BOUNDING_BOX"] = function(_, low, high)
     low:set_f32(4, -(o.long or 7) / 2) high:set_f32(4, (o.long or 7) / 2)
   end
@@ -77,16 +77,6 @@ local function sim(o)
   end
   function w.go(s, each) w.step(math.floor(s * 1000 / fake.frame_ms), each) end
   function w.state() return fake.mod_vh.exports.motorboat() end
-  function w.trim(to)  -- (with the pad's own arrow)
-    local k = to > w.state().trim and "up" or "down"
-    pad[k] = true
-    for _ = 1, 2000 do
-      w.step(1)
-      if (k == "up") == (w.state().trim >= to) then break end
-    end
-    pad[k] = false
-    w.step(1)
-  end
   function w.swing(s)  -- the bow's angle over the next S seconds: mean, half of its way
     local low, high, sum, n = 1e9, -1e9, 0, 0
     w.go(s, function() local p = b.p * DEG low, high, sum, n = math.min(low, p), math.max(high, p), sum + p, n + 1 end)
@@ -99,7 +89,6 @@ local function sim(o)
   w.step(20)
   return w
 end
-local function near(a, b, by) ok(math.abs(a - b) <= by, a .. ", not " .. b) end
 local function logged(p) for _, l in ipairs(fake.logs) do if tostring(l):find(p) then return l end end end
 
 test("off from the start: not a push, and the arrows are the game's", function()
@@ -115,6 +104,16 @@ test("which boats: no airboat, no jet ski, no yacht; a boat nobody listed too", 
     local w = sim({model = c[1], long = c[2], config = "boat = true, airboat = false"})
     eq(w.state().car ~= nil, c[3] == true, c[1])
   end
+end)
+
+test("a boat on the list is taken by its name, whatever the game answers; one passed over is in the log with why", function()
+  local w = sim({model = "blade500", says = false})
+  ok(w.state().car, "taken")
+  ok(logged("driving a blade500, 7.0 m long %(by name; the game's word on it: false%)"))
+  fake.reset()
+  w = sim({model = "seashark"})
+  eq(w.state().car, nil)
+  ok(logged("a seashark is left as the game has it: no motorboat"))
 end)
 
 test("pulling away: the bow comes up, then it planes and lies down, quicker than the game's own", function()
@@ -138,58 +137,6 @@ test("pulling away: the bow comes up, then it planes and lies down, quicker than
       ok(w.speed() > 82, what .. ": " .. w.speed() .. " km/h, the game's own 79")
     end
   end
-end)
-
-test("trim: most speed in the middle, less all the way in", function()
-  local tops = {}
-  for i, trim in ipairs({0.02, 0.55, 0.98}) do
-    fake.reset()
-    local w = sim()
-    w.pad.rt = 1 w.go(8)
-    w.trim(trim)
-    w.go(25)
-    tops[i] = w.speed()
-  end
-  ok(tops[2] > tops[1] + 4 and tops[2] > tops[3] + 8, table.concat(tops, " "))
-end)
-
-test("the bow's angle follows the trim", function()
-  local w = sim()
-  w.pad.rt = 1 w.go(10)
-  w.trim(0.02) w.go(4)
-  local low = w.swing(3)
-  w.trim(0.6) w.go(4)
-  local high = w.swing(3)
-  ok(high - low > 1.8 and high - low < 4, low .. " to " .. high)
-end)
-
-test("porpoising: too much trim at speed and the bow bounces, trim in and it stops, in any water", function()
-  for _, ms in ipairs({7, 16, 33}) do
-    for _, spring in ipairs({1.8, 3, 5, 7}) do
-      fake.reset()
-      fake.frame_ms = ms
-      local w = sim({spring = spring})
-      local what = ms .. " ms, spring " .. spring
-      w.pad.rt = 1 w.go(12)
-      w.trim(0.9) w.go(6)
-      local _, swing = w.swing(3)
-      ok(swing > 1.8 and swing < 8, what .. ": swings " .. swing)
-      w.trim(0.4) w.go(spring < 2 and 9 or 4)
-      _, swing = w.swing(3)
-      ok(swing < 0.7, what .. ": still again, " .. swing)
-    end
-  end
-end)
-
-test("ventilation: hard over with the trim out the propeller slips and the speed goes; eased off it bites again", function()
-  local w = sim({config = "boat = true, boat_bounce = 0"})
-  w.pad.rt = 1 w.go(12) w.trim(1) w.go(1)
-  local fast = w.speed()
-  w.go(5)
-  eq(w.state().ride:says(), "slip")
-  ok(w.speed() < fast - 5, w.speed() .. " from " .. fast)
-  w.trim(0.5) w.go(2)
-  eq(w.state().ride:says(), "plane")
 end)
 
 test("turning: tighter than the game's, leaning into it, straight again after; none at 0", function()
@@ -239,57 +186,6 @@ test("lying still, going astern and on the beach: nothing is pushed", function()
   n = w.pushes() w.step(20) eq(w.pushes(), n, "ashore")
 end)
 
-test("the arrows: the game's lying still, the trim's under way, a pair's with R1 held", function()
-  local w = sim()
-  local plugin = fake.mod_vh.exports.motorboat
-  ok(plugin, "there")
-  local t0 = w.state().trim
-  w.pad.up = true w.go(1) w.pad.up = false w.step(2)
-  eq(w.state().trim, t0, "still: the phone's")
-  w.pad.rt = 1 w.pad.up = true w.go(4)
-  eq(w.state().trim, t0, "held since before it was under way")
-  w.pad.up = false w.step(2) w.pad.up = true w.go(1)
-  near(w.state().trim, t0 + 0.45, 0.03) w.pad.up = false w.step(1)
-  w.pad.rb = true w.pad.down = true w.go(0.5) w.pad.rb, w.pad.down = false, false
-  near(w.state().trim, t0 + 0.45, 0.03)
-  w.pad.down = true w.go(3) w.pad.down = false
-  eq(w.state().trim, 0, "it ends")
-end)
-
-test("a hitch or a jump with an arrow held: the arrows stay the trim's, the phone stays shut", function()
-  local w = sim()
-  local function kept()
-    local last
-    for _, e in ipairs(fake.emitted) do if e.name == "viceunleashed:state" then last = e.json end end
-    return last and tonumber(last:match('"hide":(%d+)')) or 0
-  end
-  local ARROWS = (1 << 11) | (1 << 12)
-  w.pad.rt = 1 w.go(4)
-  w.pad.up = true w.go(0.3)
-  eq(kept() & ARROWS, ARROWS, "under way")
-  local ms = fake.frame_ms
-  fake.frame_ms = 400 w.step(1) fake.frame_ms = ms   -- a hitch
-  eq(kept() & ARROWS, ARROWS, "through a hitch")
-  w.step(1)
-  eq(kept() & ARROWS, ARROWS)
-  w.b.vx, w.b.vy = w.b.vx * 0.2, w.b.vy * 0.2        -- a jump of its speed
-  for _ = 1, 4 do w.step(1) eq(kept() & ARROWS, ARROWS, "through a jump") end
-  w.pad.up, w.pad.rt = false, 0
-  fake.enter(nil) w.step(40)
-  eq(kept() & ARROWS, 0, "out of the boat they are the game's")
-end)
-
-test("the gauge: there under way, where the gears are, and gone with its switch", function()
-  local w = sim()
-  local function says(s) for _, d in ipairs(fake.draws) do if d.text == s then return d end end end
-  w.pad.rt = 1 w.go(1)
-  ok(says("TRIM") and says("30 %"), "the gauge")
-  ok(says("TRIM").x > 0.8 and says("TRIM").x < 0.84, "in the gears' place")
-  fake.reset()
-  sim({config = "boat = true, boat_gauge = false"}).go(1)
-  ok(not says("TRIM"), "switched off")
-end)
-
 test("the menu: Boats, Motorboats, on and off; the line at the top names the boat; the log says how it went", function()
   local w = sim({config = ""})
   local M = {step = function(k) w.step(k) end}
@@ -311,4 +207,25 @@ test("a pause and a hitch: no fling, and it goes on", function()
   w.b.x = w.b.x + 8 w.go(2)
   w.b.x = w.b.x + 8 w.go(2)
   ok(math.abs(w.speed() - v) < 12 and not w.state().resting, w.speed() .. " from " .. v)
+end)
+
+test("no button is taken from the game, the D-pad's arrows least of all, and nothing is drawn", function()
+  local w = sim()
+  w.pad.rt = 1
+  w.go(6, function() w.pad.up = w.t % 1 < 0.5 w.pad.down = w.t % 1 > 0.7 end)
+  for _, e in ipairs(fake.emitted) do
+    if e.name == "viceunleashed:state" then eq((tonumber(e.json:match('"hide":(%d+)')) or 0) & (3 << 11), 0) end
+  end
+  for _, d in ipairs(fake.draws) do ok(d.text ~= "TRIM", "no gauge") end
+end)
+
+test("planing close over the water and told as out of it: it goes on; on the beach it stops", function()
+  local w = sim()
+  local N = fake.natives
+  w.pad.rt = 1 w.go(8)
+  N["ENTITY::GET_ENTITY_SUBMERGED_LEVEL"] = function() return 0.0 end
+  N["ENTITY::IS_ENTITY_IN_WATER"] = function() return w.t % 0.8 < 0.2 end
+  N["ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND"] = function() return 0.4 end
+  local n = w.pushes() w.go(3)
+  ok(w.pushes() - n > 300, "pushes: " .. w.pushes() - n)
 end)

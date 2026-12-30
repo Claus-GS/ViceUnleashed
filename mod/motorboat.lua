@@ -1,16 +1,12 @@
--- Motorboats: trim on the D-pad, a hull that planes, a bow that bounces when the trim is too far out, a propeller that
--- sucks air, and steering with some weight in it. hull.lua has how it rides; this file measures the boat, does the
--- pushing, and has the gauge and the menu's page.
+-- Motorboats: a bow that comes up as it pulls away, a hull that planes, and
+-- steering with some weight in it. hull.lua has how it rides; this file measures the boat, does the pushing and has the
+-- menu's page. It takes no button and shows nothing on the screen.
 --
--- Which boats: what the game calls a boat, but the airboat (boats.lua has that one), what has no propeller to trim (a
--- jet ski, a kayak, a sailing boat, the inflatables) and anything longer than LONGEST.
---
--- D-pad up and down trim it while it is under way, and only then: they are kept from the game from the first press
--- on. Lying still the arrows are the game's, so its phone can be had. With L1 or R1 held they belong to a pair of the
--- mod's. On the keyboard it is the gears' keys, which have no work in a boat.
+-- Which boats: the ones core.lua names, and any other the game calls a boat; but not the airboat (boats.lua has that
+-- one), what has no engine to speak of or is ridden (a jet ski, a kayak, a sailing boat, the inflatables), nor anything
+-- longer than LONGEST. The log says which it took, and of every other "other" vehicle why it didn't.
 local C = require("core")
 local SET = require("settings")
-local L = require("letters")
 local menu = require("menu")
 local hull = require("hull")
 local row, cfg, try = menu.row, SET.cfg, C.try
@@ -21,8 +17,6 @@ local RAD = math.pi / 180
 local LONGEST = 16                     -- metres
 local ARM = 1.5                        -- metres from the middle that the turning pushes are made at
 local INERTIA, ROLL_INERTIA = 2.5, 0.8 -- m2, guesses: what is asked for is found from there
-local TRIM_START, TRIM_SPEED = 0.3, 0.45  -- where the trim is on getting in, and how much of it a second moves
-local UNDER_WAY, STILL_MS = 2, 3000    -- m/s from which the arrows are the trim's, and for how long after it stopped
 local LAT = 9                          -- m/s2: the hardest it is turned at speed
 local TURN, FOLLOW, SETTLE, TURN_MOST = 32 * RAD, 5, 0.3, 12
 local DEAD = 0.15
@@ -34,8 +28,7 @@ local ACCELERATE, BRAKE, LR = vh.joaat("INPUT_VEH_ACCELERATE"), vh.joaat("INPUT_
   vh.joaat("INPUT_VEH_MOVE_LR")
 local AHEAD, ABOVE = {x = 0.0, y = 1.0, z = 0.0}, {x = 0.0, y = 0.0, z = 1.0}
 
-local S = {lookedAt = -1e9, trim = TRIM_START, count = 0}  -- the boat he drives (S.car, nil: none) and its motion
-local greeted = false
+local S = {lookedAt = -1e9}  -- the boat he drives (S.car, nil: none) and its motion
 
 local function clamp(x, a, b) if x < a then return a elseif x > b then return b end return x end
 local function number(x) return type(x) == "number" and x == x and x or 0 end
@@ -60,28 +53,14 @@ end
 local function out()
   if S.car and S.log then
     local g = S.log
-    vh.log(string.format("%s, motorboat: drove a %s (%.1f m); fastest %.0f km/h, planed %.0f s, bounced %.0f " ..
-      "s, slipped %.0f s; bow %.0f to %.0f degrees, swing up to %.1f; pushes up to: bow %.1f, bounce %.1f, lean %.1f",
-      C.TAG, S.name, S.long, g.top * 3.6, g.plane, g.bounce, g.slip, g.low, g.high, g.swing, g.f, g.drive, g.roll))
+    vh.log(string.format("%s, motorboat: drove a %s (%.1f m); fastest %.0f km/h, planed %.0f s; bow %.0f to %.0f " ..
+      "degrees; pushes up to: bow %.1f, lean %.1f; on the water %.0f s, off it %.0f, ashore %.0f%s",
+      C.TAG, S.name, S.long, g.top * 3.6, g.plane, g.low, g.high, g.f, g.roll, g.wet, g.dry, g.ashore,
+      S.resting and "; rested" or ""))
   end
-  S.car, S.log, S.ride, C.hide.motorboat = nil, nil, nil, nil
-  S.under, S.mine = nil, nil
+  S.car, S.log, S.ride = nil, nil, nil
 end
 function M.stop() out() S.lookedAt = -1e9 S.seen = nil end
-
-local function button(b) return C.button(b) end
-local TOLD = 3  -- so many drives begin with how the trim is worked
-local function greet()
-  if greeted then return end
-  greeted = true
-  local told = tonumber(vh.store.get("trim_told", 0)) or 0
-  if told >= TOLD then return end
-  vh.store.set("trim_told", told + 1)
-  if C.onPad() then C.note("Under way, " .. button("up") .. " and down trim the bow")
-  elseif cfg.key_up ~= "" and cfg.key_down ~= "" then
-    C.note("Under way, " .. cfg.key_up .. " and " .. cfg.key_down .. " trim the bow")
-  end
-end
 
 local function find(now)
   S.lookedAt = now
@@ -92,27 +71,36 @@ local function find(now)
   S.seen = car
   if not car then return end
   local v = C.vehicle(car, ped)
-  if v.kind ~= "other" or v.skip or v.name and NOT[v.name:lower()] then return end
+  if v.kind ~= "other" then return end
+  local name = v.name and v.name:lower()
+  local listed = name ~= nil and C.BOATS[name] == true
+  -- (its name is enough. claus's first drive, a blade500, was passed over without a word: the likeliest reason is that
+  -- the game's own answer here isn't what its name says, so it is only asked of a boat no list names, and logged)
   local model = try("ENTITY::GET_ENTITY_MODEL", car)
-  if not model or try("VEHICLE::IS_THIS_MODEL_A_BOAT", model) ~= true then return end
+  local says = model and try("VEHICLE::IS_THIS_MODEL_A_BOAT", model)
+  if v.skip or name and NOT[name] or not (listed or says == true) then
+    return vh.log(string.format("%s, motorboat: a %s is left as the game has it: %s (the game's word on it: %s)", C.TAG,
+      name or "?", v.skip and "skip_models has it" or name and NOT[name] and "no motorboat" or "not known as a boat",
+      tostring(says)))
+  end
   local long = lengthOf(car)
   if long > LONGEST then
     return vh.log(string.format("%s, motorboat: a %s is %.0f m long: left as the game has it", C.TAG, v.name or "?",
       long))
   end
-  S.car, S.name, S.long, S.trim, S.lookAt, S.wet, S.dryFor = car, v.name or "boat", long, TRIM_START, -1e9, true, 0
+  S.car, S.name, S.long, S.lookAt, S.wet, S.dryFor = car, v.name or "boat", long, -1e9, true, 0
   S.ride, S.bumps, S.resting = hull.new(long), 0, false
-  S.log = {top = 0, plane = 0, bounce = 0, slip = 0, low = 0, high = 0, swing = 0, f = 0, drive = 0, roll = 0}
+  S.log = {top = 0, plane = 0, low = 0, high = 0, f = 0, roll = 0, wet = 0, dry = 0, ashore = 0}
   forget()
-  vh.log(string.format("%s, motorboat: driving a %s, %.1f m long", C.TAG, S.name, long))
-  greet()
+  vh.log(string.format("%s, motorboat: driving a %s, %.1f m long (%s; the game's word on it: %s)", C.TAG, S.name, long,
+    listed and "by name" or "the game says so", tostring(says)))
 end
 
 -- ---- pushes (as in boatdrive.lua: scaled by its mass, so each is a change of speed) -------------------------------
 
-local function shove(x, y, z)
-  if x * x + y * y + z * z < 1e-8 then return end
-  try("ENTITY::APPLY_FORCE_TO_ENTITY_CENTER_OF_MASS", S.car, 1, {x = x, y = y, z = z}, false, false, true, false)
+local function shove(x, y)
+  if x * x + y * y < 1e-8 then return end
+  try("ENTITY::APPLY_FORCE_TO_ENTITY_CENTER_OF_MASS", S.car, 1, {x = x, y = y, z = 0.0}, false, false, true, false)
 end
 -- Two equal and opposite pushes, SIDE and UP m/s in the boat's own axes, at ARM along D (the world's axes)
 local function twist(d, side, up)
@@ -134,25 +122,6 @@ local function inputs(pad)
   if throttle < 0.05 and try("PAD::IS_CONTROL_PRESSED", 0, ACCELERATE) == true then throttle = 1 end
   if brake < 0.05 and try("PAD::IS_CONTROL_PRESSED", 0, BRAKE) == true then brake = 1 end
   I.throttle, I.brake = clamp(throttle, 0, 1), clamp(brake, 0, 1)
-end
-
-local ARROWS = C.bit("up") | C.bit("down")
-local function key(name) return name ~= "" and C.HAS.key_down and vh.key_down(name) == true end
-local function trims(now, dt, pad, speed)
-  if math.abs(speed) >= UNDER_WAY then S.under = now end
-  local mine = S.under and now - S.under < STILL_MS and not C.elsewhere() and not C.menuOpen and not C.menuDrain
-  C.hide.motorboat = mine and ARROWS or nil
-  S.mine = mine and now or nil
-  if not mine then S.armed = false return end
-  local up, down = pad and pad.up == true, pad and pad.down == true
-  -- (an arrow that was down already as they became the trim's was pressed for the game)
-  if not (up or down) then S.armed = true end
-  if not S.armed or pad and (pad.lb or pad.rb) then up, down = false, false end
-  up, down = up or key(cfg.key_up), down or key(cfg.key_down)
-  if up ~= down then
-    S.trim = clamp(S.trim + (up and 1 or -1) * TRIM_SPEED * dt, 0, 1)
-    S.trimAt = now
-  end
 end
 
 -- ---- each frame ----------------------------------------------------------------------------------------------------
@@ -179,19 +148,21 @@ local function water(now, dt)
     S.high = S.inIt and 9 or number(try("ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND", S.car, false))
   end
   -- (one that planes may hardly dip in: with nothing under it and no fall it is on the water too)
-  local on = S.inIt or (S.high > 1.5 and not (S.acc and S.acc.z < -6))
+  local on = S.inIt or (not S.ashore and not (S.acc and S.acc.z < -6))
   S.dryFor = on and 0 or S.dryFor + dt
   S.wet = S.dryFor < 0.12
-  S.ashore = not S.inIt and S.high <= 1.5
+  -- (a planing hull may be told as out of the water, close over it: ashore is only what stays so)
+  S.near = not S.inIt and S.high <= 1.5 and (S.near or 0) + dt or 0
+  S.ashore = S.near > 1
+  local g, what = S.log, S.ashore and "ashore" or S.wet and "wet" or "dry"
+  g[what] = g[what] + dt
 end
 
 -- Keeps its nose turning as fast as is steered: only ever the way that is steered, and never less than the game does
 local function steer(dt, speed, share)
   local k = cfg.boat_steering / 100
-  local grip = 1 - 0.7 * S.ride.slip
   local way = clamp(math.max(speed / 7, 0.5 * I.throttle), 0, 1)
-  -- (with the trim in there is more hull in the water to turn on)
-  local goal = I.steer * math.min(TURN * k * way * (1.1 - 0.3 * S.trim), LAT * k / math.max(speed, 1)) * grip
+  local goal = I.steer * math.min(TURN * k * way, LAT * k / math.max(speed, 1))
   if speed < -0.5 or k == 0 then goal = 0 end
   local was = S.want
   S.want = S.want + (goal - S.want) * math.min(1, dt / 0.25)  -- (it takes a moment to come round, and to stop)
@@ -254,70 +225,27 @@ local function drive(now, dt, pad)
   water(now, dt)
   local speed = v.x * F.x + v.y * F.y
   inputs(pad)
-  trims(now, dt, pad, speed)
   S.speed = speed
   if S.resting or S.ashore then return S.ride:rest() end
 
   I.speed, I.acc = speed, S.acc and S.acc.x * F.x + S.acc.y * F.y or 0
   I.pitch, I.roll = math.asin(clamp(N.z, -1, 1)) / RAD, math.asin(clamp(-R.z, -1, 1)) / RAD
-  I.wet, I.trim, I.power, I.bounce = S.wet, S.trim, cfg.boat_power / 100, cfg.boat_bounce / 100
+  I.wet, I.power = S.wet, cfg.boat_power / 100
   local ride = S.ride
   local add = ride:step(dt, I)
   local g = S.log
-  g.top, g.swing = math.max(g.top, speed), math.max(g.swing, ride.swing)
+  g.top = math.max(g.top, speed)
   g.low, g.high = math.min(g.low, ride.mean), math.max(g.high, ride.mean)
-  g.f, g.drive, g.roll = math.max(g.f, math.abs(ride.f)), math.max(g.drive, ride.drive),
-    math.max(g.roll, math.abs(ride.rollF))
+  g.f, g.roll = math.max(g.f, math.abs(ride.f)), math.max(g.roll, math.abs(ride.rollF))
   if ride.planing then g.plane = g.plane + dt end
-  if ride.bounce > 0.25 then g.bounce = g.bounce + dt end
-  if S.wet and ride.slip > 0.4 then g.slip = g.slip + dt end
   if not S.wet then S.want, S.turnF = S.yaw, 0 return end
 
   local share = clamp((U.z - 0.6) / 0.3, 0, 1) * dt  -- (none for one that has gone over)
   if share <= 0 then return end
-  shove(F.x * add.ahead * share, F.y * add.ahead * share, add.up * share)
+  shove(F.x * add.ahead * share, F.y * add.ahead * share)
   twist(N, 0, add.pitch * share * INERTIA / (2 * ARM))
   twist(R, 0, -add.roll * share * ROLL_INERTIA / (2 * ARM))
   steer(dt, speed, share / dt)
-end
-
--- ---- the gauge -----------------------------------------------------------------------------------------------------
-
--- A small upright scale where the gears are shown in a car: the mark goes up as the bow does, the short line is where
--- it runs best, and the scale's top turns red from where it bounces at this speed. A word under it says what is wrong.
-local GLASS, WHITE, DIM, SUN, RED, PINK, TRACK = 0x1C0B26C8, 0xFFF4F8FF, 0xFFD3E4B0, 0xFFD45AFF, 0xFF4B4BFF, 0xFF4FA3FF,
-  0xFFFFFF38
-local function gauge()
-  if not (cfg.boat_gauge and C.HAS.draw) then return end
-  local sw, sh = C.screen()
-  if not (sw and sh and sw > 0 and sh > 0) then sw, sh = 16, 9 end
-  local k = cfg.panel_scale / 1080
-  local kx, x0, y0 = k * sh / sw, cfg.panel_x, cfg.panel_y
-  local font = L.load(L.ROW)
-  local function box(x, y, w, h, color, round)
-    if C.HAS.gradient and round then
-      vh.draw.gradient(x0 + x * kx, y0 + y * k, w * kx, h * k, color, color, false, round * k, 0)
-    else
-      vh.draw.rect(x0 + x * kx, y0 + y * k, w * kx, h * k, color)
-    end
-  end
-  local function text(s, x, mid, px, color)
-    vh.draw.text(s, x0 + x * kx, y0 + (mid - font.mid * px) * k, px * k, color, 1, font.id)
-  end
-  C.drew = true
-  local says = S.ride:says()
-  local bad = says == "slip" or says == "bounce"
-  local TOP, TALL = 30, 92
-  box(0, 0, 64, 152, GLASS, 8)
-  text("TRIM", 32, 15, 16, DIM)
-  box(29, TOP, 6, TALL, TRACK)
-  local red = hull.limit(S.speed or 0)
-  box(29, TOP, 6, TALL * (1 - red), RED)
-  box(20, TOP + TALL * (1 - hull.BEST) - 1, 24, 2, DIM)
-  local at = TOP + TALL * (1 - S.trim)
-  box(18, at - 4, 28, 8, bad and RED or SUN, 3)
-  text(says == "slip" and "SLIP" or says == "bounce" and "BOUNCE" or
-    math.floor(S.trim * 100 + 0.5) .. " %", 32, 137, says == "bounce" and 15 or 17, bad and PINK or WHITE)
 end
 
 function M.frame(now)
@@ -328,12 +256,8 @@ function M.frame(now)
   if C.paused then return end
   if now - S.lookedAt >= 250 then find(now) end
   if not S.car then return end
-  -- (the arrows stay the trim's through a frame that is let pass, a hitch or a jump: given back for that one frame,
-  -- an arrow held for the trim would open the game's phone)
-  if S.mine and now - S.mine < 500 then C.hide.motorboat = ARROWS end
   local dt = timeStep()
   if dt > 0 then drive(now, dt, C.pad()) end
-  if not (C.shy or C.faded or C.menuOpen or C.aside) then gauge() end
 end
 
 -- For the tests, and the menu's line at the top
@@ -348,15 +272,10 @@ end
 
 function M.sum() return cfg.boat and "On" or "Off" end
 M.pages = {motorboat = {title = "Motorboats", up = "boats", draw = function()
-  row.switch("boat", "Realistic motorboats", "Trim, planing, weight. Off: as the game has them")
+  row.switch("boat", "Realistic motorboats", "Bow up, planing, weight. Off: the game's own")
   if not cfg.boat then return end
   row.slider("boat_power", "Engine power", "What is added on the plane. 0: the game's engine")
   row.slider("boat_steering", "Steering", "How hard it turns. 0: the game's own")
-  row.slider("boat_bounce", "Porpoising", "How far the bow bounces with too much trim")
-  row.switch("boat_gauge", "Trim gauge", "The small scale where a car has its gears")
-  local up, down = button("up"), button("down")
-  if not C.onPad() then up, down = cfg.key_up, cfg.key_down end
-  row.label("Bow up and down, under way", nil, up .. " / " .. down:gsub("D%-pad ", ""))
 end}}
 
 return M

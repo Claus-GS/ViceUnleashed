@@ -69,8 +69,8 @@ M.DEFAULTS = {
   airboat = true, airboat_speed = 130, airboat_push = 7.0, airboat_land = 85, airboat_steering = 60,
   airboat_grip = 2.0, airboat_spins = true, airboat_spin_speed = 110, airboat_spin_cost = 50,
   airboat_models = {"airgator"},
-  -- motorboats: trim, planing, porpoising
-  boat = false, boat_power = 100, boat_steering = 100, boat_bounce = 100, boat_gauge = true,
+  -- motorboats: planing, weight
+  boat = false, boat_power = 100, boat_steering = 100,
   -- for reports
   record = false, debug = false, perf_log = false,
 }
@@ -103,7 +103,7 @@ M.RANGES = {
   stunt_height = {10, 500}, cutup_traffic = {100, 200},
   airboat_speed = {60, 220}, airboat_push = {2, 15}, airboat_land = {30, 100}, airboat_steering = {20, 120},
   airboat_grip = {0, 5}, airboat_spin_speed = {60, 170}, airboat_spin_cost = {20, 80},
-  boat_power = {0, 200}, boat_steering = {0, 200}, boat_bounce = {0, 200},
+  boat_power = {0, 200}, boat_steering = {0, 200},
   dial_scale = {0.5, 2}, dial_x = {0.05, 0.95}, dial_y = {0.05, 0.95},
 }
 local WEATHER = {keep = true, sunny = true, clear = true, highpressure = true, mixed = true, fog = true,
@@ -122,7 +122,7 @@ local WHOLE = {"gears", "bike_gears", "panel_style", "neck_view", "wheelie_diffi
   "rally_call_lead", "rally_countdown", "rally_rival_pace", "rally_level", "stunt_height",
   "cutup_traffic", "drag_difficulty",
   "airboat_speed", "airboat_land", "airboat_steering", "airboat_spin_speed", "airboat_spin_cost",
-  "boat_power", "boat_steering", "boat_bounce"}
+  "boat_power", "boat_steering"}
 
 -- What the menu changes and store.json keeps. Anything else in the store's "menu" is passed over.
 M.MENU_KEYS = {}
@@ -145,7 +145,7 @@ for k in ([[mod_on units ignition starter_sound ignition_off
   stunts stunt_limit stunt_height
   airboat airboat_speed airboat_push airboat_land airboat_steering airboat_grip airboat_spins airboat_spin_speed
   airboat_spin_cost
-  boat boat_power boat_steering boat_bounce boat_gauge
+  boat boat_power boat_steering
   rally_hud rally_hud_scale rally_notes rally_call_lead rally_call_order rally_voice rally_voice_headset
   rally_map_dots rally_drive_rally
   rally_drive_attack rally_countdown rally_repair_service rally_repair_start rally_restarts rally_auto_menu

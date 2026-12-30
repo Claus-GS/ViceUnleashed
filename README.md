@@ -130,7 +130,7 @@ just a slide.
 
 It's on when you install the mod. **Boats, Airboats** in the menu has a switch for all of it, one for the 360s, and a slider for
 everything else. Motorboats have a page of their own, **Boats, Motorboats**, and are left as
-they are until you switch it on: trim on the D-pad, planing, porpoising and more weight in the steering.
+they are until you switch it on: a bow that comes up, planing and more weight in the steering.
 
 This is the newest part, and it has had the least driving so far. Tell me if something feels off.
 
@@ -151,7 +151,7 @@ fixed the annoying stuff:
 
 | Version | Date | What's new |
 |---|---|---|
-| 1.7.0 | not out yet | Motorboats with trim, planing and porpoising, and cut up: points for weaving through traffic |
+| 1.7.0 | not out yet | Motorboats that plane and lean into turns, and cut up: points for weaving through traffic |
 | 1.6.1 | 29 December 2026 | In automatic wheelies the triggers set the speed at any angle, and the front stays up for as long as the stick is back |
 | 1.6.0 | 28 December 2026 | Drag wheelies in cars with a camera of their own, wheelies that balance themselves, a faster airboat that runs on land and does 360s on water, and the menu in a new order |
 | 1.5.0 | 28 December 2026 | Stunts in helicopters and planes, a steadier air camera with first person on R1 + R3, side-by-sides and scooters taken for what they are, the wheelie angle, and a medium speed held in a wheelie |
@@ -246,7 +246,7 @@ one that says `ViceUnleashed 1.7.0 loaded`.
 | Something with no doors that could be a buggy or a bike | the game starts it | manual | not until it leans like a bike | yes |
 | A helicopter or a plane | the game's | none | never | the air camera |
 | An airboat | the game's | none | never: 360s on water | no |
-| A motorboat, once switched on | the game's | none | never: trim | no |
+| A motorboat, once switched on | the game's | none | never | no |
 | Other boats, trains | the game's | none | never | no |
 
 The mod works out what you are on once, as you get in, and every part goes by that one answer. The top line of the
@@ -301,7 +301,7 @@ with R1 raise it too.
 - **Bikes**: wheelies, the hop, the kickstart, gears.
 - **Aircraft**: the stunts, and the camera for helicopters and planes, with four presets and settings of their own for
   each of the two.
-- **Boats**: motorboats with trim, planing and porpoising; the airboat: its speed, pull, steering and grip, how fast it is on land, and the 360s.
+- **Boats**: motorboats that plane and lean into turns; the airboat: its speed, pull, steering and grip, how fast it is on land, and the 360s.
 - **Rally**: stages, the championship, time attack, your own stages, and their settings.
 - **Camera**: every camera there is. For cars the game's own, the drift camera or the in-car view, one at a time; the
   drag wheelie camera and the aircraft camera open from here too. While your phone is out, the game's own camera shows.

@@ -362,13 +362,10 @@ return {
   airboat_models = {"airgator"}, -- the boats all this is for (ViceHook.log has their names)
 
   -- ==== MOTORBOATS ==================================================================================================
-  -- Trim, planing and porpoising on every motorboat up to 16 m. Under way D-pad up and down trim the bow (on the
-  -- keyboard key_up and key_down, the gears' keys). All of it is in the menu too: Boats, Motorboats.
+  -- Every motorboat up to 16 m: the bow comes up, then it planes. In the menu: Boats, Motorboats.
   boat = false,              -- true: on
   boat_power = 100,          -- what is added to the game's engine, in percent (0 to 200, 0: nothing)
   boat_steering = 100,       -- how hard it turns, in percent (0 to 200, 0: the game's own)
-  boat_bounce = 100,         -- how far the bow bounces with too much trim, in percent (0 to 200)
-  boat_gauge = true,         -- the small trim scale; it sits where the gears are shown in a car (panel_x, panel_y)
 
   -- ==== FOR REPORTS =================================================================================================
   record = false,            -- true: each wheelie and hop goes to bikelog-<model>.csv beside this file

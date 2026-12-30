@@ -76,13 +76,14 @@ beside a separate Vice Airboat, or each push would be made twice.
 
 ## Motorboats
 
-`hull.lua` is the riding as numbers, `motorboat.lua` measures the boat, pushes it and has the gauge and the page. The game's own
+`hull.lua` is the riding as numbers, `motorboat.lua` measures the boat, pushes it and has the page. The game's own
 engine, water and waves stay; everything is added as small impulses scaled by the mass. How stiffly a hull floats in the
-game's water isn't known, so the pushes for the bow's angle, the bounce and the lean each go on from the last one, changed by
+game's water isn't known, so the pushes for the bow's angle and the lean each go on from the last one, changed by
 what was missing, within limits. They go by the mean angle over 0.8 s, which leaves the waves alone. At the end of a drive
 one line in ViceHook.log says how it went and how hard was pushed: that is what to tune from.
 
-The arrows are kept from the game only above 2 m/s and for 3 s after, so the phone opens when the boat lies still.
+There is no trim: tried on the D-pad and taken out, as the engine on the model can't be moved.
+A boat is known by its name (`C.BOATS`); the game is only asked about one no list names.
 
 ## Cut up
 

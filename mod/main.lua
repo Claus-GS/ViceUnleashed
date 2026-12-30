@@ -12,7 +12,7 @@
 --   air.lua       helicopters and planes: the air camera (flight.lua, Vice Flight's own file)
 --   stunts.lua    helicopters and planes: flips, loops and rolls (stuntfly.lua, Vice Stunts' flying)
 --   boats.lua     the airboat: its speed, steering, land and spins (boatdrive.lua, Vice Airboat's driving)
---   motorboat.lua every other motorboat: trim, planing, porpoising (hull.lua: how it rides)
+--   motorboat.lua every other motorboat: planing, weight (hull.lua: how it rides)
 --   cutup.lua     cars and motorbikes: points for weaving through traffic (traffic.lua: more cars ahead)
 --   menu.lua      the one menu (buttons.lua: its pages for the buttons and the keys)
 --   keys.lua      the keys and the buttons, bound and said in one place

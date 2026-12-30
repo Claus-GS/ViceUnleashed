@@ -41,14 +41,14 @@ local STEP = {gears = 1, bike_gears = 1, spacing = 0.05, top_speed_scale = 0.05,
   balance_point = 1, balance_point_bicycle = 1, balance_point_quad = 1,
   drag_angle = 1, drag_difficulty = 1, drag_cam_angle = 5, drag_cam_distance = 0.25, drag_cam_height = 0.1,
   airboat_push = 0.5, airboat_land = 5, airboat_steering = 5, airboat_grip = 0.25, airboat_spin_speed = 5,
-  airboat_spin_cost = 5, boat_power = 10, boat_steering = 10, boat_bounce = 10}
+  airboat_spin_cost = 5, boat_power = 10, boat_steering = 10}
 local UNIT = {shift_time = " s", cam_distance = " m", cam_height = " m", cam_fov = "\u{B0}", neck_track_distance = " m",
   neck_seat_height = " m", neck_seat_forward = " m", neck_hood_height = " m", neck_hood_forward = " m",
   neck_bumper_height = " m", neck_bumper_forward = " m", hop_height = " m", hop_height_bicycle = " m",
   hop_height_quad = " m", stunt_height = " m", balance_point = "\u{B0}", balance_point_bicycle = "\u{B0}",
   balance_point_quad = "\u{B0}", drag_angle = "\u{B0}", drag_cam_angle = "\u{B0}", drag_cam_distance = " m",
   drag_cam_height = " m", cutup_traffic = " %", airboat_land = " %", airboat_spin_cost = " %",
-  boat_power = " %", boat_steering = " %", boat_bounce = " %"}
+  boat_power = " %", boat_steering = " %"}
 
 local function clamp(x, a, b) if x < a then return a elseif x > b then return b end return x end
 local function number(v)

@@ -9,7 +9,7 @@ local SET = require("settings")
 local menu = require("menu")
 local row, cfg = menu.row, SET.cfg
 
-local M = {tip = "Motorboats with trim, and the airboat",
+local M = {tip = "Motorboats that plane, and the airboat",
   motor = nil}  -- motor: the motorboats' side (motorboat.lua), given by main.lua
 local GOOD, WARN = 0x7DF5B0FF, 0xFFB000FF
 
@@ -83,7 +83,7 @@ end
 M.pages = {}
 M.pages.boats = {title = "Boats", draw = function()
   local motor = M.motor
-  if motor then row.page("motorboat", "Motorboats", "Trim, planing, porpoising, steering", motor.sum()) end
+  if motor then row.page("motorboat", "Motorboats", "Bow up, planing, weight in the turns", motor.sum()) end
   row.page("airboat", "Airboats", "Speed, steering, land, 360 spins", M.own())
 end}
 M.pages.airboat = {title = "Airboats", up = "boats", status = status, draw = function()

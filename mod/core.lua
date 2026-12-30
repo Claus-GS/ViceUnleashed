@@ -159,13 +159,15 @@ local MOTORBIKES = set([[akuma alvinov1 aphid avarus bagger bati bati2 bf400 car
   vader vindicator vortex wolfsbane zombiea zombieb]])
 local QUADS = set("blazer blazer2 blazer3 blazer4 blazer5 verus")
 -- boats, aircraft, trains and what else is no car and no bike: the mod leaves them alone
-local OTHER = set([[mobilityscooter wheelchair
+C.BOATS = set([[
   cretacean fortune hemming inflatableflamingo inflatabletowring kayak marquis bombora dinghy lurepredator skivvy tao
   blade500 clarion nepa rhode speeder700gt squalo azure seashark sedna airgator seacab flatdeck pontoon calder dibnah
-  seaenchantress shasa torlan yakuruna
+  seaenchantress shasa torlan yakuruna]])
+local OTHER = set([[mobilityscooter wheelchair
   216cstreamer buzzard cargobob crake dodo duster duster2 dzy dzy200 dzy80 jet jet2 lazer mallard mammatus maverick
   nimbus polmav seasparrow shamal supervolito swift valkyrie volatus
   airmule freight freightcar freightgrain metromule metrotrain2 tankercar train traincar2]])
+for n in pairs(C.BOATS) do OTHER[n] = true end
 -- side-by-sides: a steering wheel, two seats next to each other and no doors
 local CARS = set("blast")
 for list, names in pairs({[MOTORBIKES] = cfg.bike_models, [QUADS] = cfg.quad_models, [CARS] = cfg.car_models}) do
