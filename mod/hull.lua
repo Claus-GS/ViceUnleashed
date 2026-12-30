@@ -27,7 +27,7 @@ local RAD = math.pi / 180
 local PLANE_ON, PLANE_OFF = 8.5, 6.5   -- m/s, for a boat of 7 m
 local PUSH = 2.4                       -- m/s2 on the plane with the throttle down
 local PITCH_MOST, ROLL_MOST, BOUNCE_MOST = 2.0, 2.5, 6.0  -- rad/s2
-local HOLD = 4                         -- rad/s2 for each radian of the bow's angle: a soft hull
+local HOLD = 5                         -- rad/s2 for each radian of the bow's angle: a soft hull
 local LOOSE = 3                         -- degrees
 local MEAN = 0.8                       -- seconds the angles are taken over
 
