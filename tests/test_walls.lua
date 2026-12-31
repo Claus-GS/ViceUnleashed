@@ -160,12 +160,10 @@ test("a plugin from before it, or a ViceHook without a ray: the row's own tip sa
   ok(tipShown("Needs ViceHook 0.32 or newer"), "no ray in this ViceHook: said")
 end)
 
-test("the bike's and the boat's camera pages have the swing and the lens they share with the drift camera's", function()
+test("the lens and the swing that the drift, bike and boat cameras share are on one page", function()
   local w = drive({bike = true}, {bike_view = 2})
   fake.press("F12")
   w.step(3, 1)
-  for _, way in ipairs({"Bike camera >", "Drift camera settings >"}) do
-    ok(w.go("Camera >", way), way)
-    for _, r in ipairs({"Field of view", "Swing", "Swing speed"}) do ok(w.label(r), way .. " " .. r) end
-  end
+  ok(w.go("Camera >", "Swing and field of view >"), "the page")
+  for _, r in ipairs({"Field of view", "Swing", "Swing speed"}) do ok(w.label(r), r) end
 end)

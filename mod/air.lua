@@ -8,7 +8,7 @@ local flight = require("flight")
 local row = require("menu").row
 local cfg = SET.cfg
 
-local M = {tip = "Cameras and stunts, in helicopters and planes"}
+local M = {tip = "Stunts in helicopters and planes"}
 
 -- What the menu kept. PICTURE 3 is Vice Flight 0.3.0's (1.5.0 here): a plane's picture is a new one there, so the look,
 -- height and distance kept from before start anew, once, and the air camera is on again: R1 + R3 now switches it for
@@ -119,11 +119,10 @@ local DEG = "\u{B0}"
 M.pages = {}
 M.pages.air = {title = "Aircraft", status = status, draw = function()
   A.shown(C.now)
-  if M.stunts then M.stunts.rows() end
-  row.page("aircam", "Aircraft camera", "Behind the aircraft or in its cockpit", M.sum())
+  if M.stunts then M.stunts.rows() else row.label("The stunts stopped: ViceHook.log says why", 0xFFB000FF) end
 end}
 
-M.pages.aircam = {title = "Aircraft camera", up = "air", status = status, draw = function()
+M.pages.aircam = {title = "Aircraft camera", up = "camera", status = status, draw = function()
   local combo = cfg.view_combo
   local to = row.pick("Camera", VIEWS, A.view(), combo and "Next camera, in the air: " ..
     C.buttons(table.concat(combo, "+")) or "Behind the aircraft, or in its cockpit")
@@ -175,9 +174,13 @@ M.pages.airmoves = {title = "Movement", up = "aircam", status = status, draw = f
 end}
 
 -- What the first page says of it
-function M.sum() return C.flightTwice and "Resting" or VIEWS[A.view()] end
--- (the Camera page leads there too)
-M.camera = {page = "aircam", label = "Aircraft camera", tip = "For helicopters and planes"}
+function M.sum()
+  if C.stuntsTwice then return "Resting" end
+  return M.stunts and cfg.stunts and "Stunts on" or "Stunts off"
+end
+-- (its camera's page is under Camera)
+M.camera = {page = "aircam", label = "Aircraft camera", tip = "For helicopters and planes",
+  sum = function() return C.flightTwice and "Resting" or VIEWS[A.view()] end}
 function M.here() return A.flying() ~= nil end
 -- The line at the top, for a vehicle that is an aircraft (V: core.lua's word on it)
 function M.status(v)

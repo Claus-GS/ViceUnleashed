@@ -85,7 +85,6 @@ M.pages.boats = {title = "Boats", draw = function()
   local motor = M.motor
   if motor then row.page("motorboat", "Motorboats", "Bow up, planing, weight in the turns", motor.sum()) end
   row.page("airboat", "Airboats", "Speed, steering, land, 360 spins", M.own())
-  row.link("boatcam", "Camera", "Behind the boat, first person or the bow", menu.camName("boat"))
 end}
 M.pages.airboat = {title = "Airboats", up = "boats", status = status, draw = function()
   row.switch("airboat", "Better airboat", "Quicker, turns better, runs on land. Off: the game's")

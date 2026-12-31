@@ -111,7 +111,7 @@ It's off when you install the mod. Switch it on under **Cars > Drag racing**.
 I didn't really like the game's own camera for these, and I wanted to be able to adjust it. So I made one you can set up the
 way you like.
 
-It's on when you install the mod. If you prefer the game's camera, set **Camera** to **Game's own** under **Aircraft**,
+It's on when you install the mod. If you prefer the game's camera, set **Camera** to **Game's own** under **Camera**,
 **Aircraft camera** in the menu. R1 + R3 goes through my camera, the game's own and first person while you fly. Planes and
 helicopters have separate settings, and there are four presets if you don't want to go through the sliders.
 
@@ -297,19 +297,19 @@ card before a race, for one), and the gear panel is off. Press the clutch or tou
 R1 always goes to the game as well. With no weapon out, R1 at the wheel is the middle finger, so the pairs that begin
 with R1 raise it too.
 
-- **Cars**: drag racing, cut up, gears and the clutch, race mode, brakes and drifting, the car's camera, and starting it
+- **Cars**: drag racing, cut up (for bikes too), gears and the clutch, race mode, brakes and drifting, and starting the car
   with the key.
-- **Bikes**: wheelies, the hop, cut up, gears, the bike's camera, the kickstart.
-- **Camera**: every camera there is. For cars the game's own, the drift camera or the in-car view, one at a time; the
-  bike, boat, aircraft and drag wheelie cameras open from here too. While your phone is out, the game's own camera shows.
+- **Bikes**: wheelies, the hop, gears, the kickstart.
+- **Camera**: every camera and its settings, and only here: one page each for cars (the game's own, the drift camera or
+  the in-car view, one at a time), bikes, boats, aircraft and the drag wheelie. While your phone is out, the game's own camera shows.
   In the in-car view your head moves by inertia, with how hard the car is swung, braked and bumped, and the view swings
   with a slide; it doesn't follow the road. The hood and bumper cameras are fixed to the car.
   **Smooth switching** is how long one view takes to glide into the next, in every vehicle; 0 is a cut.
-  **Avoid walls** keeps every camera of the mod's out of walls, roofs and the ground.
-- **Aircraft**: the stunts, and the camera for helicopters and planes, with four presets and settings of their own for
-  each of the two.
+  **Avoid walls** keeps every camera of the mod's out of walls, roofs and the ground. **Swing and field of view** is
+  shared by the drift, bike and boat cameras.
+- **Aircraft**: the stunts in helicopters and planes.
 - **Boats**: motorboats that plane and lean into turns; the airboat: its speed, pull, steering and grip, how fast it is on
-  land, and the 360s; the boat's camera.
+  land, and the 360s.
 - **Rally**: stages, the championship, time attack, your own stages, and their settings.
 - **Screen**: what is shown, km/h or mph, and how strong the pad buzzes.
 - **Options**: the whole mod on or off, your own buttons and keys, and a reset that asks once more first.

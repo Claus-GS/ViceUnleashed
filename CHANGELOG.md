@@ -11,7 +11,7 @@
   traffic slider brings up to twice the cars onto the road ahead.
 - **The drift camera fits what you drive.** On a truck or a van it sits further back and higher, on a tiny car a little nearer,
   so the view is the same without touching the sliders. They are for a normal car, which looks as it did. The drag wheelie
-  camera does it too. **Fit to vehicle** on the drift camera's page switches it off.
+  camera does it too. **Fit to vehicle** on the car camera's page switches it off.
 - **Cameras on bikes and in boats.** R1 + R3 goes through them there too, and each kind of vehicle remembers its own. On a
   bike: the game's own, the drift camera, first person. In a boat: the game's own, a new boat camera, first person, and the
   bow. The boat camera sits behind the stern and over the roof whatever the boat's size, and the waves move it less than the
@@ -53,9 +53,10 @@
   short after two seconds. It goes on now.
 - The next in-car view is there with the press of R1 + R3, not a moment later.
 - The first page of the menu says **Boats** now, with Motorboats and Airboats in it. The airboat is as it was.
-- **The menu goes by what you use most.** Camera is third on the first page. Cars, Bikes and Boats each have their
-  camera on their own page, Bikes has Cut up as well, and what you set once, like the key or the kick, is at the bottom.
-  The bike and boat cameras' pages have the swing and field of view they share with the drift camera. No setting is gone.
+- **A simpler menu: every setting is in one place.** Everything about a camera is under **Camera**, with a page each for
+  cars, bikes, boats, aircraft and the drag wheelie, and nowhere else. The other pages are only about how a vehicle
+  drives. What you use most comes first, and what you set once, like the key or the kick, is at the bottom. No setting is
+  gone.
 
 ## 1.6.1
 
