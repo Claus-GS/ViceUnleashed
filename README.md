@@ -297,16 +297,18 @@ card before a race, for one), and the gear panel is off. Press the clutch or tou
 R1 always goes to the game as well. With no weapon out, R1 at the wheel is the middle finger, so the pairs that begin
 with R1 raise it too.
 
-- **Cars**: drag racing, the key, gears and the clutch, race mode, brakes and drifting.
-- **Bikes**: wheelies, the hop, the kickstart, gears.
+- **Cars**: drag racing, cut up, gears and the clutch, race mode, brakes and drifting, the car's camera, and starting it
+  with the key.
+- **Bikes**: wheelies, the hop, cut up, gears, the bike's camera, the kickstart.
+- **Camera**: every camera there is. For cars the game's own, the drift camera or the in-car view, one at a time; the
+  bike, boat, aircraft and drag wheelie cameras open from here too. While your phone is out, the game's own camera shows.
+  **Smooth switching** is how long one view takes to glide into the next, in every vehicle; 0 is a cut.
+  **Avoid walls** keeps every camera of the mod's out of walls, roofs and the ground.
 - **Aircraft**: the stunts, and the camera for helicopters and planes, with four presets and settings of their own for
   each of the two.
-- **Boats**: motorboats that plane and lean into turns; the airboat: its speed, pull, steering and grip, how fast it is on land, and the 360s.
+- **Boats**: motorboats that plane and lean into turns; the airboat: its speed, pull, steering and grip, how fast it is on
+  land, and the 360s; the boat's camera.
 - **Rally**: stages, the championship, time attack, your own stages, and their settings.
-- **Camera**: every camera there is. For cars the game's own, the drift camera or the in-car view, one at a time; the
-  drag wheelie camera and the aircraft camera open from here too. While your phone is out, the game's own camera shows.
-  **Smooth switching** is how long one view takes to glide into the next, in every vehicle; 0 is a cut.
-  **Avoid walls**, on the drift camera's page, keeps every camera of the mod's out of walls, roofs and the ground.
 - **Screen**: what is shown, km/h or mph, and how strong the pad buzzes.
 - **Options**: the whole mod on or off, your own buttons and keys, and a reset that asks once more first.
 

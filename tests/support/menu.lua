@@ -9,7 +9,7 @@
 -- (WHERE: the way to one, NOW: what it is called).
 local WHERE = {
   ["Gearing >"] = {"Cars >", "Gear settings >"}, ["Braking >"] = {"Cars >", "Brakes and drift >"},
-  ["Ignition start"] = {"Cars >", "Turn the key to start"}, ["Manual gears"] = {"Cars >", "Gears"},
+  ["Ignition start"] = {"Cars >", "Starting the car >", "Turn the key to start"}, ["Manual gears"] = {"Cars >", "Gears"},
   ["Drift camera settings >"] = {"Camera >", "Drift camera settings >"},
   ["In-car view settings >"] = {"Camera >", "In-car view settings >"},
   ["Buttons >"] = {"Options >", "Buttons >"},

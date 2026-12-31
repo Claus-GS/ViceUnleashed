@@ -206,21 +206,20 @@ local function shifts(key, tip)
   if new then SET.keep(key, new == 1) end
 end
 
--- (every vehicle's page goes the same way down: its tricks, starting it, its gears, the rest. Each fits
--- the menu without scrolling: a row below the last one shown is a row nobody finds.)
+-- (every vehicle's page goes the same way down: its tricks, how it drives, its camera, and last what is set once.
+-- Each fits the menu without scrolling: a row below the last one shown is a row nobody finds.)
 PAGES.cars = {title = "Cars", draw = function()
   row.page("drag", "Drag racing", "Launch the car into a wheelie and hold it", cfg.drag and "On" or "Off")
   if PAGES.cutup then row.page("cutup", "Cut up", "Weave through traffic for points", PAGES.cutup.sum()) end
-  if row.switch("ignition", "Turn the key to start", "Left stick round in a half circle starts the car") then
-    keys.bind()
-  end
-  if cfg.ignition then row.page("key", "Key settings", "The starter's sound, the engine off by hand") end
   shifts("manual_cars", quick(cfg.toggle_combo, "Who shifts. Quick: ", "Who shifts: you, or the game"))
   if cfg.manual_cars then
     row.page("gearing", "Gear settings", "How many gears, how long, the clutch, stalling")
     row.switch("race", "Race mode", "Grip driving: no drift torque, no drift help")
     row.page("drift", "Brakes and drift", "Brakes, engine braking, drifting")
   end
+  row.link("camera", "Camera", "The view in a car: drift camera, in-car view", CAMERAS[M.carCamera()])
+  row.page("key", "Starting the car", "Turn the key, its sound, the engine off by hand",
+    cfg.ignition and "Key" or "Instant")
 end}
 
 -- (its first rows in the order of the bikes' Wheelie settings)
@@ -242,7 +241,11 @@ PAGES.dragcam = {title = "Wheelie camera", up = "drag", draw = function()
   row.slider("drag_cam_angle", "Angle", "0: straight behind. Minus: the car's left side")
 end}
 
-PAGES.key = {title = "The key", up = "cars", draw = function()
+PAGES.key = {title = "Starting the car", up = "cars", draw = function()
+  if row.switch("ignition", "Turn the key to start", "Left stick round in a half circle starts the car") then
+    keys.bind()
+  end
+  if not cfg.ignition then return end
   row.switch("starter_sound", "Starter sound", "The key cranks the game's starter. Off: instant")
   row.switch("ignition_off", "Engine off by hand", "Standing still, pedals out: stick a full circle")
 end}
@@ -295,7 +298,9 @@ end}
 local WHEELIES = {"Game's own", "Automatic", "You balance"}
 local WHEELIE_TIPS = {"The game's own, with no dial", "Hold the stick back: it balances itself",
   "You hold the balance yourself, on the dial"}
-PAGES.bikes = {title = "Bikes", draw = function()
+PAGES.bikes = {title = "Bikes", status = function()
+  if W and W.S.keys and not W.S.guide then return W.keysSay() end  -- (ridden on the keyboard: what its keys do)
+end, draw = function()
   local how = not cfg.wheelies and 1 or cfg.wheelie_auto and 2 or 3
   local new = row.pick("Wheelies", WHEELIES, how, how == 2 and W and W.S.keys and
     "Hold the lean back key: it balances itself" or WHEELIE_TIPS[how])
@@ -314,9 +319,14 @@ PAGES.bikes = {title = "Bikes", draw = function()
     row.slider(kind == "bicycle" and "hop_height_bicycle" or kind == "quad" and "hop_height_quad" or "hop_height",
       "Hop height", "How high a full hop goes")
   end
+  if PAGES.cutup then row.link("cutup", "Cut up", "Weave through traffic for points", PAGES.cutup.sum()) end
+  row.page("bikegears", "Gears", "Who shifts, and how many gears", SHIFTS[cfg.manual_bikes and 1 or 2])
+  row.link("bikecam", "Camera", "Drift camera and first person on bikes", M.camName("bike"))
   row.switch("kickstart", "Kick to start", W and W.S.keys and
     "Hold the throttle: lean key forward, then back" or "Hold the throttle: left stick up, then down")
-  if W and W.S.keys and not W.S.guide then row.label(W.keysSay()) end
+end}
+
+PAGES.bikegears = {title = "Bike gears", up = "bikes", draw = function()
   shifts("manual_bikes", "Who shifts: you, or the game")
   gearLine(true)
   if cfg.manual_bikes then
@@ -345,8 +355,20 @@ PAGES.wheelie = {title = "Wheelies", up = "bikes", draw = function()
 end}
 
 local function camera() return cfg.cam_inside and 2 or cfg.drift_cam and 1 or 0 end
--- One row picks the car's camera, so two of them can never be on at once. Under it the way to all the others there are.
-PAGES.camera = {title = "Camera", draw = function()
+M.carCamera = camera
+local function camWhy()
+  local was = camera()
+  return G and was == 1 and G.HAND.oneWhy() or (G and was == 2 and G.HAND.IN.told and "ViceHook.log says why")
+end
+-- One row picks the car's camera, so two of them can never be on at once. Under it its settings, what holds for every
+-- camera, and the way to all the others there are. The page is full: what is wrong stands under its title.
+PAGES.camera = {title = "Camera", status = function()
+  local why = camWhy()
+  if why then return "Not working: " .. why, WARN end
+  if cfg.cam_smooth > 0 and C.plugin and not (C.pluginInfo and C.pluginInfo.smooth == true) then
+    return "Restart the game for smooth switching", WARN
+  end
+end, draw = function()
   local was = camera()
   local new = row.pick("Car camera", CAMERAS, was, quick(cfg.view_combo,
     "Next camera: ", "The view while you drive a car"))
@@ -357,31 +379,22 @@ PAGES.camera = {title = "Camera", draw = function()
     if G and new ~= 1 then G.camOff() end
     was = new
   end
-  local why = G and was == 1 and G.HAND.oneWhy() or (G and was == 2 and G.HAND.IN.told and "ViceHook.log says why")
-  if why then row.label("Not working: " .. why, WARN) end
   if was == 1 then row.page("driftcam", "Drift camera settings", "How the drift camera sits and swings") end
   if was == 2 then row.page("inside", "In-car view settings", "The view, presets, following, head and position") end
-  if cfg.drag then
-    row.link("dragcam", "Drag wheelie camera", "While a drag car's front is up", cfg.drag_cam and "On" or "Off")
-  end
+  row.page("bikecam", "Bike camera", "Drift camera and first person on bikes", M.camName("bike"))
+  row.page("boatcam", "Boat camera", "Behind the boat, first person or the bow", M.camName("boat"))
   for _, e in ipairs(M.extras) do
     if e.camera then row.link(e.camera.page, e.camera.label, e.camera.tip, e.sum and e.sum()) end
   end
-  row.page("bikecam", "Bike camera", "Drift camera and first person on bikes", M.camName("bike"))
-  row.page("boatcam", "Boat camera", "Behind the boat, first person or the bow", M.camName("boat"))
-  -- (every vehicle's: from one view to the next the picture glides. The plugin's to do, on every frame drawn; an
-  -- older one in the game's memory can't. One line of warning on the page at most: with two it would scroll)
-  row.slider("cam_smooth", "Smooth switching", "Views glide into each other. 0: they cut")
-  if not why and cfg.cam_smooth > 0 and C.plugin and not (C.pluginInfo and C.pluginInfo.smooth == true) then
-    row.label("Restart the game for smooth switching", WARN)
+  if cfg.drag then
+    row.link("dragcam", "Drag wheelie camera", "While a drag car's front is up", cfg.drag_cam and "On" or "Off")
   end
-end}
-
--- The camera keeps out of the world (claus, Dec 30: "implement something so the camera doesn't clip with the objects
--- around the world"): one switch for every camera the mod places, on each of their pages (the Camera page itself is
--- full). The plugin's to do, with ViceHook's ray: where it can't, the row's own tip says why, since a line of
--- warning would be one row too many.
-local function walls()
+  -- (every vehicle's: from one view to the next the picture glides. The plugin's to do, on every frame drawn; an
+  -- older one in the game's memory can't)
+  row.slider("cam_smooth", "Smooth switching", "Views glide into each other. 0: they cut")
+  -- (the camera keeps out of the world (claus, Dec 30: "implement something so the camera doesn't clip with the
+  -- objects around the world"): one switch for every camera the mod places. The plugin's to do, with ViceHook's ray:
+  -- where it can't, the row's own tip says why)
   local info = C.plugin and C.pluginInfo
   local tip = "Every camera of the mod's stays out of walls, roofs and the ground"
   if cfg.cam_walls and info and info.walls == nil then
@@ -390,6 +403,13 @@ local function walls()
     tip = "Needs ViceHook 0.32 or newer"
   end
   row.switch("cam_walls", "Avoid walls", tip)
+end}
+
+-- What the drift, bike and boat cameras have in common, on each of their pages
+local function swing()
+  row.slider("cam_fov", "Field of view", "Shared by the drift, bike and boat cameras")
+  row.slider("cam_swing", "Swing", "How far it swings out in a slide. Shared too")
+  row.slider("cam_lag", "Swing speed", "How quickly it follows a slide. Shared too")
 end
 
 -- The cameras of CLASS ("bike", "boat") as the menu writes them, and the one picked
@@ -410,7 +430,7 @@ PAGES.bikecam = {title = "Bike camera", up = "camera", draw = function()
   if cfg.bike_view ~= 2 then return end
   row.slider("bike_cam_distance", "Distance", "How far behind the bike the camera sits")
   row.slider("bike_cam_height", "Height", "How high above the bike the camera sits")
-  row.label("Swing, field of view, walls: the drift camera's")
+  swing()
 end}
 PAGES.boatcam = {title = "Boat camera", up = "camera", draw = function()
   camPick("boat", "The view while you drive a boat")
@@ -418,7 +438,7 @@ PAGES.boatcam = {title = "Boat camera", up = "camera", draw = function()
     row.slider("boat_cam_distance", "Distance", "Metres behind the stern, on small and big boats")
     row.slider("boat_cam_height", "Height", "Metres over the highest part of the boat")
     row.slider("boat_cam_steady", "Wave smoothing", "How little the waves move the camera. 0: it rides along")
-    row.label("Swing, field of view, walls: the drift camera's")
+    swing()
   elseif cfg.boat_view == 4 then
     if G and G.S.class == "boat" and not G.HAND.bowCan() then row.label("Restart the game for the bow view", WARN) end
     row.slider("boat_bow_height", "Bow height", "Higher or lower")
@@ -441,11 +461,8 @@ PAGES.driftcam = {title = "Drift camera", up = "camera", draw = function()
   row.slider("cam_distance", "Distance", "How far behind the car the camera sits")
   row.slider("cam_height", "Height", "How high above the car the camera sits")
   row.switch("cam_fit", "Fit to vehicle", "Further back and higher on a truck. The sliders are for a normal car")
-  row.slider("cam_fov", "Field of view", "Wider shows more and feels faster")
-  row.slider("cam_swing", "Swing", "How far the camera swings out in a slide")
-  row.slider("cam_lag", "Swing speed", "How quickly the camera follows a slide")
+  swing()
   row.switch("cam_reverse", "Reverse view", "The view turns round while you back up")
-  walls()
 end}
 
 PAGES.inside = {title = "In-car view", up = "camera", draw = function()
@@ -517,12 +534,12 @@ PAGES.screen = {title = "Screen", draw = function()
     SET.keep("gear_panel", style > 0)
     if style > 0 then SET.keep("panel_style", style) end
   end
-  row.switch("drift_score", "Drift score", "Cars: points for long, fast slides")
-  row.switch("balance_dial", "Balance dial", "The round dial in a wheelie, on a bike or in drag")
-  row.switch("wheelie_length", "Wheelie length", "Its metres and your best, as a wheelie ends")
   local units = row.pick("Speed in", {"km/h", "mph"}, cfg.units == "mph" and 2 or 1,
     "Everywhere the mod shows a speed")
   if units then SET.keep("units", units == 2 and "mph" or "kmh") end
+  row.switch("drift_score", "Drift score", "Cars: points for long, fast slides")
+  row.switch("balance_dial", "Balance dial", "The round dial in a wheelie, on a bike or in drag")
+  row.switch("wheelie_length", "Wheelie length", "Its metres and your best, as a wheelie ends")
   -- the pad's rumble on one row: how strong, 0 = off
   local buzz = cfg.limiter_buzz and clamp(math.floor(cfg.buzz_strength / 0.25 + 0.5) * 0.25, 0.25, 3) or 0.0
   local got, moved = row.slide("Shift rumble", buzz, 0.0, 3.0, 0.25,
@@ -565,10 +582,11 @@ local FIRST = {title = TAG, status = function()
   return status()
 end, draw = function()
   if not cfg.mod_on then return row.page("options", "Options", "Turn the mod back on here", "Mod is off", "options") end
-  row.page("cars", "Cars", "Drag racing, cut up, the key, gears, drifting", SHIFTS[cfg.manual_cars and 1 or 2], "cars")
-  row.page("bikes", "Bikes", "Wheelies, the bunny hop, the kick, gears", SHIFTS[cfg.manual_bikes and 1 or 2], "bikes")
-  for _, e in ipairs(M.extras) do row.page(e.name, e.label, e.tip, e.sum and e.sum(), e.name) end
+  row.page("cars", "Cars", "Drag racing, cut up, gears, drifting, the key", SHIFTS[cfg.manual_cars and 1 or 2], "cars")
+  row.page("bikes", "Bikes", "Wheelies, the bunny hop, cut up, gears, the kick",
+    SHIFTS[cfg.manual_bikes and 1 or 2], "bikes")
   row.page("camera", "Camera", "For cars, bikes, boats and aircraft", CAMERAS[camera()], "camera")
+  for _, e in ipairs(M.extras) do row.page(e.name, e.label, e.tip, e.sum and e.sum(), e.name) end
   row.page("screen", "Screen", "Gear panel, dials, km/h or mph, rumble",
     cfg.units == "mph" and "mph" or "km/h", "screen")
   row.page("options", "Options", "Mod on or off, buttons, reset", nil, "options")
@@ -675,7 +693,7 @@ local function show(name)
   local S = G and G.S
   local v = not name and S and S.car and C.nowOn(S.car)
   local at = v and (C.isBike(v.kind) or v.kind == "bicycle") and 2 or 1
-  for i, e in ipairs(M.extras) do if e.here and e.here() then at = 2 + i end end
+  for i, e in ipairs(M.extras) do if e.here and e.here() then at = 3 + i end end
   panel.to(cfg.mod_on and at or 1)
 end
 
@@ -732,7 +750,7 @@ function M.combo(now)
 end
 
 function M.use(gears, wheelies) G, W = gears, wheelies end
--- Another part's pages: PAGES by name, NAME the first of them (and its icon), its row between the bikes and the camera,
+-- Another part's pages: PAGES by name, NAME the first of them (and its icon), its row under the camera,
 -- in the order they are added.
 -- MORE, each may be missing: first says on which page the menu opens (nil: its own), sum what stands beside its name,
 -- here whether the player is in what it is for, status the line at the top for a vehicle of its own, camera the page

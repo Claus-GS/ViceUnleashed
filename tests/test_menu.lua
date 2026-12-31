@@ -24,7 +24,8 @@ local ALL = {{}, {"Cars >"}, {"Cars >", "Gear settings >"}, {"Cars >", "Gear set
   {"Cars >", "Drag racing >"}, {"Cars >", "Drag racing >", "Wheelie camera >"},
   {"Cars >", "Cut up >"}, {"Bikes >", "Wheelie settings >"}, {"Camera >"}, {"Camera >", "In-car view settings >"},
   {"Camera >", "In-car view settings >", "Following >"}, {"Camera >", "In-car view settings >", "Head and position >"},
-  {"Screen >"}, {"Cars >", "Key settings >"}, {"Options >"}, {"Options >", "Buttons >"},
+  {"Screen >"}, {"Cars >", "Starting the car >"}, {"Cars >", "Camera >"}, {"Bikes >", "Gears >"},
+  {"Bikes >", "Cut up >"}, {"Bikes >", "Camera >"}, {"Boats >", "Camera >"}, {"Options >"}, {"Options >", "Buttons >"},
   {"Options >", "Buttons >", "Keyboard >"}, {"Aircraft >"}, {"Aircraft >", "Aircraft camera >"},
   {"Aircraft >", "Aircraft camera >", "Cruise >"}, {"Aircraft >", "Aircraft camera >", "Landing and speed >"},
   {"Aircraft >", "Aircraft camera >", "Movement >"}, {"Camera >", "Aircraft camera >"},
@@ -35,8 +36,8 @@ local ALL = {{}, {"Cars >"}, {"Cars >", "Gear settings >"}, {"Cars >", "Gear set
 test("the first page: what he is in, the places to go and how each stands, and no more", function()
   local w = open()
   local got = table.concat(w.rows(), "|")
-  ok(got:find("Car: banshee|Cars: Manual|Bikes: Manual|Aircraft: Air camera|Boats: Airboats|Rally: 8 stages|Camera: Game's own|Screen: km/h|Options|" ..
-    "Drag racing, cut up, the key, gears, drifting", 1, true), got)
+  ok(got:find("Car: banshee|Cars: Manual|Bikes: Manual|Camera: Game's own|Aircraft: Air camera|Boats: Airboats|Rally: 8 stages|Screen: km/h|Options|" ..
+    "Drag racing, cut up, gears, drifting, the key", 1, true), got)
   eq(w.hot(), "Cars: Manual", "in a car the cursor is on Cars")
 end)
 
@@ -53,22 +54,22 @@ end)
 test("what belongs to a car is only on the Cars page, what belongs to a bike only on the Bikes page", function()
   local w = open()
   w.go("Cars >")
-  for _, s in ipairs({"Turn the key to start", "Gears", "Race mode"}) do ok(label(s), "cars: " .. s) end
+  for _, s in ipairs({"Starting the car", "Gears", "Race mode", "Camera"}) do ok(label(s), "cars: " .. s) end
   -- (the one wheelie there is a car's own: Drag racing, seen as the page opens, with no scrolling)
   ok(label("Drag racing"), "cars: Drag racing in sight")
   for _, s in ipairs({"Kick", "Wheelies", "Wheelie s", "hop", "Hop"}) do ok(not has(s), "cars: no " .. s) end
   w.go("Bikes >")
-  for _, s in ipairs({"Kick to start", "Gears", "Wheelies", "Bunny hop"}) do
+  for _, s in ipairs({"Kick to start", "Gears", "Wheelies", "Bunny hop", "Camera"}) do
     ok(w.seek(s), "bikes: " .. s)
   end
-  for _, s in ipairs({"key", "Race", "rift", "amera"}) do ok(not has(s), "bikes: no " .. s) end
+  for _, s in ipairs({"key", "Race", "rift"}) do ok(not has(s), "bikes: no " .. s) end
 end)
 
 test("the same switch on the two pages is two switches: a car's gears and a bike's", function()
   local w = open(C.with({kickstart = true}))
   w.go("Bikes >")
   ok(w.click("Kick to start"), "the kick off")
-  w.go("Bikes >")
+  w.go("Bikes >", "Gears >")
   fake.mouse_state = nil
   while not w.hot():find("^Gears") do w.key("DOWN") end
   w.key("RIGHT")
@@ -107,15 +108,15 @@ test("Back, Escape and Circle's way out: the cursor is on the row that led there
   fake.mouse_state = nil
   local foot = w.foot
   w.key("DOWN")
-  eq(foot(), "Wheelies, the bunny hop, the kick, gears", "on Bikes")
+  eq(foot(), "Wheelies, the bunny hop, cut up, gears, the kick", "on Bikes")
   w.key("RETURN")
   w.step(2, 1)
   ok(label("Bikes") and label("Kick to start"), "in")
   eq(foot(), "You hold the balance yourself, on the dial", "the cursor on its first row")
   w.key("ESCAPE")
   w.step(3, 1)
-  eq(foot(), "Wheelies, the bunny hop, the kick, gears", "out: on Bikes again")
-  w.key("DOWN", 4)
+  eq(foot(), "Wheelies, the bunny hop, cut up, gears, the kick", "out: on Bikes again")
+  w.key("DOWN")
   eq(foot(), "For cars, bikes, boats and aircraft", "and it goes on from there")
 end)
 
@@ -327,7 +328,7 @@ test("without its fonts, its pictures or rounded boxes the menu is there all the
   end
   eq(seen.Cars, 1, "in the game's letters")
   ok(seen.Close and seen["Car: banshee"], "whole")
-  w.key("DOWN", 5)
+  w.key("DOWN", 2)
   w.key("RETURN")
   w.step(3, 1)
   w.key("RIGHT")
@@ -437,4 +438,12 @@ test("a camera opened from the Camera page: Back is the Camera page again, and f
   w.key("ESCAPE", 2)
   w.step(2, 1)
   ok(label("Car camera"), table.concat(w.rows(), "|"))
+  -- from a vehicle's own page, a page further in: back the same way
+  ok(w.go("Cars >", "Camera >", "Bike camera >"), "in")
+  w.key("ESCAPE")
+  w.step(2, 1)
+  ok(label("Car camera"), "the Camera page: " .. table.concat(w.rows(), "|"))
+  w.key("ESCAPE")
+  w.step(2, 1)
+  ok(label("Drag racing") and w.hot():find("Camera", 1, true), "Cars: " .. table.concat(w.rows(), "|"))
 end)
