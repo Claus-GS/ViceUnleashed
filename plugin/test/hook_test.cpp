@@ -24,6 +24,9 @@ struct GlideSaid {
     bool lead = false, asks = false;  // the answers: there is a way in; the game may be asked
 } g_glide;
 void viceGlideSet(float seconds) { g_glide.seconds = seconds; }
+static int g_airWallsSaid = -1;
+static roomfx::Said g_airSaid;
+void viceRoomSet(bool on, const roomfx::Said& said) { g_airWallsSaid = on, g_airSaid = said; }
 void viceGlideLive(unsigned) { g_glide.lives++; }
 void viceGlideAllow(int shape, unsigned ms) { g_glide.allows++, g_glide.shape = shape, g_glide.ms = ms; }
 bool viceGlideLead(void* vehicle) { return g_glide.leads++, g_glide.vehicle = vehicle, g_glide.lead; }
@@ -907,8 +910,27 @@ static void inCarTests() {
         // how long a glide takes is the mod's word
         onSmooth("viceunleashed:smooth", "{\"s\":0.45}", nullptr);
         CHECK(std::fabs(g_glide.seconds - 0.45f) < 1e-6f, "the mod's word on how long a glide takes is passed on");
+        CHECK(g_airWallsSaid == 0, "(a mod from before the air camera kept out of the world doesn't ask for that)");
+        onSmooth("viceunleashed:smooth", "{\"s\":0.45,\"walls\":1}", nullptr);
+        CHECK(g_airWallsSaid == 1, "and whether the air camera keeps out of the world is passed on with it");
+        CHECK(std::isnan(g_airSaid.skin) && std::isnan(g_airSaid.in) && g_airSaid.kinds == 0 && g_chaseTune.plain(),
+              "with no numbers for it: every camera's are as built");
+        onSmooth("viceunleashed:smooth", "{\"s\":0.45,\"walls\":1,\"askin\":1.5,\"athin\":2,\"skin\":0.8,\"tin\":0.02,\"kinds\":4294967039}", nullptr);
+        CHECK(g_airSaid.skin == 1.5f && g_airSaid.thin == 2 && g_airSaid.in == 0.02f && std::isnan(g_airSaid.out) && g_airSaid.kinds == 4294967039.0,
+              "numbers the mod says for the air camera at walls are passed on with it");
+        CHECK(g_chaseTune.sizes().skin == 0.8f && g_chaseTune.sizes().clear == kChaseRoom.clear && g_chaseTune.pace().in == 0.02f &&
+              g_chaseTune.pace().out == roomfx::kOut && g_chaseTune.kinds() == ~0x100 && has(g_logged, "the drift camera at walls, as the mod says now: 0.80 m off"),
+              "and the drift camera's own are taken, the rest as built, and the log says so");
+        g_logged[0] = 0;
+        onSmooth("viceunleashed:smooth", "{\"s\":0.45,\"walls\":1,\"askin\":1.5,\"athin\":2,\"skin\":0.8,\"tin\":0.02,\"kinds\":4294967039}", nullptr);
+        CHECK(!g_logged[0], "said again (every two seconds): nothing more in the log");
+        onSmooth("viceunleashed:smooth", "{\"s\":0.45,\"walls\":1,\"skin\":99,\"clear\":-3,\"tout\":\"x\"}", nullptr);
+        CHECK(g_chaseTune.sizes().skin == 2 && g_chaseTune.sizes().clear == 0 && g_chaseTune.pace().out == roomfx::kOut && g_chaseTune.kinds() == -1,
+              "numbers that make no sense are held to what does; what is no number is as built");
+        onSmooth("viceunleashed:smooth", "{\"s\":0.45,\"walls\":1}", nullptr);
+        CHECK(g_chaseTune.plain() && has(g_logged, "as built again"), "no numbers any more: as built again");
         onSmooth("viceunleashed:smooth", "{}", nullptr);
-        CHECK(g_glide.seconds == 0, "none: off");
+        CHECK(g_glide.seconds == 0 && g_airWallsSaid == 0, "none: off");
         g_glide = GlideSaid();
         // (as the tests below have it: in the car, in first person)
         neck("{\"in\":1,\"look\":1}");
@@ -1013,6 +1035,61 @@ static float lensOf(float fov) {  // the game stores a field of view: what ends 
     float got;
     memcpy(&got, g_frame + 0x50, 4);
     return got;
+}
+
+// ---- the world for the camera that keeps out of it: boxes along the axes, ViceHook's raycast over them, and the two
+// natives that say what an entity is (500: a vehicle, 600: a person, anything else: a thing)
+struct Solid {
+    float lo[3], hi[3];
+    Ent who;
+    bool there;
+    bool plant = false;  // met only by a ray that asks for the game's bit 256 as well
+};
+static std::vector<Solid> g_solids;
+static int g_rays, g_rayAnswer = 1;  // rays so far; -1: the game doesn't run them
+static int g_rayKinds, g_raysOfAll, g_raysOfSome;  // the kinds the last ray asked for; rays that asked for all, for fewer
+static Ent g_rayIgnored;
+static int fakeRaycast(const Vector3* from, const Vector3* to, int flags, Ent ignore, int options, RayHit* hit) {
+    g_rays++, g_rayIgnored = ignore, g_rayKinds = flags;
+    (flags == -1 ? g_raysOfAll : g_raysOfSome)++;
+    if (g_rayAnswer < 0 || options != 4) return -1;
+    const float f[3] = {from->x, from->y, from->z}, v[3] = {to->x - from->x, to->y - from->y, to->z - from->z};
+    float nearest = 2;
+    const Solid* met = nullptr;
+    for (const Solid& b : g_solids) {
+        if (!b.there || (b.plant && !(flags & 0x100))) continue;
+        float t0 = 0, t1 = 1;
+        bool inside = true, miss = false;
+        for (int i = 0; i < 3; i++) {
+            if (f[i] < b.lo[i] || f[i] > b.hi[i]) inside = false;
+            if (std::fabs(v[i]) < 1e-9f) {
+                if (f[i] < b.lo[i] || f[i] > b.hi[i]) miss = true;
+                continue;
+            }
+            float x = (b.lo[i] - f[i]) / v[i], y = (b.hi[i] - f[i]) / v[i];
+            if (x > y) std::swap(x, y);
+            t0 = std::max(t0, x), t1 = std::min(t1, y);
+        }
+        if (inside || miss || t0 > t1 || t0 >= nearest) continue;
+        nearest = t0, met = &b;
+    }
+    if (!met) return 0;
+    hit->pos = {f[0] + v[0] * nearest, f[1] + v[1] * nearest, f[2] + v[2] * nearest, 0};
+    hit->entity = met->who;
+    return 1;
+}
+static uint64_t g_nativeId, g_nativeArgs[8], g_nativeOut[4];
+static int g_nativeArgc, g_nativeCalls;
+static void fakeInit(uint64_t id) { g_nativeId = id, g_nativeArgc = 0; }
+static void fakePush(uint64_t v) {
+    if (g_nativeArgc < 8) g_nativeArgs[g_nativeArgc++] = v;
+}
+static uint64_t* fakeCall() {
+    g_nativeCalls++;
+    g_nativeOut[0] = 0xAAAAAAAA00000000ull;  // (a BOOL is the low half; the rest is what was there)
+    if (g_nativeId == 0xA03313B33C26950Bull && g_nativeArgs[0] == 500) g_nativeOut[0] |= 1;
+    if (g_nativeId == 0xD225B15A307E896Eull && g_nativeArgs[0] == 600) g_nativeOut[0] |= 1;
+    return g_nativeOut;
 }
 
 static void chaseTests() {
@@ -1916,6 +1993,182 @@ static void chaseTests() {
         g_testNow += 3100;
         for (int i = 0; i < 130; i++) drive(1), spentTick(g_testNow);
         CHECK(g_spentSaid == said, "the meter gone for three seconds: nothing more is said");
+    }
+    // ---- the camera keeps out of the world (roomfx.h; room_test.cpp has the rule itself)
+    {
+        pRaycast = fakeRaycast, pInit = fakeInit, pPush = fakePush, pCall = fakeCall;
+        g_solids.clear();
+        d.head = 0;  // (the nose along +y: the camera is 5.5 m behind at -y, 1.6 m up, and looks at the car's middle 0.7 up)
+        const char* const kWalls = ",\"walls\":1,\"top\":0.9";
+        const auto go = [&](int frames, const char* more, double v = 0) {
+            for (int i = 0; i < frames; i++) chaseYaw(noseYaw(d), 0, more), frame(v);
+        };
+        const auto solid = [&](float x0, float y0, float z0, float x1, float y1, float z1, Ent who = Ent{}) {
+            g_solids.push_back({{float(d.x) + x0, float(d.y) + y0, float(d.z) + z0},
+                                {float(d.x) + x1, float(d.y) + y1, float(d.z) + z1}, who, true});
+        };
+        sayHello();
+        CHECK(has(g_helloJson, "\"walls\":true"), "the hello says the camera can keep out of the world");
+        go(60, "");
+        const Pose plain = followPose();
+        g_rays = 0;
+        go(60, "");
+        CHECK(g_rays == 0 && same(plain, followPose()), "not asked for: no ray is cast, and the camera is where it was");
+        // asked for, with nothing in the way
+        go(120, kWalls);
+        CHECK(g_rays > 0 && g_rayIgnored == car, "asked for: the script's thread looks along the arm, through his own car");
+        CHECK(same(plain, followPose()), "the open road: the camera is where the rule has it, to the last bit");
+        g_rays = 0;
+        go(120, kWalls);
+        CHECK(g_rays <= 30 * 2 + 8, "standing: a look on every fourth tick, about two rays each");
+        g_rays = 0;
+        go(120, kWalls, 20);
+        CHECK(g_rays >= 240 && g_rays <= 240 + 24, "driving: a look on every tick, a little over two rays each");
+        go(30, kWalls);
+        const Pose open = followPose();  // (he drove on: the rule's own place here)
+        go(30, "");
+        CHECK(same(open, followPose()), "(the same place with the look for walls off)");
+        go(30, kWalls);
+        // a wall 3 m behind the car
+        solid(-50, -60, -5, 50, -3, 60);
+        float most = 0, was = fromCar().y;
+        for (int i = 0; i < 90; i++) {
+            go(1, kWalls);
+            most = std::max(most, std::fabs(fromCar().y - was)), was = fromCar().y;
+        }
+        neckfx::Vec at = fromCar();
+        Pose in = followPose();
+        CHECK(std::fabs(at.y + 2.65f) < 0.02f && std::fabs(at.x) < 0.01f && std::fabs(at.z - 1.6f) < 0.01f,
+              "a wall 3 m behind the car: the camera is 0.35 m in front of it, at its own height");
+        CHECK(most < 0.7f, "it came in over a few frames, not in one");
+        CHECK(in.forward.z < -0.2f && in.forward.z > -0.3f && std::fabs(in.forward.x) < 0.01f && std::fabs(in.right.z) < 0.001f,
+              "it looks on past the car's middle, a little further down, level");
+        // a wall right behind the car's middle: over the roof, and not looking straight down
+        g_solids.clear();
+        solid(-50, -60, -5, 50, -0.2f, 60);
+        go(120, kWalls);
+        at = fromCar(), in = followPose();
+        CHECK(std::fabs(at.y) < 0.02f && std::fabs(at.z - 1.6f) < 0.01f && in.forward.z > -0.6f && in.forward.y > 0.8f,
+              "a wall at the car's middle: the camera is over the roof and looks ahead");
+        // the wall goes
+        g_solids.clear();
+        most = 0, was = fromCar().y;
+        for (int i = 0; i < 240; i++) {
+            go(1, kWalls);
+            most = std::max(most, std::fabs(fromCar().y - was)), was = fromCar().y;
+        }
+        CHECK(same(open, followPose()), "the wall gone: back where the rule has it, to the last bit");
+        CHECK(most < 0.2f, "and it went out gently");
+        // people, a post, another car
+        solid(-0.3f, -3.3f, -1, 0.3f, -2.7f, 2.5f, Ent{600, 1});
+        g_nativeCalls = 0;
+        go(120, kWalls);
+        CHECK(same(open, followPose()) && g_nativeCalls > 0, "a person in the arm's way: the camera stays");
+        CHECK(g_nativeCalls <= 2 * 120 / 60 + 6, "(what he is was asked of the game once every two seconds)");
+        g_solids.clear();
+        solid(-0.15f, -3.15f, -5, 0.15f, -2.85f, 9);
+        go(120, kWalls);
+        CHECK(same(open, followPose()), "a lamp post in the arm's way: the camera stays");
+        g_solids.clear();
+        solid(-1.2f, -9, -1, 1.2f, -3, 2.5f, Ent{500, 1});
+        go(120, kWalls);
+        CHECK(std::fabs(fromCar().y + 2.65f) < 0.02f, "a bus that stays behind him: the camera comes in front of it");
+        // a low ceiling
+        g_solids.clear();
+        solid(-50, -50, 1.3f, 50, 50, 5);
+        go(160, kWalls);
+        at = fromCar();
+        CHECK(std::fabs(at.z - 0.85f) < 0.02f && std::fabs(at.y + 5.5f) < 0.02f, "a ceiling under the camera's height: the camera is under it, as far back as ever");
+        // the game doesn't run the rays
+        g_rayAnswer = -1;
+        go(240, kWalls);
+        CHECK(std::fabs(fromCar().z - 0.85f) < 0.02f, "rays that stop running: what was known stands");
+        g_solids.clear();
+        g_rayAnswer = 1;
+        go(240, kWalls);
+        CHECK(same(open, followPose()), "(and the open road again)");
+        // switched off with a wall there: out again
+        solid(-50, -60, -5, 50, -3, 60);
+        go(120, kWalls);
+        go(240, "");
+        CHECK(same(open, followPose()), "switched off in the menu with a wall there: the camera goes back out to where the rule has it");
+        go(120, kWalls);
+        // parked at that wall, out of the car, and driving again where nothing is: what the script found last was for
+        // the drive before, and the camera doesn't set off for it
+        {
+            const bool wasIn = !g_chaser.fit.whole();
+            tick();  // (the script's last look comes after the camera's last frame: it has seen that arm already)
+            for (int i = 0; i < 30; i++) tick(false), finalizeAt(kFollowCallA);
+            g_solids.clear();
+            bool whole = true;
+            for (int i = 0; i < 40; i++) go(1, kWalls), whole = whole && g_chaser.fit.whole();
+            CHECK(wasIn && whole, "out of the car at a wall, and driving again where nothing is: the camera doesn't come in for where it was");
+            go(120, kWalls);
+            CHECK(same(open, followPose()), "(the rule's own place again, to the last bit)");
+            solid(-50, -60, -5, 50, -3, 60);
+            go(120, kWalls);
+            CHECK(!g_chaser.fit.whole() && std::fabs(fromCar().y + 2.65f) < 0.02f, "(and it comes in for a wall that is there now)");
+        }
+        // the log, as he gets out
+        g_logged[0] = 0;
+        tick(false);
+        CHECK(has(g_logged, "the drift camera and the world: ") && has(g_logged, " looks of ") && has(g_logged, "the map ") &&
+              has(g_logged, "the camera was in on "), "getting out: the log says what was in the way and what it cost");
+        printf("     %s", strstr(g_logged, "the drift camera and the world"));
+        for (int i = 0; i < 20; i++) tick();
+        // a hedge 3 m behind the car. Which of the game's kinds of thing a ray meets isn't measured in this game, so
+        // every kind is asked for and the hedge is a wall like any other; but the log learns what it is
+        g_solids.clear();
+        go(240, kWalls);
+        g_solids.push_back({{float(d.x) - 50, float(d.y) - 60, float(d.z) - 5}, {float(d.x) + 50, float(d.y) - 3, float(d.z) + 60}, Ent{}, true, true});
+        g_raysOfAll = g_raysOfSome = 0;
+        go(240, kWalls);
+        CHECK(std::fabs(fromCar().y + 2.65f) < 0.02f && g_raysOfAll > 100, "a hedge behind the car, every kind of thing asked for: the camera comes in for it");
+        CHECK(g_raysOfSome > 0 && g_raysOfSome <= g_raysOfAll / 8 + 1 && g_rayIgnored == car,
+              "every eighth ray that met the map is cast once more without the plants' bit");
+        g_logged[0] = 0;
+        tick(false);
+        {
+            unsigned tried = 0, past = 0;
+            const char* at = strstr(g_logged, "; of ");
+            CHECK(at && sscanf(at, "; of %u rays that met the map and were cast again without the game's bit 256 (the plants, in the games before), %u went on past it", &tried, &past) == 2 &&
+                  tried > 0 && past == tried, "and the log says that those went on past it: it is a plant");
+        }
+        for (int i = 0; i < 20; i++) tick();
+        // so the mod can leave the plants out, while the game runs
+        onSmooth("viceunleashed:smooth", "{\"s\":0.45,\"walls\":1,\"kinds\":4294967039}", nullptr);
+        g_raysOfAll = g_raysOfSome = 0;
+        go(300, kWalls);
+        CHECK(same(open, followPose()) && g_raysOfAll == 0 && g_raysOfSome > 0 && g_rayKinds == ~0x100,
+              "the mod leaves the plants' bit out: the camera goes through the hedge, and no ray is cast twice");
+        g_solids.clear();
+        solid(-50, -60, -5, 50, -3, 60);
+        go(120, kWalls);
+        CHECK(std::fabs(fromCar().y + 2.65f) < 0.02f, "(a wall is still a wall)");
+        // and say how far the camera stays off a wall, and how fast it goes
+        onSmooth("viceunleashed:smooth", "{\"s\":0.45,\"walls\":1,\"skin\":0.8}", nullptr);
+        go(120, kWalls);
+        CHECK(std::fabs(fromCar().y + 2.2f) < 0.02f && g_rayKinds == -1, "the mod says 0.8 m off a wall: the camera is 0.8 m in front of it");
+        g_solids.clear();
+        onSmooth("viceunleashed:smooth", "{\"s\":0.45,\"walls\":1,\"thold\":0,\"tout\":0.2}", nullptr);
+        int frames = 0;
+        while (!g_chaser.fit.whole() && frames < 400) go(1, kWalls), frames++;
+        CHECK(frames > 5 && frames < 40, "the mod says no wait and 0.2 s out: the camera is out again a moment after the wall went");
+        printf("     (%d frames)\n", frames);
+        onSmooth("viceunleashed:smooth", "{\"s\":0.45,\"walls\":1}", nullptr);
+        go(60, kWalls);
+        CHECK(same(open, followPose()) && g_chaseTune.plain(), "(and as built again)");
+        tick(false);
+        for (int i = 0; i < 20; i++) tick();
+        // a ViceHook without a ray
+        pRaycast = nullptr;
+        g_solids.clear();
+        solid(-50, -60, -5, 50, -3, 60);
+        sayHello();
+        go(240, kWalls);
+        CHECK(has(g_helloJson, "\"walls\":false") && same(open, followPose()), "a ViceHook without a ray: the hello says so, and the camera is the rule's");
+        g_solids.clear();
+        pInit = nullptr, pPush = nullptr, pCall = nullptr;
     }
     // a reload: everything as the game had it
     onUnload();

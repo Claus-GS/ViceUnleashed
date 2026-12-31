@@ -188,6 +188,25 @@ return {
                              -- glide into each other: drift camera, seat, hood, bumper, bow, the aircraft's first
                              -- person, and the game's own as you get out. Into first person the camera goes to your
                              -- eyes first. 0: a cut, as before. Needs ViceUnleashed.asi and game build 1.0.2.1
+  cam_walls = true,          -- avoid walls: the drift camera (the bike's, the boat's and the drag wheelie's too) and
+                             -- the air camera keep out of walls, the ground, roofs and big things. A wall behind you
+                             -- slides the camera forward at its own height, a low ceiling brings it down, a wall
+                             -- beside it nudges it away. Lamp posts and people don't move it. false: wherever its
+                             -- place is, as before. Needs ViceUnleashed.asi and ViceHook 0.32 or newer
+  cam_walls_tune = {},       -- numbers for Avoid walls, for tuning it while the game runs: save this file and they
+                             -- are in. What isn't named stays as built in. Metres and seconds:
+                             --   skin = 0.35    the drift camera stays this far off what is in its way
+                             --   clear = 0.45   and off what is beside it, over it and under it (0: not looked for)
+                             --   thin = 0.6     what ends within this to both sides is a post, and is looked
+                             --                  past (0: nothing is)
+                             --   askin = 0.6, athin = 1     the first and the last of those for the air camera
+                             --   tin = 0.06     seconds the camera takes to come in for a wall
+                             --   thold = 0.25, tout = 0.9   it waits this long once the wall is gone, then takes this
+                             --                  long to go out again
+                             --   kinds = 0      which kinds of thing count, as the game's own number for its rays
+                             --                  (0: all). 4294967039 leaves out bit 256: the plants, in the games
+                             --                  before this one. ViceHook.log says whether that holds here
+                             -- Example: cam_walls_tune = {skin = 0.5, tout = 0.6},
 
   -- ==== THE IN-CAR VIEW (cars only) =================================================================================
   -- In-car view (also in the menu, on its own page): the game's own first person while you drive a car, with your

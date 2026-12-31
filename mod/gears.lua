@@ -293,6 +293,15 @@ local function camH()
   if S.class == "bike" then return cfg.bike_cam_height + RIDE - (S.ride or RIDE) end
   return HAND.fitUp(HAND.dragMix(cfg.cam_height, cfg.drag_cam_height) + RIDE) - (S.ride or RIDE)
 end
+-- How high the vehicle's top is over its middle, for the camera that keeps out of the world: with a wall behind the
+-- car the camera slides in over the roof, not into it. A car's is its box's, a boat's without its mast, a bike's is
+-- its rider's head. 0: not known, and the plugin takes a guess of its own.
+HAND.BIKE_TOP = 1.05
+function HAND.camTop()
+  if S.class == "bike" then return HAND.BIKE_TOP end
+  if S.class == "boat" then return S.box and HAND.boatTop() or 0 end
+  return S.box and clamp(S.box.top, 0.3, 12) or 0
+end
 local function aimAt()
   if S.class == "boat" then return {x = 0, y = 0, z = HAND.BOAT.AIM} end
   return {x = 0, y = 0, z = HAND.fitUp(0.7 + RIDE) - (S.ride or RIDE)}
@@ -754,7 +763,7 @@ end
 HAND.ONE = {WAIT = 2000, GAP = 400,
   -- what of the word to the plugin stays as it is from frame to frame
   STAY = {"looks", "glide", "dist", "height", "aim", "fov", "swing", "lag", "ease", "far", "dead", "din", "still",
-    "quiet", "turn", "dslide", "straight", "doff", "heave"}}
+    "quiet", "turn", "dslide", "straight", "doff", "heave", "walls", "top"}}
 function HAND.oneOk() return C.pluginInfo ~= nil and C.pluginInfo.rule == true end
 -- Why the drift camera isn't placed: in a few words for the menu, and in full for the log. Nothing when it is
 -- placed, or when nothing is known against it yet.
@@ -818,6 +827,9 @@ function HAND.one(now, sw, snap)
   -- (a boat rides up and down the waves: the plugin keeps the camera's own height steady against that, over so many
   -- seconds. A plugin that doesn't know the word places the camera all the same, and it rides along)
   m.heave = S.class == "boat" and cfg.boat_cam_steady / 100 * HAND.BOAT.HEAVE or 0
+  -- (the camera keeps out of the world, claus, Dec 30: "implement something so the camera doesn't clip with the
+  -- objects around the world": the plugin's to do, with the game's own rays. Its arm begins over the vehicle's top)
+  m.walls, m.top = cfg.cam_walls and 1 or 0, HAND.camTop()
   m.aim, m.fov = aimAt().z, cfg.cam_fov
   m.gx, m.gy, m.tvx, m.tvy = G and G.x or 0, G and G.y or 0, S.tvx or 0, S.tvy or 0
   -- the rule's numbers, as they are now (chasefx.h has the same ones as built)
@@ -3708,13 +3720,26 @@ end
 -- (ViceFlight.cpp, glidefx.h). This side says how long a glide takes: when that changes, when a plugin says hello,
 -- and every two seconds besides (settings are put back without a word when the menu is closed with the pad). With
 -- the mod switched off it is 0: nothing is looked at.
-HAND.SMOOTH = {EVERY = 2000}
+-- With it go the numbers of the camera that keeps out of the world, when config.lua has any (cam_walls_tune): the
+-- plugin's own are guesses until the camera has been seen at walls in the game, and a plugin's numbers can only be
+-- changed by starting the game again. These can be changed while it runs: the file is read again when it is saved.
+HAND.SMOOTH = {EVERY = 2000,
+  TUNE = {"skin", "clear", "thin", "askin", "athin", "tin", "tout", "thold", "kinds"}}
 function HAND.smoothTick(now)
   local M_ = HAND.SMOOTH
   local s = cfg.mod_on and tonumber(cfg.cam_smooth) or 0
-  if s == M_.sent and now - (M_.at or -1e9) < M_.EVERY then return end
-  M_.sent, M_.at = s, now
-  vh.emit(C.EV .. "smooth", {s = s})
+  -- (and whether the air camera keeps out of the world, cam_walls: the drift camera's own word says it for that one)
+  local walls = cfg.mod_on and cfg.cam_walls and 1 or 0
+  if s == M_.sent and walls == M_.walls and now - (M_.at or -1e9) < M_.EVERY then return end
+  M_.sent, M_.walls, M_.at = s, walls, now
+  local word = {s = s, walls = walls}
+  local tune = cfg.cam_walls_tune
+  for i = 1, #M_.TUNE do
+    local k = M_.TUNE[i]
+    local v = tune[k]
+    if type(v) == "number" and v == v then word[k] = v end
+  end
+  vh.emit(C.EV .. "smooth", word)
 end
 function M.frame(now)
   local dt = frameClock(now)

@@ -155,6 +155,19 @@ static void* viewState() { return g_view; }
 static void handOffLooks() { memcpy(g_image + kHandOff, kHandOffHead, sizeof(kHandOffHead)); }
 static void handOffRuns() { longJump(g_image + kHandOff, reinterpret_cast<const void*>(&seenByGame)); }
 
+// The world for the air camera that keeps out of it: one wall, everything at x under g_wallX (none: not a number)
+static float g_wallX = std::nanf("");
+static int g_rays, g_rayKinds;  // rays so far, and which of the game's kinds of thing the last one asked for
+static Ent g_rayIgnored;
+static int fakeRaycast(const Vector3* from, const Vector3* to, int flags, Ent ignore, int options, RayHit* hit) {
+    g_rays++, g_rayIgnored = ignore, g_rayKinds = flags;
+    if (options != 4) return -1;
+    if (!(from->x > g_wallX && to->x < g_wallX)) return 0;
+    const float t = (from->x - g_wallX) / (from->x - to->x);
+    hit->pos = {g_wallX, from->y + (to->y - from->y) * t, from->z + (to->z - from->z) * t, 0};
+    return 1;
+}
+
 // ---- a flight past the plugin
 
 struct Craft {
@@ -533,6 +546,116 @@ int main() {
         c.fly(3, 28);
     }
 
+    // ---- the air camera keeps out of the world (roomfx.h; plugin/test/room_test.cpp has the rule itself)
+    {
+        const auto shown = [] {
+            Pose p;
+            return memcpy(&p, g_frame, sizeof(p)), p;
+        };
+        const auto camX = [&] { return double(shown().at.x) + 32.0 * shown().at.sx; };
+        pRaycast = fakeRaycast;
+        c.fly(6, 0);  // (hovering, so that a wall stays where it is behind him)
+        const Pose open = shown();
+        const airfx::Picture before = c.shows();
+        g_rays = 0;
+        c.fly(1, 0);
+        CHECK(g_rays == 0 && memcmp(&open, g_frame, sizeof(open)) == 0, "the mod didn't ask for it: no ray, and the camera is where it was");
+        viceRoomSet(true, {});
+        c.fly(2, 0);
+        CHECK(g_rays >= 9 && g_rays <= 11 && g_rayIgnored.a == 77, "asked for: hovering, a look every 0.2 s (the script's ticks here are 0.1 s apart), one ray, through his own aircraft (%d in 2 s)", g_rays);
+        CHECK(memcmp(&open, g_frame, sizeof(open)) == 0, "the open sky: the camera is where the rule has it, to the last bit");
+        // a wall half way between the aircraft and its camera
+        const double back = c.x - camX();
+        g_wallX = float(c.x - back / 2);
+        float most = 0;
+        double was = camX();
+        for (int i = 0; i < 120; i++) {
+            c.frame(0);
+            most = std::max(most, float(std::fabs(camX() - was))), was = camX();
+        }
+        const airfx::Picture in = c.shows();
+        const Pose close = shown();
+        CHECK(camX() > double(g_wallX) + 0.4 && camX() < double(g_wallX) + 0.7, "a wall half way to the camera (%.1f m behind him): the camera is %.2f m in front of it",
+              back / 2, camX() - double(g_wallX));
+        CHECK(near_(in.below, before.below, 0.002f) && near_(in.side, before.side, 0.002f) && near_(in.pitch, before.pitch, 0.002f) &&
+              in.dist < before.dist * 0.56f && in.dist > before.dist * 0.4f, "along the same line: the aircraft is where it was in the picture, nearer (%.1f m for %.1f)",
+              in.dist, before.dist);
+        CHECK(memcmp(&close.right, &open.right, sizeof(Axis) * 3) == 0, "and the view looks the same way");
+        CHECK(most < back * 0.25, "it came in over a few frames (%.2f m in one at the most)", most);
+        CHECK(scriptTick(g_testNow) == 0 && g_rayKinds == -1, "with something in the way the script looks on every tick, for every kind of thing");
+        // numbers the mod says while the game runs, for tuning: how far off a wall, and which kinds of thing a ray meets
+        {
+            roomfx::Said said;
+            said.skin = 1.5f, said.kinds = 4294967039.0;
+            g_logged.clear();
+            viceRoomSet(true, said);
+            c.fly(2, 0);
+            // (off the wall along the camera's own line, which slopes: 0.73 of that straight out from it)
+            CHECK(camX() > double(g_wallX) + 1.0 && camX() < double(g_wallX) + 1.2 && g_rayKinds == ~0x100 && has(g_logged, "the air camera at walls, as the mod says now: 1.50 m off"),
+                  "the mod says 1.5 m off a wall, and no plants: the camera is %.2f m in front of it, and the rays leave the game's bit 256 out", camX() - double(g_wallX));
+            g_logged.clear();
+            viceRoomSet(true, said);
+            CHECK(g_logged.empty(), "(said again: nothing more in the log)");
+            viceRoomSet(true, {});
+            c.fly(2, 0);
+            CHECK(camX() > double(g_wallX) + 0.4 && camX() < double(g_wallX) + 0.7 && g_rayKinds == -1 && has(g_logged, "as built again"), "no numbers any more: as built again");
+        }
+        g_wallX = std::nanf("");
+        c.fly(4, 0);
+        CHECK(memcmp(&open, g_frame, sizeof(open)) == 0, "the wall gone: back where the rule has it, to the last bit");
+        CHECK(scriptTick(g_testNow) == 50, "(and a look twenty times a second again)");
+        // switched off with a wall there
+        g_wallX = float(c.x - back / 2);
+        c.fly(2, 0);
+        viceRoomSet(false, {});
+        g_rays = 0;
+        c.fly(4, 0);
+        CHECK(g_rays == 0 && memcmp(&open, g_frame, sizeof(open)) == 0, "switched off with the wall there: no ray, and the camera goes back out");
+        // into first person with the camera in at a wall, and out of it again where nothing is: what the script found
+        // last was for where the camera was then, and it doesn't set off for it
+        {
+            viceRoomSet(true, {});
+            c.fly(2, 0);
+            const bool wasIn = !g_flyer.fit.whole();
+            const int32_t firstPerson = 2, third = 0;
+            memcpy(g_view + kViewMode, &firstPerson, 4);
+            c.fly(2, 0);
+            const bool out = g_flyer.fit.whole() && g_lastWhy == FIRST_PERSON;
+            g_wallX = std::nanf("");
+            memcpy(g_view + kViewMode, &third, 4);
+            bool whole = true;
+            for (int i = 0; i < 30; i++) c.frame(0), whole = whole && g_flyer.fit.whole();
+            CHECK(wasIn && out && whole && g_lastWhy == PLACED, "first person and back, the wall gone meanwhile: the camera doesn't come in for where it was");
+            c.fly(4, 0);
+            g_wallX = float(c.x - back / 2);
+            c.fly(2, 0);
+            CHECK(!g_flyer.fit.whole(), "(and it comes in for a wall that is there now)");
+            g_wallX = std::nanf("");
+            c.fly(4, 0);
+            CHECK(memcmp(&open, g_frame, sizeof(open)) == 0, "(the open sky again, to the last bit)");
+            viceRoomSet(false, {});
+            c.fly(1, 0);
+        }
+        // the log, as he lands
+        viceRoomSet(true, {});
+        c.fly(2, 0);
+        g_logged.clear();
+        g_flies = false;
+        c.frame(0), c.frame(0), c.frame(0), c.frame(0), c.frame(0), c.frame(0), c.frame(0);
+        CHECK(has(g_logged, "the air camera and the world: ") && has(g_logged, "the map ") && has(g_logged, "the camera was in on "),
+              "landed: the log says what was in the way and what it cost");
+        printf("     %s", g_logged.substr(g_logged.find("the air camera and the world")).c_str());
+        g_flies = true, g_wallX = std::nanf("");
+        // flying on: a look on every tick of the script's
+        c.fly(1, 28);
+        g_rays = 0;
+        c.fly(2, 28);
+        CHECK(g_rays >= 19 && g_rays <= 21, "flying: a look on each of the script's ticks, one ray each (%d in 2 s)", g_rays);
+        viceRoomSet(false, {});
+        pRaycast = nullptr;
+        c.fly(3, 28);
+    }
+
     // ---- what a frame costs
     {
         // (the quickest of a few goes: a busy machine's pauses are not the camera's)
@@ -711,6 +834,32 @@ int main() {
             s.live = true;
             for (int i = 0; i < 10; i++) s.frame();
             CHECK(counted > 0 && g_glideBegun.load() == counted, "driving again: the glides so far are still counted (for the log), %u of them", counted);
+        }
+
+        // a slow glide, the slider at its most, over a long way: 2.25 s. He is out of the car on its first frame, so
+        // the two seconds run out with the picture still on its way: it goes on to its end
+        {
+            viceGlideSet(1.5f);
+            viceGlideAllow(VICE_GLIDE_EVEN, 400);
+            s.x += 20, s.frame();
+            s.live = false;
+            float most = 0, last = s.off(), late = 0;
+            int frames = 0;
+            for (; frames < 400 && !s.untouched(); frames++) {
+                s.frame();
+                most = std::max(most, std::fabs(s.off() - last)), last = s.off();
+                if (frames == 124) late = s.off();
+            }
+            CHECK(frames > 125 && frames < 140 && late > 0.05f && most < 0.3f && s.untouched(),
+                  "a slow glide goes on past the two seconds, to its end: %.2f s, still %.2f m to go after 2.08 s, never more than %.2f m in a frame",
+                  frames / 60.0, late, most);
+            const uint32_t seen = g_glideFrames.load();
+            for (int i = 0; i < 60; i++) s.frame();
+            CHECK(g_glideFrames.load() - seen <= 1 && !g_glideOn.load(), "and once it is over the frames aren't looked at any more");
+            viceGlideSet(0.45f);
+            s.live = true;
+            for (int i = 0; i < 10; i++) s.frame();
+            CHECK(s.untouched(), "(driving again, at the usual length)");
         }
 
         // ---- the way into first person: the picture sets off for his eyes, and the script is told when to ask the game

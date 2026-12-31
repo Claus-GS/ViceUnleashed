@@ -22,6 +22,17 @@
   what you drove. On the way into first person the camera moves in to your head first and then switches, so you never see
   yourself without one. **Camera, Smooth switching** sets how long it takes. 0 is a cut, as before. Every view looks as it
   did once the glide is over.
+- **The cameras keep out of the world.** The drift camera, the bike and boat cameras, the drag wheelie camera and the
+  aircraft camera no longer go through walls, roofs or the ground. With a wall behind you the camera slides forward at
+  its own height and ends over the roof, never inside the car. Under a low ceiling it comes down. A wall right beside
+  it nudges it away. Lamp posts, signs and people don't move it, and another vehicle only once it stays behind you.
+  The aircraft camera comes in along its own line, so the aircraft stays where it is in the picture. It goes in quickly
+  and back out gently. **Camera, Drift camera settings, Avoid walls** switches it off. Needs ViceHook 0.32 or newer.
+  How far it stays off things, how fast it moves and which kinds of thing count can be changed while the game runs:
+  `cam_walls_tune` in `config.lua`. The log says what was in the camera's way, and whether a hedge is a plant to the
+  game.
+- **A slow glide runs to its end.** With Smooth switching near its most, a glide that began as you got out stopped
+  short after two seconds. It goes on now.
 - The next in-car view is there with the press of R1 + R3, not a moment later.
 - The first page of the menu says **Boats** now, with Motorboats and Airboats in it. The airboat is as it was.
 

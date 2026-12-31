@@ -68,6 +68,7 @@
 #include "chasefx.h"
 #include "flight/ViceFlight.h"
 #include "neckfx.h"
+#include "roomfx.h"
 #include "version.h"
 
 namespace {
@@ -104,6 +105,10 @@ using HookInstallFn = int (*)(HMODULE, void*, void*, void**, const void*, int);
 using HookRemoveFn = BOOL (*)(int);
 using GameVersionFn = uint32_t (*)();
 using GameBuildNameFn = int (*)(char*, int);
+struct Vector3 { float x, y, z, w; };
+struct RayHit { Vector3 pos, normal; Ent entity; };  // ViceHook's VhRayHit
+static_assert(sizeof(RayHit) == 48, "as ViceHook has it");
+using RaycastFn = int (*)(const Vector3*, const Vector3*, int, Ent, int, RayHit*);
 
 ScriptRegisterFn pScriptRegister;
 ScriptUnregisterFn pScriptUnregister;
@@ -126,6 +131,7 @@ HookInstallFn pHookInstall;
 HookRemoveFn pHookRemove;
 GameVersionFn pGameVersion;
 GameBuildNameFn pGameBuildName;
+RaycastFn pRaycast;  // (since ViceHook 0.32.0; null: the drift camera doesn't look for walls)
 
 HMODULE g_module;
 constexpr uint32_t kSpeedCap = 0x03F0E258u;  // VH_HANDLING_SPEED_CAP (ViceHook 0.24.0)
@@ -1440,6 +1446,10 @@ struct ChaseView {  // the mod's word
     float look = 0, looks = 0, tvx = 0, tvy = 0;  // (looks: seconds the view takes to swing round to a look; 0: a cut)
     float glide = 0;  // seconds the distance and the height take to get to what is asked for (0: there at once)
     float heave = 0;  // seconds the camera takes to follow the vehicle's own height: a boat on waves (0: it rides along)
+    // The camera keeps out of the world (roomfx.h): wanted, and how high the vehicle's top is over its middle (0: not
+    // said; for the arm, which begins over the roof)
+    bool walls = false;
+    float top = 0;
     int anew = 0;
     uint32_t ms = 0;  // the game's time when it came
 };
@@ -1476,7 +1486,34 @@ struct Chaser {  // (the thread the game works its camera out on)
     Packed was{};
     int anew = -1;
     float nose = 0;
+    roomfx::Fit fit;  // the camera brought in for what is in its way
+    uint32_t rigs = 0;
 } g_chaser;
+
+// The camera keeps out of the world (roomfx.h). His word, Dec 30, 9:08 PM: "just implement something so the camera
+// doesn't clip with the objects around the world. Let's fix that. Spend some time on it." The drift camera (the
+// bike's, the boat's and the drag wheelie's are the same one) was put where its rule said, wall or no wall.
+// The camera's thread says the arm it wants on every frame (g_rig: from the point looked at, inside the vehicle, up to
+// over the roof, and from there to the camera's place); the script's thread, the only one that may ask the game for a
+// ray, looks along it on each of its ticks (roomTick) and says what is free (g_room); the camera's thread brings the
+// camera in by that, quickly in and gently out. With nothing in the way the place is the rule's own to the last bit.
+constexpr float kOverRoof = 0.3f;   // metres over the vehicle's top the arm begins
+constexpr float kRoofGuess = 0.5f;  // metres over the point looked at the top is taken to be, when the mod doesn't say
+constexpr float kRootLeast = 0.3f;  // metres over the vehicle's middle the mast begins at the least (a car on its roof)
+constexpr float kLookPast = 2.f;    // metres past the car's middle the view looks on to, as the camera comes in
+constexpr roomfx::Sizes kChaseRoom{0.35f, 0.45f, 0.6f};
+roomfx::Tune g_chaseTune{kChaseRoom};  // (those, and how fast it comes in and goes out, unless the mod says others)
+roomfx::Rig g_rig;
+roomfx::Room g_room;
+std::atomic_flag g_rigLock = ATOMIC_FLAG_INIT, g_roomLock = ATOMIC_FLAG_INIT;
+std::atomic<uint32_t> g_roomFrames{0}, g_roomIn{0};  // for the log: frames placed with the look on; with the camera in
+std::atomic<float> g_roomLeast{1.f};                 // and the least of its arm it had
+roomfx::Room room() {
+    while (g_roomLock.test_and_set(std::memory_order_acquire)) {}
+    const roomfx::Room r = g_room;
+    g_roomLock.clear(std::memory_order_release);
+    return r;
+}
 
 ChaseView chaseView() {
     while (g_chaseLock.test_and_set(std::memory_order_acquire)) {}
@@ -1594,7 +1631,36 @@ void placeCamera(uint8_t* cam) {
     const float behind = steady ? k.level.step(p.at.z, v.heave, took) - p.at.z : 0.f;
     const neckfx::Vec aim = steady ? neckfx::Vec{0, 0, v.aim} : p.up.vec() * v.aim;
     neckfx::Vec f = neckfx::unit(aim + off * -1.f);  // at the car's middle, AIM up
-    if (steady) off.z += kHeaveMost * std::tanh(behind / kHeaveMost);
+    const float heave = steady ? kHeaveMost * std::tanh(behind / kHeaveMost) : 0.f;
+    off.z += heave;
+    // The world in the way (roomfx.h). With nothing in it, nothing below changes OFF or F.
+    const roomfx::Room found = room();
+    if (begins) k.fit.reset(found.count);  // (what was found for the drive before isn't this one's)
+    k.fit.step(found, dt, v.walls && wanted, g_chaseTune.pace());
+    if (v.walls || !k.fit.whole()) {
+        roomfx::Rig g;
+        g.root = {aim.x, aim.y, std::max(aim.z, kRootLeast) + heave};
+        g.top = {0, 0, std::max({height, (v.top > 0 ? v.top : v.aim + kRoofGuess) + kOverRoof, g.root.z - heave}) + heave};
+        g.place = {off.x, off.y, off.z};
+        const neckfx::Vec r = neckfx::unit(neckfx::cross(f, neckfx::Vec{0, 0, 1}));
+        g.right = {r.x, r.y, r.z};
+        g.mast = k.fit.mast(), g.arm = k.fit.arm(), g.count = ++k.rigs;
+        g_roomFrames.fetch_add(1, std::memory_order_relaxed);
+        if (v.walls) {
+            while (g_rigLock.test_and_set(std::memory_order_acquire)) {}
+            g_rig = g;
+            g_rigLock.clear(std::memory_order_release);
+        }
+        if (!k.fit.whole()) {
+            const roomfx::Vec c = k.fit.place(g);
+            off = {c.x, c.y, c.z};
+            // (the view looks on past the car's middle: it doesn't turn straight down as the camera comes over the roof)
+            f = neckfx::unit(aim + neckfx::Vec{0, 0, heave} + off * -1.f + f * kLookPast);
+            g_roomIn.fetch_add(1, std::memory_order_relaxed);
+            if (k.fit.arm() < g_roomLeast.load(std::memory_order_relaxed))
+                g_roomLeast.store(k.fit.arm(), std::memory_order_relaxed);
+        }
+    }
     const Packed ours = moved(p.at, off);
     const neckfx::Vec gap = between(game.at, ours);
     if (!(neckfx::dot(gap, gap) < kChaseFar * kChaseFar)) {
@@ -1765,6 +1831,138 @@ const char* hookChase() {
     return nullptr;
 }
 
+// ---- the camera keeps out of the world (roomfx.h): the script thread's half, the only thread that may ask for a ray
+
+// What a ray met: the map (ViceHook gives no entity for it), another vehicle, a person, or a thing standing about.
+// (The game is asked which once for each one, and that is kept for two seconds.)
+roomfx::Kind kindOf(Ent e, ULONGLONG now) {
+    if (!e.valid()) return roomfx::MAP;
+    static Ent known[4];
+    static roomfx::Kind kinds[4];
+    static int next;
+    static ULONGLONG since;
+    if (now - since > 2000) {
+        since = now;
+        for (Ent& k : known) k = Ent{};
+    }
+    for (int i = 0; i < 4; i++)
+        if (known[i] == e) return kinds[i];
+    roomfx::Kind kind = roomfx::OBJECT;
+    pInit(0xA03313B33C26950Bull);  // ENTITY::IS_ENTITY_A_VEHICLE
+    pPush(e.a), pPush(e.b);
+    if ((pCall()[0] & 0xFFFFFFFFull) != 0) {
+        kind = roomfx::VEHICLE;
+    } else {
+        pInit(0xD225B15A307E896Eull);  // ENTITY::IS_ENTITY_A_PED
+        pPush(e.a), pPush(e.b);
+        if ((pCall()[0] & 0xFFFFFFFFull) != 0) kind = roomfx::PED;
+    }
+    known[next] = e, kinds[next] = kind, next = (next + 1) % 4;
+    return kind;
+}
+
+// Is it a plant? Which of the game's kinds of thing a ray meets is a number of bits, and nobody has measured in
+// this game which bit is what; in the games before it, 256 was the plants. A chase camera should go through a bush,
+// not come in for it. So for the log: every eighth time the map is met with every kind asked for, the same ray is
+// cast once more without that bit. If those go on past what was met, the bit is the plants' here too, and the mod
+// can leave it out (config.lua, cam_walls_tune's kinds) without the game being started again.
+constexpr int kNoPlants = ~0x100;
+struct Plants {  // (script thread)
+    uint32_t met = 0, tried = 0, past = 0;
+} g_plants;
+
+// The game's own ray from A to B, through everything of IGNORE's (the player's vehicle); glass stops it. KINDS: which
+// of the game's kinds of thing it meets (-1: all).
+roomfx::Hit rayIn(roomfx::Vec a, roomfx::Vec b, Ent ignore, ULONGLONG now, int kinds) {
+    const Vector3 from{a.x, a.y, a.z, 0}, to{b.x, b.y, b.z, 0};
+    RayHit hit{};
+    const int got = pRaycast(&from, &to, kinds, ignore, 4, &hit);
+    if (got == 0) return {};
+    if (got != 1) return {roomfx::FAILED, 0, 0};
+    const roomfx::Vec at{hit.pos.x, hit.pos.y, hit.pos.z};
+    const roomfx::Kind kind = kindOf(hit.entity, now);
+    const float way = roomfx::length(at - a);
+    if (kind == roomfx::MAP && kinds == -1 && ++g_plants.met % 8 == 0) {
+        RayHit other{};
+        const int again = pRaycast(&from, &to, kNoPlants, ignore, 4, &other);
+        if (again >= 0) {
+            g_plants.tried++;
+            const roomfx::Vec there{other.pos.x, other.pos.y, other.pos.z};
+            if (again == 0 || roomfx::length(there - a) > way + 0.3f) g_plants.past++;
+        }
+    }
+    return {kind, way, hit.entity.a ^ (hit.entity.b * 0x9E3779B97F4A7C15ull)};
+}
+
+struct Roomer {  // (script thread)
+    roomfx::Scout scout;
+    roomfx::Tally all;   // since the last line in the log
+    int64_t ticks = 0;   // the timer's, spent looking
+    uint32_t had = 0;    // the camera's thread's last arm looked along
+    ULONGLONG hadAt = 0, saidAt = 0;
+    Peek atBody;
+    uint8_t* body = nullptr;
+} g_roomer;
+
+// What it found, and what it cost: for the log, at most every 20 seconds while there is something to say, and as he
+// gets out.
+void roomSum(ULONGLONG now, bool over) {
+    Roomer& r = g_roomer;
+    if (!r.all.looks || (!over && now - r.saidAt < 20000)) return;
+    r.saidAt = now;
+    const uint32_t frames = g_roomFrames.exchange(0, std::memory_order_relaxed);
+    const uint32_t in = g_roomIn.exchange(0, std::memory_order_relaxed);
+    const float least = g_roomLeast.exchange(1.f, std::memory_order_relaxed);
+    if (g_perfHz <= 0) {
+        LARGE_INTEGER f;
+        if (QueryPerformanceFrequency(&f)) g_perfHz = f.QuadPart;
+    }
+    const double us = g_perfHz > 0 ? double(r.ticks) * 1e6 / double(g_perfHz) / r.all.looks : 0.0;
+    char failed[64] = "", plants[160] = "";
+    if (r.all.failed) snprintf(failed, sizeof(failed), "; %u of its %u rays couldn't run", r.all.failed, r.all.rays);
+    if (g_plants.tried)
+        snprintf(plants, sizeof(plants), "; of %u rays that met the map and were cast again without the game's bit 256 "
+                 "(the plants, in the games before), %u went on past it", g_plants.tried, g_plants.past);
+    g_plants = Plants();
+    log("the drift camera and the world: %u looks of %.1f rays and %.1f us each; in its way on these: the map %u, a "
+        "vehicle %u, a thing %u, people %u (never come in for), and %u a post that was looked past; the camera was in "
+        "on %u of %u frames, to %.0f%% of its arm at the least%s%s", r.all.looks, double(r.all.rays) / r.all.looks, us,
+        r.all.map, r.all.vehicles, r.all.objects, r.all.people, r.all.posts, in, frames, double(least) * 100, failed,
+        plants);
+    r.all.clear(), r.ticks = 0;
+}
+
+void roomTick(Ent car, uint8_t* body, ULONGLONG now) {
+    Roomer& r = g_roomer;
+    if (body != r.body) r.body = body, r.atBody = Peek{}, r.scout.reset();
+    while (g_rigLock.test_and_set(std::memory_order_acquire)) {}
+    const roomfx::Rig g = g_rig;
+    g_rigLock.clear(std::memory_order_release);
+    if (g.count == r.had) {  // (the camera's thread placed no frame since: there is no arm to look along)
+        if (r.hadAt && now - r.hadAt > 1000) r.scout.reset(), r.hadAt = 0;
+        return roomSum(now, false);
+    }
+    r.had = g.count, r.hadAt = now;
+    Pose p;
+    if (!peek(r.atBody, body + 0x40, &p, sizeof(p)) || !sound(p)) return;
+    const roomfx::Vec at{p.at.x + 32.f * float(p.at.sx), p.at.y + 32.f * float(p.at.sy), p.at.z};
+    if (!r.scout.due(g, at, static_cast<uint32_t>(now))) return;
+    const int64_t t0 = perfNow();
+    const int kinds = g_chaseTune.kinds();
+    const roomfx::Room found =
+        r.scout.look(g, at, static_cast<uint32_t>(now), g_chaseTune.sizes(),
+                     [car, now, kinds](roomfx::Vec a, roomfx::Vec b) { return rayIn(a, b, car, now, kinds); });
+    r.ticks += perfNow() - t0;
+    while (g_roomLock.test_and_set(std::memory_order_acquire)) {}
+    g_room = found;
+    g_roomLock.clear(std::memory_order_release);
+    const roomfx::Tally& t = r.scout.tally();
+    r.all.looks += t.looks, r.all.rays += t.rays, r.all.failed += t.failed, r.all.map += t.map;
+    r.all.vehicles += t.vehicles, r.all.objects += t.objects, r.all.people += t.people, r.all.posts += t.posts;
+    r.scout.counted();
+    roomSum(now, false);
+}
+
 // On the script thread: is it wanted, which car, and the mod is told twice a second how it goes.
 void chaseTick(Ent car, bool driving, ULONGLONG now) {
     static ULONGLONG sentAt;
@@ -1777,6 +1975,7 @@ void chaseTick(Ent car, bool driving, ULONGLONG now) {
             viceGlideAllow(VICE_GLIDE_EVEN, 400);
         g_chaseCar.store(nullptr, std::memory_order_release);
         sentAt = 0;
+        roomSum(now, true);
         return;
     }
     const char* why = hookChase();
@@ -1792,6 +1991,7 @@ void chaseTick(Ent car, bool driving, ULONGLONG now) {
     }
     if (body) g_carVouchedAt.store(now, std::memory_order_relaxed);
     g_chaseCar.store(body, std::memory_order_release);
+    if (body && pRaycast) roomTick(car, body, now);
     if (sentAt && now - sentAt < 500) return;
     sentAt = now;
     const uint32_t frames = g_chaseFrames.exchange(0, std::memory_order_relaxed);
@@ -1821,10 +2021,10 @@ void sayHello() {
     snprintf(json, sizeof(json),
              "{\"version\":%d,\"build\":\"%s\",\"hooked\":%s,\"native\":true,\"inside\":true,\"gate\":true,"
              "\"back\":true,\"chase\":true,\"rule\":true,\"looks\":true,\"brief\":true,\"glides\":true,\"bow\":true,"
-             "\"smooth\":true,\"pad\":%d,"
+             "\"smooth\":true,\"walls\":%s,\"pad\":%d,"
              "\"gradient\":%s,\"styled\":%s%s}",
-             kProtocol, MG_VERSION_STR, g_hooked.load() ? "true" : "false", g_padKind, g_gradient ? "true" : "false",
-             g_styled ? "true" : "false", g_family.load() ? ",\"family\":true" : "");
+             kProtocol, MG_VERSION_STR, g_hooked.load() ? "true" : "false", pRaycast ? "true" : "false", g_padKind,
+             g_gradient ? "true" : "false", g_styled ? "true" : "false", g_family.load() ? ",\"family\":true" : "");
     if (pEmit) pEmit("viceunleashed:plugin", json);
 }
 
@@ -1879,7 +2079,28 @@ void onNeck(const char*, const char* json, void*) {
 }
 // How long a change of view takes, seconds ("s"); 0: a cut, as it was. The glide itself is ViceFlight.cpp's.
 void onSmooth(const char*, const char* json, void*) {
-    if (json) viceGlideSet(static_cast<float>(field(json, "s", 0)));
+    if (!json) return;
+    viceGlideSet(static_cast<float>(field(json, "s", 0)));
+    // Numbers for the camera at walls, when the mod says any (for tuning while the game runs: roomfx.h, Tune): the
+    // drift camera's, the air camera's ("a..."), and what the two share.
+    const auto said = [json](const char* name) { return static_cast<float>(field(json, name, NAN)); };
+    roomfx::Said chase, air;
+    chase.skin = said("skin"), chase.clear = said("clear"), chase.thin = said("thin");
+    air.skin = said("askin"), air.thin = said("athin");
+    chase.in = air.in = said("tin"), chase.out = air.out = said("tout"), chase.hold = air.hold = said("thold");
+    chase.kinds = air.kinds = field(json, "kinds", 0);
+    if (g_chaseTune.set(chase)) {
+        const roomfx::Sizes s = g_chaseTune.sizes();
+        const roomfx::Pace p = g_chaseTune.pace();
+        if (g_chaseTune.plain())
+            log("the drift camera at walls: its numbers are as built again");
+        else
+            log("the drift camera at walls, as the mod says now: %.2f m off one in its way, %.2f m off one beside it, a "
+                "post is up to %.2f m to each side; in over %.3f s, a wait of %.2f s, out over %.2f s; the rays' kinds "
+                "0x%08X", double(s.skin), double(s.clear), double(s.thin), double(p.in), double(p.hold), double(p.out),
+                static_cast<unsigned>(g_chaseTune.kinds()));
+    }
+    viceRoomSet(field(json, "walls", 0) > 0, air);  // (the air camera's: the drift camera's own comes with its word)
 }
 void onChase(const char*, const char* json, void*) {
     if (!json) return;
@@ -1918,6 +2139,7 @@ void onChase(const char*, const char* json, void*) {
     v.gx = number("gx", 0, -kChaseGrade, kChaseGrade), v.gy = number("gy", 0, -kChaseGrade, kChaseGrade);
     v.lens = number("fov", 0, 0.f, 120.f);
     v.heave = number("heave", 0, 0.f, 8.f);
+    v.walls = field(json, "walls", 0) > 0, v.top = number("top", 0, 0.f, 25.f);
     // the rule worked out here: its numbers as main.lua has them (each held to what makes sense)
     v.rule = field(json, "rule", 0) > 0;
     const chasefx::Settings built;
@@ -2112,6 +2334,7 @@ bool resolve() {
     pHookRemove = reinterpret_cast<HookRemoveFn>(get("hookRemove"));
     pGameVersion = reinterpret_cast<GameVersionFn>(get("getGameVersion"));
     pGameBuildName = reinterpret_cast<GameBuildNameFn>(get("getGameBuildName"));
+    pRaycast = reinterpret_cast<RaycastFn>(get("raycast"));
     if (!pScriptRegister || !pWait || !pInit || !pPush || !pCall || !pHandlingSet || !pHandlingReset || !pSubscribe ||
         !pEmit) {
         log("this ViceHook.dll lacks what the plugin needs (0.24.0 or newer): not started");

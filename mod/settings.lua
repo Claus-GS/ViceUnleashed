@@ -34,6 +34,8 @@ M.DEFAULTS = {
   drift_cam = false, cam_swing = 0.9, cam_lag = 5.0, cam_distance = 5.5, cam_follow_road = true, cam_height = 1.6,
   cam_fit = true, cam_fov = 62.0, cam_reverse = true, put_gun_away = true,
   cam_smooth = 0.45,  -- (every vehicle's cameras: seconds a change of view takes)
+  cam_walls = true,   -- (the drift, bike, boat and wheelie cameras, and the air camera, keep out of the world)
+  cam_walls_tune = {},  -- (numbers for that, said to the plugin: for tuning while the game runs. config.lua only)
   cam_inside = false, neck_slide = true, neck_slide_amount = 0.5, neck_track = true, neck_track_amount = 0.7,
   neck_track_distance = 20, neck_steering = 0.7, neck_lean = 1, neck_tilt = 1, neck_push = 1, neck_bumps = 1,
   neck_seat_height = 0, neck_seat_forward = 0, neck_slide_speed = 1, neck_slide_from = 1, neck_track_speed = 1,
@@ -139,7 +141,7 @@ for k in ([[mod_on units ignition starter_sound ignition_off
   car_gears spacing top_speed_scale shift_time lug stall rev_match engine_braking low_gear_torque race clutch
   clutch_kick neutral
   handbrake_assist brake_strength drift_score spawn_fix limiter_buzz buzz_strength
-  drift_cam cam_swing cam_lag cam_distance cam_height cam_fit cam_fov cam_reverse cam_inside cam_smooth
+  drift_cam cam_swing cam_lag cam_distance cam_height cam_fit cam_fov cam_reverse cam_inside cam_smooth cam_walls
   neck_slide neck_slide_amount neck_track neck_track_amount neck_track_distance neck_steering neck_lean neck_tilt
   neck_push neck_bumps neck_seat_height neck_seat_forward neck_slide_speed neck_slide_from neck_track_speed
   neck_steer_speed neck_view neck_hood_height neck_hood_forward neck_bumper_height neck_bumper_forward

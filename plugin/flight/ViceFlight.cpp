@@ -59,6 +59,7 @@
 #include "ViceFlight.h"
 #include "airfx.h"
 #include "../glidefx.h"
+#include "../roomfx.h"
 #include "version.h"
 
 namespace {
@@ -92,6 +93,10 @@ using MemReadFn = BOOL (*)(const void*, void*, size_t);
 using MemWriteFn = BOOL (*)(void*, const void*, size_t);
 using GameVersionFn = uint32_t (*)();
 using GameBuildNameFn = int (*)(char*, int);
+struct Vector3 { float x, y, z, w; };
+struct RayHit { Vector3 pos, normal; Ent entity; };  // ViceHook's VhRayHit
+static_assert(sizeof(RayHit) == 48, "as ViceHook has it");
+using RaycastFn = int (*)(const Vector3*, const Vector3*, int, Ent, int, RayHit*);
 
 ScriptRegisterFn pScriptRegister;
 ScriptUnregisterFn pScriptUnregister;
@@ -109,6 +114,7 @@ MemReadFn pMemRead;
 MemWriteFn pMemWrite;
 GameVersionFn pGameVersion;
 GameBuildNameFn pGameBuildName;
+RaycastFn pRaycast;  // (since ViceHook 0.32.0; null: the air camera doesn't look for walls)
 
 HMODULE g_module;
 constexpr int kProtocol = 1;  // the version in "viceflight:plugin"
@@ -325,6 +331,27 @@ std::atomic<int> g_lastWhy{OFF};
 
 // ---- on every drawn frame ------------------------------------------------------------------------------------------
 
+// The air camera keeps out of the world (roomfx.h; his word, Dec 30: "implement something so the camera doesn't clip
+// with the objects around the world"). The game's own camera does, and this one goes further out than that one has
+// room for (a helicopter's 1.2 times as far) and sits at another angle. The arm is from the aircraft to the camera's
+// place: this thread says it on every frame (g_airRig), the script's looks along it with the game's rays (airLook) and
+// says what is free (g_airRoom), and the camera comes in along the same line: the aircraft stays where it is in the
+// picture. A mast or a crane's arm is looked past; nothing is looked for beside the camera.
+constexpr roomfx::Sizes kAirRoom{0.6f, 0.f, 1.f};
+roomfx::Tune g_airTune{kAirRoom};  // (those, and how fast it comes in and goes out, unless the mod says others)
+std::atomic<bool> g_airWalls{false};  // the mod wants it (viceRoomSet)
+roomfx::Rig g_airRig;
+roomfx::Room g_airRoom;
+std::atomic_flag g_airRigLock = ATOMIC_FLAG_INIT, g_airRoomLock = ATOMIC_FLAG_INIT;
+std::atomic<uint32_t> g_airIn{0};     // for the log: frames with the camera in
+std::atomic<float> g_airLeast{1.f};   // and the least of its arm it had
+roomfx::Room airRoom() {
+    while (g_airRoomLock.test_and_set(std::memory_order_acquire)) {}
+    const roomfx::Room r = g_airRoom;
+    g_airRoomLock.clear(std::memory_order_release);
+    return r;
+}
+
 struct Flyer {  // the game's camera thread's own (g_busy)
     airfx::Rule rule;
     uint8_t* craft = nullptr;
@@ -333,8 +360,11 @@ struct Flyer {  // the game's camera thread's own (g_busy)
     float gap = 0, ground = 0;
     bool live = false, ground_ = false;
     Peek atCraft, atDirector;
+    roomfx::Fit fit;  // the camera brought in for what is in its way
+    uint32_t rigs = 0;
     void stop() {
-        rule.reset(), craft = nullptr, live = ground_ = false;
+        // (what the script found so far was for where the camera was until now: the next look is waited for)
+        rule.reset(), fit.reset(airRoom().count), craft = nullptr, live = ground_ = false;
         g_share.store(0.f, std::memory_order_relaxed);
     }
 } g_flyer;
@@ -405,11 +435,33 @@ Why placeCamera(uint8_t* frame, uintptr_t from) {
 
     const airfx::Shot o = k.rule.step(f, w.set);
     if (k.rule.fed()) g_fed.store(true, std::memory_order_relaxed);
+    // The world in the way (roomfx.h). With nothing in it, TO is the rule's own.
+    Vec to = o.to;
+    const bool walls = g_airWalls.load(std::memory_order_relaxed);
+    k.fit.step(airRoom(), f.dt, walls && o.changed, g_airTune.pace());
+    if (o.changed && (walls || !k.fit.whole())) {
+        roomfx::Rig g;
+        g.place = {-o.to.x, -o.to.y, -o.to.z};
+        const float flat = std::hypot(o.forward.x, o.forward.y);
+        if (flat > 0.1f) g.right = {o.forward.y / flat, -o.forward.x / flat, 0};
+        g.arm = k.fit.arm(), g.count = ++k.rigs;
+        if (walls) {
+            while (g_airRigLock.test_and_set(std::memory_order_acquire)) {}
+            g_airRig = g;
+            g_airRigLock.clear(std::memory_order_release);
+        }
+        if (!k.fit.whole()) {
+            to = o.to * k.fit.arm();
+            g_airIn.fetch_add(1, std::memory_order_relaxed);
+            if (k.fit.arm() < g_airLeast.load(std::memory_order_relaxed))
+                g_airLeast.store(k.fit.arm(), std::memory_order_relaxed);
+        }
+    }
     bool wrote = false;
     if (o.changed) {
         Pose out = game;
         out.right.set(o.right), out.forward.set(o.forward), out.up.set(o.up);
-        out.at = moved(game.at, f.to - o.to);
+        out.at = moved(game.at, f.to - to);
         if (sound(out) && std::isfinite(o.lens)) {
             memcpy(frame, &out, sizeof(out));
             if (o.lens != lens) memcpy(frame + kLens, &o.lens, 4);
@@ -439,6 +491,7 @@ constexpr float kEyesUp = 0.045f;    // the game's first-person camera sits this
 constexpr ULONGLONG kLeadMostMs = 700;  // the game is asked no later than this after first person was wanted
 std::atomic<float> g_glideSeconds{0.f};   // how long a glide takes; 0: none (until the mod says)
 std::atomic<ULONGLONG> g_glideLive{0};    // the frames are looked at until then (GetTickCount64)
+std::atomic<bool> g_glideOn{false};       // a glide is under way: the frames are looked at until it is over
 std::atomic<ULONGLONG> g_glideAllow{0};   // a cut is glided over until then ...
 std::atomic<int> g_glideShape{0};         // ... in this shape (glidefx::Shape)
 std::atomic<ULONGLONG> g_glideSeen{0};    // when the camera's thread last had a frame for it
@@ -472,7 +525,7 @@ struct Glider {  // the game's camera thread's own (g_busy)
     Packed was{};
     uint32_t ms = 0;
     bool live = false;
-    void stop() { glide.reset(), live = false; }
+    void stop() { glide.reset(), live = false, g_glideOn.store(false, std::memory_order_relaxed); }
 } g_glider;
 
 // FRAME as above, after the air camera had it.
@@ -517,6 +570,8 @@ void glideFrame(uint8_t* frame, uintptr_t from, ULONGLONG now) {
         }
     }
     const glidefx::Out o = k.glide.step(f);
+    // (a long glide, the slider near its most, goes on past the two seconds the frames are looked at after he got out)
+    g_glideOn.store(k.glide.on() || k.glide.leading(), std::memory_order_relaxed);
     if (leading && (!f.lead || k.glide.asks())) g_leadAsk.store(true, std::memory_order_relaxed);
     g_glideFrames.fetch_add(1, std::memory_order_relaxed);
     g_glideBegun.store(static_cast<uint32_t>(k.glide.begun()), std::memory_order_relaxed);
@@ -536,7 +591,8 @@ std::atomic<int> g_inside{0};  // threads in onFrame now
 VF_MS_ABI void onFrame(uint8_t* frame, uintptr_t from) {
     const bool flying = g_craft.load(std::memory_order_relaxed) != nullptr;
     const ULONGLONG now = g_glideSeconds.load(std::memory_order_relaxed) > 0 ? GetTickCount64() : 0;
-    const bool gliding = now && now < g_glideLive.load(std::memory_order_relaxed);
+    const bool gliding = now && (now < g_glideLive.load(std::memory_order_relaxed) ||
+                                 g_glideOn.load(std::memory_order_relaxed));
     if (!flying && !gliding) return;  // neither flying nor driving: that was all
     g_inside.fetch_add(1);
     if (frame && !g_busy.test_and_set(std::memory_order_acquire)) {
@@ -912,6 +968,109 @@ struct Flight {  // (script thread)
     bool saidFed = false;
 } g_flight;
 
+// ---- the air camera keeps out of the world: the script thread's half, the only thread that may ask for a ray
+
+// What a ray met: the map (ViceHook gives no entity for it), another vehicle, a person, or a thing standing about.
+// (The game is asked which once for each one, and that is kept for two seconds.)
+roomfx::Kind kindOf(Ent e, ULONGLONG now) {
+    if (!e.valid()) return roomfx::MAP;
+    static Ent known[4];
+    static roomfx::Kind kinds[4];
+    static int next;
+    static ULONGLONG since;
+    if (now - since > 2000) {
+        since = now;
+        for (Ent& k : known) k = Ent{};
+    }
+    for (int i = 0; i < 4; i++)
+        if (known[i] == e) return kinds[i];
+    roomfx::Kind kind = roomfx::OBJECT;
+    pInit(0xA03313B33C26950Bull);  // ENTITY::IS_ENTITY_A_VEHICLE
+    pPush(e.a), pPush(e.b);
+    if ((pCall()[0] & 0xFFFFFFFFull) != 0) {
+        kind = roomfx::VEHICLE;
+    } else {
+        pInit(0xD225B15A307E896Eull);  // ENTITY::IS_ENTITY_A_PED
+        pPush(e.a), pPush(e.b);
+        if ((pCall()[0] & 0xFFFFFFFFull) != 0) kind = roomfx::PED;
+    }
+    known[next] = e, kinds[next] = kind, next = (next + 1) % 4;
+    return kind;
+}
+
+// The game's own ray from A to B, through everything of IGNORE's (the aircraft); glass stops it. KINDS: which of the
+// game's kinds of thing it meets (-1: all).
+roomfx::Hit rayIn(roomfx::Vec a, roomfx::Vec b, Ent ignore, ULONGLONG now, int kinds) {
+    const Vector3 from{a.x, a.y, a.z, 0}, to{b.x, b.y, b.z, 0};
+    RayHit hit{};
+    const int got = pRaycast(&from, &to, kinds, ignore, 4, &hit);
+    if (got == 0) return {};
+    if (got != 1) return {roomfx::FAILED, 0, 0};
+    const roomfx::Vec at{hit.pos.x, hit.pos.y, hit.pos.z};
+    return {kindOf(hit.entity, now), roomfx::length(at - a), hit.entity.a ^ (hit.entity.b * 0x9E3779B97F4A7C15ull)};
+}
+
+struct AirScout {  // (script thread)
+    roomfx::Scout scout;
+    roomfx::Tally all;  // of this flight
+    int64_t ticks = 0;  // the timer's, spent looking
+    uint32_t had = 0;   // the camera's thread's last arm looked along
+    ULONGLONG hadAt = 0;
+    Peek atBody;
+    uint8_t* body = nullptr;
+} g_airScout;
+
+void airLook(Ent craft, uint8_t* body, ULONGLONG now) {
+    AirScout& r = g_airScout;
+    if (!pRaycast || !g_airWalls.load(std::memory_order_relaxed)) return;
+    if (body != r.body) r.body = body, r.atBody = Peek{}, r.scout.reset();
+    while (g_airRigLock.test_and_set(std::memory_order_acquire)) {}
+    const roomfx::Rig g = g_airRig;
+    g_airRigLock.clear(std::memory_order_release);
+    if (g.count == r.had) {  // (the camera's thread placed no frame since: there is no arm to look along)
+        if (r.hadAt && now - r.hadAt > 1000) r.scout.reset(), r.hadAt = 0;
+        return;
+    }
+    r.had = g.count, r.hadAt = now;
+    Pose p;
+    if (!peek(r.atBody, body + kBody, &p, sizeof(p)) || !sound(p)) return;
+    const roomfx::Vec at{p.at.x + 32.f * float(p.at.sx), p.at.y + 32.f * float(p.at.sy), p.at.z};
+    if (!r.scout.due(g, at, static_cast<uint32_t>(now))) return;
+    const int64_t t0 = perfNow();
+    const int kinds = g_airTune.kinds();
+    const roomfx::Room found =
+        r.scout.look(g, at, static_cast<uint32_t>(now), g_airTune.sizes(),
+                     [craft, now, kinds](roomfx::Vec a, roomfx::Vec b) { return rayIn(a, b, craft, now, kinds); });
+    r.ticks += perfNow() - t0;
+    while (g_airRoomLock.test_and_set(std::memory_order_acquire)) {}
+    g_airRoom = found;
+    g_airRoomLock.clear(std::memory_order_release);
+    const roomfx::Tally& t = r.scout.tally();
+    r.all.looks += t.looks, r.all.rays += t.rays, r.all.failed += t.failed, r.all.map += t.map;
+    r.all.vehicles += t.vehicles, r.all.objects += t.objects, r.all.people += t.people, r.all.posts += t.posts;
+    r.scout.counted();
+}
+
+// What it found on this flight, and what it cost: for the log.
+void airLooked() {
+    AirScout& r = g_airScout;
+    const uint32_t in = g_airIn.exchange(0, std::memory_order_relaxed);
+    const float least = g_airLeast.exchange(1.f, std::memory_order_relaxed);
+    if (r.all.looks) {
+        char failed[64] = "";
+        if (r.all.failed) snprintf(failed, sizeof(failed), "; %u of its %u rays couldn't run", r.all.failed, r.all.rays);
+        log("the air camera and the world: %u looks of %.1f rays and %.1f us each; in its way on these: the map %u, a "
+            "vehicle %u, a thing %u, people %u (never come in for), and %u a post that was looked past; the camera was "
+            "in on %u frames, to %.0f%% of its arm at the least%s", r.all.looks, double(r.all.rays) / r.all.looks,
+            double(r.ticks) * perfUs() / r.all.looks, r.all.map, r.all.vehicles, r.all.objects, r.all.people,
+            r.all.posts, in, double(least) * 100, failed);
+    }
+    r.all.clear(), r.ticks = 0, r.scout.reset(), r.body = nullptr;
+    while (g_airRoomLock.test_and_set(std::memory_order_acquire)) {}
+    g_airRoom = roomfx::Room();
+    g_airRoomLock.clear(std::memory_order_release);
+}
+
 // The flight is over: its numbers, for the log and for the mod.
 void land() {
     if (!g_flight.on) return;
@@ -921,6 +1080,7 @@ void land() {
     g_glideLive.store(now + 2000, std::memory_order_relaxed);
     g_craft.store(nullptr, std::memory_order_release);
     g_flight.on = false;
+    airLooked();
     const uint32_t frames = g_tally.frames.load(), placed = g_tally.by[PLACED].load();
     if (!frames) return;
     const double us = double(g_tally.ticks.load()) * perfUs() / frames, most = double(g_tally.most.load()) * perfUs();
@@ -943,9 +1103,10 @@ void land() {
 void flyTick(ULONGLONG now) {
     const char* why = hookFrame();
     uint8_t* body = nullptr;
+    Ent craft{};
     if (!why) {
         const Ent me = playerPed();
-        const Ent craft = me.valid() ? vehicleOf(me) : Ent{};
+        craft = me.valid() ? vehicleOf(me) : Ent{};
         if (craft.valid() && driverOf(craft) == me) {
             auto find = reinterpret_cast<GuidToVehicleFn>(static_cast<uint8_t*>(pGameBase()) + kGuidToVehicle);
             body = static_cast<uint8_t*>(find(&craft));
@@ -957,6 +1118,7 @@ void flyTick(ULONGLONG now) {
     if (!body) land();
     g_craftAt.store(now, std::memory_order_relaxed);
     g_craft.store(body, std::memory_order_release);
+    if (body) airLook(craft, body, now);
     if (g_fed.load(std::memory_order_relaxed) && !g_flight.saidFed) {
         g_flight.saidFed = true;
         log("the game took the air camera's place as its own: stood down for this flight (tell the "
@@ -985,6 +1147,7 @@ void flyTick(ULONGLONG now) {
 void unhook() {
     g_craft.store(nullptr, std::memory_order_release);
     g_glideLive.store(0, std::memory_order_release);
+    g_glideOn.store(false, std::memory_order_release);
     if (!g_hookIn) return;
     g_hookIn = false;
     // Another mod may have led the call through itself since: then its way goes on through the thunk, and the call isn't
@@ -1038,7 +1201,8 @@ DWORD scriptTick(ULONGLONG now) {
         }
         flyTick(now);
         viewTick(now, g_flight.on);
-        return g_viewing.leading ? 0 : 50;  // (on the way into first person: every frame, to ask the game in time)
+        // (on the way into first person: every frame, to ask the game in time; and with something in the camera's way)
+        return g_viewing.leading || g_airScout.scout.room().arm < 1 ? 0 : 50;
     }
     land();
     viewTick(now, false);
@@ -1079,6 +1243,7 @@ bool resolve() {
     pMemWrite = reinterpret_cast<MemWriteFn>(get("memWrite"));
     pGameVersion = reinterpret_cast<GameVersionFn>(get("getGameVersion"));
     pGameBuildName = reinterpret_cast<GameBuildNameFn>(get("getGameBuildName"));
+    pRaycast = reinterpret_cast<RaycastFn>(get("raycast"));
     if (HMODULE k32 = GetModuleHandleW(L"kernel32.dll"))
         pPages = reinterpret_cast<PagesFn>(reinterpret_cast<void*>(GetProcAddress(k32, "K32QueryWorkingSetEx")));
     if (!pScriptRegister || !pWait || !pInit || !pPush || !pCall || !pSubscribe || !pEmit) {
@@ -1109,6 +1274,18 @@ void viceGlideSet(float seconds) {
         if (s > 0) log("the glide between views is on: a change of view takes %.2f s", double(s));
         else log("the glide between views is off: a change of view is a cut, as it was");
     }
+}
+void viceRoomSet(bool on, const roomfx::Said& said) {
+    g_airWalls.store(on, std::memory_order_relaxed);
+    if (!g_airTune.set(said)) return;
+    const roomfx::Sizes s = g_airTune.sizes();
+    const roomfx::Pace p = g_airTune.pace();
+    if (g_airTune.plain())
+        log("the air camera at walls: its numbers are as built again");
+    else
+        log("the air camera at walls, as the mod says now: %.2f m off one in its way, a mast is up to %.2f m to each "
+            "side; in over %.3f s, a wait of %.2f s, out over %.2f s; the rays' kinds 0x%08X", double(s.skin),
+            double(s.thin), double(p.in), double(p.hold), double(p.out), static_cast<unsigned>(g_airTune.kinds()));
 }
 void viceGlideLive(unsigned ms) { g_glideLive.store(GetTickCount64() + ms, std::memory_order_relaxed); }
 void viceGlideAllow(int shape, unsigned ms) { glideAllow(shape, GetTickCount64(), ms); }

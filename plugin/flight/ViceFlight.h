@@ -9,6 +9,13 @@ bool viceFlightAttach(HMODULE module);
 // As the DLL is unloaded while the game goes on. Not as the game closes: its threads are gone by then.
 void viceFlightDetach();
 
+// The air camera keeps out of the world (roomfx.h): wanted or not, and the numbers the mod says for it, if any (for
+// tuning while the game runs). Any script thread.
+namespace roomfx {
+struct Said;
+}
+void viceRoomSet(bool on, const roomfx::Said& said);
+
 // ---- the glide between views (glidefx.h), on the frame this file has its hand on. For the DLL's other scripts: any
 // script thread. A change of view that the mod makes itself is glided over when the script that makes it says so.
 enum { VICE_GLIDE_EVEN = 1, VICE_GLIDE_ARRIVE = 2, VICE_GLIDE_LEAVE = 3 };  // (glidefx::Shape)

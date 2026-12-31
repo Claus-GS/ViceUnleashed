@@ -377,6 +377,21 @@ PAGES.camera = {title = "Camera", draw = function()
   end
 end}
 
+-- The camera keeps out of the world (claus, Dec 30: "implement something so the camera doesn't clip with the objects
+-- around the world"): one switch for every camera the mod places, on each of their pages (the Camera page itself is
+-- full). The plugin's to do, with ViceHook's ray: where it can't, the row's own tip says why, since a line of
+-- warning would be one row too many.
+local function walls()
+  local info = C.plugin and C.pluginInfo
+  local tip = "Every camera of the mod's stays out of walls, roofs and the ground"
+  if cfg.cam_walls and info and info.walls == nil then
+    tip = "Restart the game once: the plugin in its memory is an older one"
+  elseif cfg.cam_walls and info and info.walls == false then
+    tip = "Needs ViceHook 0.32 or newer"
+  end
+  row.switch("cam_walls", "Avoid walls", tip)
+end
+
 -- The cameras of CLASS ("bike", "boat") as the menu writes them, and the one picked
 local function camNames(class)
   local names = {}
@@ -395,7 +410,7 @@ PAGES.bikecam = {title = "Bike camera", up = "camera", draw = function()
   if cfg.bike_view ~= 2 then return end
   row.slider("bike_cam_distance", "Distance", "How far behind the bike the camera sits")
   row.slider("bike_cam_height", "Height", "How high above the bike the camera sits")
-  row.label("Swing and field of view: the drift camera's")
+  row.label("Swing, field of view, walls: the drift camera's")
 end}
 PAGES.boatcam = {title = "Boat camera", up = "camera", draw = function()
   camPick("boat", "The view while you drive a boat")
@@ -403,7 +418,7 @@ PAGES.boatcam = {title = "Boat camera", up = "camera", draw = function()
     row.slider("boat_cam_distance", "Distance", "Metres behind the stern, on small and big boats")
     row.slider("boat_cam_height", "Height", "Metres over the highest part of the boat")
     row.slider("boat_cam_steady", "Wave smoothing", "How little the waves move the camera. 0: it rides along")
-    row.label("Swing and field of view: the drift camera's")
+    row.label("Swing, field of view, walls: the drift camera's")
   elseif cfg.boat_view == 4 then
     if G and G.S.class == "boat" and not G.HAND.bowCan() then row.label("Restart the game for the bow view", WARN) end
     row.slider("boat_bow_height", "Bow height", "Higher or lower")
@@ -430,6 +445,7 @@ PAGES.driftcam = {title = "Drift camera", up = "camera", draw = function()
   row.slider("cam_swing", "Swing", "How far the camera swings out in a slide")
   row.slider("cam_lag", "Swing speed", "How quickly the camera follows a slide")
   row.switch("cam_reverse", "Reverse view", "The view turns round while you back up")
+  walls()
 end}
 
 PAGES.inside = {title = "In-car view", up = "camera", draw = function()

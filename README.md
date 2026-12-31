@@ -306,6 +306,7 @@ with R1 raise it too.
 - **Camera**: every camera there is. For cars the game's own, the drift camera or the in-car view, one at a time; the
   drag wheelie camera and the aircraft camera open from here too. While your phone is out, the game's own camera shows.
   **Smooth switching** is how long one view takes to glide into the next, in every vehicle; 0 is a cut.
+  **Avoid walls**, on the drift camera's page, keeps every camera of the mod's out of walls, roofs and the ground.
 - **Screen**: what is shown, km/h or mph, and how strong the pad buzzes.
 - **Options**: the whole mod on or off, your own buttons and keys, and a reset that asks once more first.
 
@@ -364,8 +365,13 @@ the mod's buttons from the game, and places the drift camera and the in-car view
 - **Story mode only.**
 - **The engine sound is still the game's**, and so are its own gear changes underneath. The engine note doesn't follow
   your gear.
-- **The drift camera and the in-car view are for cars**, and work in game build 1.0.2.1 only. The drift camera doesn't
-  avoid walls, and you can't aim from the car while it is on.
+- **The drift camera and the in-car view are for cars**, and work in game build 1.0.2.1 only. You can't aim from the car
+  while the drift camera is on.
+- **Avoid walls looks along one line.** The camera stays out of walls, roofs, the ground and big things between you and
+  it, and off a wall right beside it. Lamp posts, signs and people pass through the picture on purpose, so the camera
+  doesn't jump at each one. A view that glides into the next isn't checked on its way. Needs ViceHook 0.32 or newer.
+  It has not been seen in the game yet. If it comes in for bushes, stays too close to a wall or moves too slowly,
+  `cam_walls_tune` in `config.lua` changes that while the game runs.
 - **Drag wheelies suit rear-wheel drive cars.** With the front up, front wheels pull nothing. They rest in a rally stage.
 - **The kickstart asks every time you get on**, also on a bike you left running a moment ago.
 - **Don't run it beside** Vice Shift or Vice Wheelie.
