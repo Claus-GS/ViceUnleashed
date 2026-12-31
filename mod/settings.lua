@@ -6,6 +6,11 @@ local M = {}
 
 local TAG = "ViceUnleashed"
 M.VERSION = "1.7.0"
+-- What the config.lua the mod comes with is told by, kept beside the menu's values: the version, and with it a count
+-- that goes up when a test build of that version changes a line the menu may hold a value of. (2: the in-car view's
+-- lines became the preset Inertia's, Dec 31. His store was kept by 1.7.0's builds from before, and those five lines
+-- would have been taken for his own edits: his Rally lost its track and steering following in the test.)
+M.SHIPPED = M.VERSION .. "/2"
 
 M.DEFAULTS = {
   -- the whole mod
@@ -357,12 +362,13 @@ local function lineText(v)
 end
 local function noteLine(t, key)
   if type(t._file) ~= "table" then t._file = {} end
-  t._file[key], t._version = lines[key] or "-", M.VERSION
+  t._file[key], t._version = lines[key] or "-", M.SHIPPED
 end
 
 -- The menu's values, over the file's. Of a setting whose line in config.lua was edited since the menu kept a value,
 -- the menu's is let go, and the log and a note say so. Nothing is taken for an edit on the first run of a version: an
--- update's zip brings its own config.lua. Returns what the menu kept.
+-- update's zip brings its own config.lua. (Nor on the first run of a test build that changed such lines: SHIPPED.)
+-- Returns what the menu kept.
 local function menuOver()
   local menu = menuStore()
   -- ("With a dial", up to 1.5.0 and in 1.6.0's test builds: who had it picked has the wheelies that balance themselves)
@@ -372,7 +378,7 @@ local function menuOver()
     menu.wheelie_guide = nil
     if type(menu._file) == "table" then menu._file.wheelie_guide = nil end
   end
-  local fresh = type(menu._file) ~= "table" or menu._version ~= M.VERSION
+  local fresh = type(menu._file) ~= "table" or menu._version ~= M.SHIPPED
   local was, wrote, won = fresh and {} or menu._file, moved, {}
   for k in pairs(M.MENU_KEYS) do
     local v = menu[k]
@@ -391,7 +397,7 @@ local function menuOver()
     end
   end
   if wrote then
-    menu._file, menu._version = was, M.VERSION
+    menu._file, menu._version = was, M.SHIPPED
     vh.store.set("menu", menu)
   end
   if #won > 0 then
