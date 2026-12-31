@@ -63,41 +63,49 @@ test("a bike: the game's own as it comes, then the drift camera, first person, a
 end)
 
 -- claus, Dec 31, after a ride on a dirt bike in first person: "the in-bike camera needs to be way smoother. It is super
--- aggressive and moves left to right a lot. Make it so it is very smooth for the bike and not twitchy".
-test("first person on a bike is the calm one: no look into slides, little of the head, held on the nose", function()
+-- aggressive and moves left to right a lot. Make it so it is very smooth for the bike and not twitchy", and: "take a
+-- look into first-person bike racing, into other first-person racing games such as MotoGP, and take inspiration".
+test("first person on a bike is the rider's view: no look into slides, little of the head, the plugin told to build it", function()
   drive({bike = true}, {bike_view = 3})
   local m = last("neck")
   eq(m["in"], 1, "first person") eq(m.view, 0, "from the rider's eyes")
   eq(m.slide, 0, "no look into a slide") eq(m.track, 0, "nor into a bend") eq(m.steer, 0, "nor after the wheels")
   eq(m.inertia, 1, "the head goes by inertia")
   eq(m.lean, 0.5, "half the car's lean") eq(m.tilt, 0.5, "tilt") eq(m.push, 0.5, "braking") eq(m.bumps, 0.5, "bumps")
-  eq(m.qswing, 0.03, "next to no time behind the bike's turning") eq(m.qhold, 0, "and all the way back in a long bend")
+  eq(m.qswing, 0, "the head's heading is the rider's view's") eq(m.qhold, 0)
   eq(m.qrest, 0.6) eq(m.qneck, 0.12, "a neck that gives slowly") eq(m.qspring, 0.14)
   eq(m.qlean, nil, "what a bike has no number of its own for isn't said: the plugin's")
-  eq(m.nose, 1, "held on the bike's nose") eq(m.calm, 0.12, "steadied as it tilts") eq(m.still, 0.1, "and where it is")
-  eq(m.reach, 0.12, "never far from the rider's eyes")
+  eq(m.rider, 1, "the rider's view") eq(m.rlevel, 0.3, "the horizon takes three tenths of the lean") eq(m.rpitch, 0.3, "and of a wheelie")
+  eq(m.rcalm, 0.2, "softly") eq(m.rsoft, 0.16, "a nose that wiggles is smoothed over") eq(m.rfirm, 0.035)
+  eq(m.rdrift, 0.5, "half way to where the bike is going when its tail steps out")
+  eq(m.rstill, 0.25, "the head's place smoothed on the bike") eq(m.rhang, 0.3, "three tenths of its swing kept")
+  eq(m.rreach, 0.3, "never far from the rider's eyes")
+  eq(m.nose, nil, "the words of the build before aren't said any more") eq(m.calm, nil) eq(m.still, nil) eq(m.reach, nil)
+  eq(m.look, 1, "he doesn't aim")
 end)
 
 test("a car's in-car view is as it was: nothing of the bike's is said", function()
   drive({}, {cam_inside = true, drift_cam = false})
   local m = last("neck")
   eq(m["in"], 1, "the in-car view") eq(m.slide, 0.6, "it looks into a slide") eq(m.lean, 1, "the whole lean")
-  eq(m.nose, nil, "not held on the nose") eq(m.calm, nil) eq(m.still, nil) eq(m.reach, nil)
+  eq(m.rider, nil, "no rider's view") eq(m.rlevel, nil) eq(m.rcalm, nil) eq(m.rstill, nil) eq(m.rreach, nil)
   eq(m.qswing, nil, "the plugin's own numbers")
 end)
 
 test("a boat's first person is the car's too", function()
   drive({name = "dinghy"}, {boat_view = 3})
   local m = last("neck")
-  eq(m["in"], 1, "first person") eq(m.slide, 0.6, "it looks into a slide") eq(m.nose, nil, "nothing of the bike's")
+  eq(m["in"], 1, "first person") eq(m.slide, 0.6, "it looks into a slide") eq(m.rider, nil, "nothing of the bike's")
 end)
 
 test("the bike's numbers can be set in config.lua, and the car's own go on for what a bike has none of", function()
-  drive({bike = true}, {bike_view = 3, bike_neck_tune = '{swing = 0, body = 0.25, slide = 0.5, nose = 0.4, ' ..
-    'calm = 0.3, reach = "far", lean = 0.01, bogus = 2}', neck_tune = '{lean = 0.02, bob = 0.01, swing = 0.2}'})
+  drive({bike = true}, {bike_view = 3, bike_neck_tune = '{swing = 0.05, body = 0.25, slide = 0.5, level = 0.5, ' ..
+    'calm = 0.3, reach = "far", lean = 0.01, bogus = 2, rider = 0.5, hang = 0}',
+    neck_tune = '{lean = 0.02, bob = 0.01, swing = 0.2}'})
   local m = last("neck")
-  eq(m.qswing, 0, "the bike's own swing, not the car's") eq(m.lean, 0.25, "a quarter of the body") eq(m.slide, 0.3, "half the slide look")
-  eq(m.nose, 0.4) eq(m.calm, 0.3) eq(m.still, 0.1, "not named: as built") eq(m.reach, 0.12, "not a number: as built")
+  eq(m.qswing, 0.05, "the bike's own swing, not the car's") eq(m.lean, 0.25, "a quarter of the body") eq(m.slide, 0.3, "half the slide look")
+  eq(m.rlevel, 0.5) eq(m.rcalm, 0.3) eq(m.rstill, 0.25, "not named: as built") eq(m.rreach, 0.3, "not a number: as built")
+  eq(m.rider, 0.5, "half of the rider's view") eq(m.rhang, 0, "a 0 is said too") eq(m.rpitch, 0.3)
   eq(m.qlean, 0.01, "a head's number named for the bike") eq(m.qbob, 0.01, "one named for the car only: the car's")
   eq(m.qbogus, nil, "none of its: not said")
 end)

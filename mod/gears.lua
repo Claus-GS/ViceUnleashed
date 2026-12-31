@@ -692,24 +692,36 @@ HAND.NECK_TUNE = {"swing", "hold", "rest", "lean", "tilt", "brake", "power", "no
 -- A bike's and a boat's first person: the rider's own eyes, and a boat's bow (the plugin puts that one at "bow" metres
 -- ahead of the boat's middle, "bowup" over the driver's eyes).
 HAND.SEAT, HAND.BOW = {"First person", "", "", 0}, {"Bow", "", "", 3}
--- First person on a bike is a calm one (his word, Dec 31, after riding a dirt bike in it: "the in-bike camera needs to
--- be way smoother. It is super aggressive and moves left to right a lot. Make it so it is very smooth for the bike and
--- not twitchy"). His ride's log: the view had turned up to 22 degrees with the bike's slides and 8 by inertia, on top
--- of whatever the game's own first person does on a bike. A bike's tail steps out and comes back with every flick,
--- and its nose is thrown round far faster than a car's, so what reads as a head in a car is the whole picture going
--- from side to side on a bike. So on a bike:
+-- First person on a bike is the rider's view, and a calm one. His words, Dec 31, after riding a dirt bike in it: "the
+-- in-bike camera needs to be way smoother. It is super aggressive and moves left to right a lot. Make it so it is very
+-- smooth for the bike and not twitchy", and then: "take a look into first-person bike racing, into other first-person
+-- racing games such as MotoGP, and take inspiration for that, because it needs to be a lot smoother."
+-- His ride's log: the view had turned up to 22 degrees with the bike's slides and 8 by inertia, on top of whatever
+-- the game's own first person does on a bike, which is the rider's head as his animation has it. A bike's tail steps
+-- out and comes back with every flick, its nose is thrown round far faster than a car's and it leans over in no
+-- time, so what reads as a head in a car is the whole picture going from side to side on a bike. So on a bike:
+--  - the plugin builds the view from the bike itself, the way the racing games do it (rider; plugin/riderfx.h has
+--    what they do and the rule): the horizon takes a share of the bike's lean, softly, and the bike leans under it
+--    (level, calm); the view looks where the nose points, a nose that only wiggles smoothed over and one that
+--    really turns followed closely (soft, firm), and when the tail steps out it is between where the nose points
+--    and where the bike is going, so the world swings by half of what the nose does (drift, which isn't the car's
+--    look into a slide: that one waits for a slide and then turns to it); a wheelie lifts it by a share, a hill by
+--    all of it (pitch); the camera is at the rider's head, smoothed on the bike, and of his head's swing with the
+--    steering a share is kept (still, hang), never further from where the game has his head than reach, metres.
+--    His own look round and his aim stay his;
 --  - the view doesn't look into a slide (slide: the share of the car's slide following that is kept), nor into a bend
 --    or after the wheels;
---  - the head goes by inertia whatever the car's preset is, and by little of it: it is next to no time behind the
---    bike's turning (swing) and all the way back on the nose in a bend that goes on (hold), its body movement is a
---    share of the car's (body) through a neck that gives more slowly (neck, spring);
---  - and the plugin holds the view on the bike's nose (nose), and steadies it against the rider's own movement on
---    the bike: how it turns and tilts (calm, seconds), where it is (still, seconds), never further from the rider's
---    eyes than reach, metres. (A ViceUnleashed.asi from before those four doesn't know them: the rest is there
---    without.)
+--  - the head goes by inertia whatever the car's preset is, and by little of it: its heading is the rider's view's
+--    (swing 0), its body movement is a share of the car's (body) through a neck that gives more slowly (neck,
+--    spring).
+-- (A ViceUnleashed.asi from before the rider's view doesn't know its words: the rest is there without.)
 -- All of these are Claude's first numbers: bike_neck_tune in config.lua sets any of them while the game runs.
-HAND.BIKE_NECK = {slide = 0, body = 0.5, swing = 0.03, hold = 0, rest = 0.6, neck = 0.12, spring = 0.14,
-  nose = 1, calm = 0.12, still = 0.1, reach = 0.12}
+HAND.BIKE_NECK = {slide = 0, body = 0.5, swing = 0, hold = 0, rest = 0.6, neck = 0.12, spring = 0.14,
+  rider = 1, level = 0.3, pitch = 0.3, calm = 0.2, soft = 0.16, firm = 0.035, drift = 0.5, still = 0.25, hang = 0.3,
+  reach = 0.3}
+-- (the rider's view's numbers, and the plugin's names for them)
+HAND.BIKE_RIDER = {{"rider", "rider"}, {"level", "rlevel"}, {"pitch", "rpitch"}, {"calm", "rcalm"}, {"soft", "rsoft"},
+  {"firm", "rfirm"}, {"drift", "rdrift"}, {"still", "rstill"}, {"hang", "rhang"}, {"reach", "rreach"}}
 -- WORD: what the plugin is told of the in-car view, changed here to the bike's. TUNE: the car's own numbers
 -- (neck_tune). Returns the head's numbers for a bike.
 function HAND.bikeNeck(word, tune)
@@ -723,7 +735,10 @@ function HAND.bikeNeck(word, tune)
   word.slide, word.track, word.steer = word.slide * math.min(math.max(n("slide"), 0), 1), 0, 0
   word.lean, word.tilt, word.push, word.bumps = word.lean * body, word.tilt * body, word.push * body, word.bumps * body
   word.inertia = 1
-  word.nose, word.calm, word.still, word.reach = n("nose"), n("calm"), n("still"), n("reach")
+  for i = 1, #HAND.BIKE_RIDER do
+    local key = HAND.BIKE_RIDER[i]
+    word[key[2]] = n(key[1])
+  end
   local t = {}
   for i = 1, #HAND.NECK_TUNE do
     local key = HAND.NECK_TUNE[i]
@@ -3799,8 +3814,12 @@ end
 -- With it go the numbers of the camera that keeps out of the world, when config.lua has any (cam_walls_tune): the
 -- plugin's own are guesses until the camera has been seen at walls in the game, and a plugin's numbers can only be
 -- changed by starting the game again. These can be changed while it runs: the file is read again when it is saved.
+-- The same for the drift camera as it comes in (cam_arrive_tune; claus, Dec 31, on getting into a car from the foot
+-- camera: "twitchy and very aggressive"): it begins looking the way the game's own view looks and swings round the
+-- car from there, and how long that takes is the plugin's first guess. By the plugin's names for the two numbers.
 HAND.SMOOTH = {EVERY = 2000,
-  TUNE = {"skin", "clear", "thin", "lead", "askin", "athin", "alead", "tin", "tout", "thold", "kinds"}}
+  TUNE = {"skin", "clear", "thin", "lead", "askin", "athin", "alead", "tin", "tout", "thold", "kinds"},
+  ARRIVE = {{"base", "arrive"}, {"turn", "aturn"}}}
 function HAND.smoothTick(now)
   local M_ = HAND.SMOOTH
   local s = cfg.mod_on and tonumber(cfg.cam_smooth) or 0
@@ -3814,6 +3833,12 @@ function HAND.smoothTick(now)
     local k = M_.TUNE[i]
     local v = tune[k]
     if type(v) == "number" and v == v then word[k] = v end
+  end
+  local arrive = type(cfg.cam_arrive_tune) == "table" and cfg.cam_arrive_tune or {}
+  for i = 1, #M_.ARRIVE do
+    local k = M_.ARRIVE[i]
+    local v = arrive[k[1]]
+    if type(v) == "number" and v == v then word[k[2]] = v end
   end
   vh.emit(C.EV .. "smooth", word)
 end

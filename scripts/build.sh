@@ -51,6 +51,9 @@ build/rule_test | tail -n 1
 echo "== the in-car view's head, by itself"
 g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -I plugin plugin/test/neck_test.cpp -o build/neck_test
 build/neck_test | tail -n 1
+echo "== the rider's view on a bike, by itself"
+g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -I plugin plugin/test/rider_test.cpp -o build/rider_test
+build/rider_test | tail -n 1
 echo "== the glide between views' test"
 g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -I plugin plugin/test/glide_test.cpp -o build/glide_test
 build/glide_test | tail -n 1

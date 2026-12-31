@@ -124,7 +124,8 @@ with R1 raise it too.
   the in-car view, one at a time), bikes, boats, aircraft and the drag wheelie. While your phone is out, the game's own camera shows.
   In the in-car view your head moves by inertia, with how hard the car is swung, braked and bumped, and the view swings
   with a slide; it doesn't follow the road. The hood and bumper cameras are fixed to the car. First person on a
-  bike is a calm one: it looks where the bike points, with little head movement and none into slides.
+  bike is a rider's view, as the bike racing games have it: the horizon takes a third of the bike's lean, the view looks
+  where the bike points, and the bike moves under you.
   **Smooth switching** is how long one view takes to glide into the next, in every vehicle; 0 is a cut.
   **Avoid walls** keeps every camera of the mod's out of walls, roofs and the ground. **Swing and field of view** is
   shared by the drift, bike and boat cameras.

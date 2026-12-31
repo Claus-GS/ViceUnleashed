@@ -43,11 +43,22 @@
   was cut off in one frame. 0 is as it was.
 - **The hood and bumper cameras are fixed to the car**, and so is a boat's bow camera. Nothing swings there: in a turn or
   a slide they look where the nose points. Looking round with the stick is yours as before.
-- **First person on a bike is calm.** It looked into every slide of the bike's tail and swung with every flick of the
-  bars, which threw the whole picture from side to side. Now it looks where the bike points: no look into slides, next
-  to no swing, half the head movement of a car's through a slower neck, and the view is held on the bike's nose and
-  steadied against the rider's own movement. Its numbers can be changed while the game runs: `bike_neck_tune` in
-  `config.lua`.
+- **First person on a bike is a rider's view, as the bike racing games have it.** It was the rider's head as his
+  animation has it: it looked into every slide of the tail and swung with every flick of the bars, which threw the
+  whole picture from side to side. Now the view is built from the bike itself. The horizon takes a third of the bike's
+  lean, softly, so the bike leans under you as it does in MotoGP's helmet view. The view looks where the bike points:
+  a nose that only wiggles is smoothed over, one that really turns is followed closely. When the tail steps out the
+  view turns half as far as the nose. A wheelie or a dive under braking lifts and drops it by a third, a hill in full.
+  Your head's place goes with the bike with nothing left behind, and little of its own sideways swing is kept. Looking
+  round and aiming are yours as before. Every number of it can be changed while the game runs: `bike_neck_tune` in
+  `config.lua` (`level = 0` is a horizon that never tilts, `rider = 0` the game's own view). As you leave the view the
+  log says how far each part of it went and how evenly the picture turned.
+- **Getting into a car, the drift camera comes in softly.** It came in a moment after you sat down and turned to
+  behind the car in a third of a second, or in a single frame when you got in facing the car's front. Now it begins
+  looking the way the picture already looks and swings round the car to its own place, as a look you hold does: from
+  the car's side in a little over a second, from its front in a second and a half. The same when you come back to it
+  from the game's own camera. With Smooth switching at 0 it is as it was. How long the swing takes can be changed while
+  the game runs: `cam_arrive_tune` in `config.lua`.
 - The inertia's own numbers (how far the head lags, leans, tilts, nods and dips, and how slowly the neck gives) can be
   changed while the game runs: `neck_tune` in `config.lua`. As you leave the in-car view the log says how far each
   part of the head went, how evenly the view turned next to the car's nose, and what the game's own view did.

@@ -39,6 +39,7 @@ M.DEFAULTS = {
   cam_smooth = 0.45,  -- (every vehicle's cameras: seconds a change of view takes)
   cam_walls = true,   -- (the drift, bike, boat and wheelie cameras, and the air camera, keep out of the world)
   cam_walls_tune = {},  -- (numbers for that, said to the plugin: for tuning while the game runs. config.lua only)
+  cam_arrive_tune = {},  -- (and for the drift camera as it comes in: how long its swing round the car takes)
   -- (the in-car view's are its preset "Inertia": gears.lua, HAND.PRESETS)
   cam_inside = false, neck_slide = true, neck_slide_amount = 0.6, neck_track = false, neck_track_amount = 0.7,
   neck_track_distance = 20, neck_steering = 0, neck_lean = 1, neck_tilt = 1, neck_push = 1, neck_bumps = 1,

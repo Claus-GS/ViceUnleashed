@@ -210,6 +210,15 @@ return {
                              --                  (0: all). 4294967039 leaves out bit 256: the plants, in the games
                              --                  before this one. ViceHook.log says whether that holds here
                              -- Example: cam_walls_tune = {skin = 0.5, tout = 0.6},
+  cam_arrive_tune = {},      -- numbers for the drift camera as it comes in (as you get into a car, or come back to
+                             -- it from the game's own camera), for tuning it while the game runs: save this file
+                             -- and they are in. The drift camera begins looking the way the picture already looks
+                             -- and swings round the car to its own place from there. Seconds, at the 0.45 s
+                             -- Smooth switching comes with (a longer Smooth switching makes both longer):
+                             --   base = 0.7     how long that swing takes at the least
+                             --   turn = 1       and how much longer for half a turn round the car (a quarter
+                             --                  turn takes base and half of this)
+                             -- Example: cam_arrive_tune = {base = 0.5, turn = 0.6},
 
   -- ==== THE IN-CAR VIEW (cars only) =================================================================================
   -- In-car view (also in the menu, on its own page): the game's own first person while you drive a car, with your
@@ -265,24 +274,33 @@ return {
   bike_view = 1,             -- 1 the game's own, 2 the drift camera, 3 first person
   bike_cam_distance = 4.2,   -- metres behind the bike's middle (2 to 10)
   bike_cam_height = 1.3,     -- metres up (0.3 to 3)
-  bike_neck_tune = {},       -- first person on a bike is a calm one: no look into slides, the view held on the bike's
-                             -- nose, little head movement. Its numbers, for dialling it in while the game runs: save
+  bike_neck_tune = {},       -- first person on a bike is the rider's view, built from the bike the way the racing
+                             -- games do it: a horizon that takes a share of the lean, the view held on the nose,
+                             -- little head movement. Its numbers, for dialling it in while the game runs: save
                              -- this file and they are in. What isn't named stays as built in:
+                             --   rider = 1     how much of all that it is (0: the game's own first person)
+                             --   level = 0.3   the share of the bike's lean the horizon takes (0: always level,
+                             --                 1: it leans with the bike)
+                             --   pitch = 0.3   the share of a wheelie, or a dive under braking, the view takes
+                             --                 (a hill is followed in full)
+                             --   calm = 0.2    seconds the horizon and the view's height are smoothed over
+                             --   soft = 0.16   seconds the heading is smoothed over while the nose only wiggles
+                             --                 (0: always on the nose)
+                             --   firm = 0.035  radians off the nose from which the view follows faster (2 degrees)
+                             --   drift = 0.5   when the tail steps out: the share of the way from where the nose
+                             --                 points to where the bike is going that the view takes (0: the nose)
+                             --   still = 0.25  seconds the place of the rider's head on the bike is smoothed over
+                             --   hang = 0.3    the share of his head's sideways swing with the steering kept
+                             --   reach = 0.3   metres the camera may be from where the game has his head
                              --   slide = 0     the share of the car's slide following kept on a bike (0 to 1)
                              --   body = 0.5    the share of the car's head movement (lean, tilt, braking, bumps)
-                             --   swing = 0.03  seconds the head is behind the bike's turning. 0: it turns with the bike
+                             --   swing = 0     seconds the head is behind the bike's turning, on top of the above
                              --   hold = 0      the share of that kept while the bike goes on turning (0 to 1)
                              --   rest = 0.6    seconds the rest takes to come back
                              --   neck = 0.12   seconds the neck takes to give: more is softer and later
                              --   spring = 0.14 the same for the dip over a bump
-                             --   nose = 1      how firmly the view is held on the bike's nose (0: not at all, the
-                             --                 game's own first person turns against the bike as it likes)
-                             --   calm = 0.12   seconds: how softly the view follows the rider's head as it tilts
-                             --                 and nods (0: as the game has it)
-                             --   still = 0.1   seconds: the same for where the head is (0: as the game has it)
-                             --   reach = 0.12  metres the view may be from the rider's eyes at the most
                              -- (lean, tilt, brake, power, nod and bob of neck_tune above can be named here too)
-                             -- Example: bike_neck_tune = {swing = 0, body = 0.3},
+                             -- Example: bike_neck_tune = {level = 0.5, calm = 0.3},
   boat_view = 1,             -- 1 the game's own, 2 the boat camera, 3 first person, 4 the bow
   boat_cam_distance = 5.0,   -- metres behind the stern, so the same view of a dinghy and a yacht (2 to 15)
   boat_cam_height = 1.2,     -- metres over the boat's highest point (0 to 5)
