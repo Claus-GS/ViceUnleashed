@@ -511,6 +511,62 @@ function()
   ok(all[#all].inertia == 0 and all[#all].track == 0.6, "Rally still in force")
 end)
 
+-- a number the store keeps under KEY (the first one: the menu's own; what config.lua said then is kept as a text)
+local function kept(w, name)
+  local n = tonumber(w.store():match('"' .. name .. '":(%-?[%d%.]+[eE%+%-%d]*)'))
+  return n and tonumber(string.format("%.9g", n))
+end
+
+-- His store as it was on Dec 31, from this version's test builds: the menu kept beside each value what config.lua said
+-- then. The update's config.lua says other things of five of them (the Inertia preset's), which is no edit of his.
+test("his store of Dec 31, kept by a test build of this version: the update's config.lua isn't taken for his edit",
+function()
+  local STORE = '{"presets":{"sel":"Rally"},"menu":{"neck_bumps":1.5,"neck_lean":0.75,"neck_push":0.75,' ..
+    '"neck_seat_height":-0.09,"neck_slide":true,"neck_slide_amount":0.6,"neck_slide_from":0.75,' ..
+    '"neck_slide_speed":1.5,"neck_steer_speed":1,"neck_steering":0.7,"neck_tilt":0.5,"neck_track":true,' ..
+    '"neck_track_amount":0.6,"neck_track_distance":15,"neck_track_speed":1.5,"neck_view":3,"cam_inside":true,' ..
+    '"_version":"1.7.0","_file":{"neck_bumps":"n:1","neck_lean":"n:1","neck_push":"n:1","neck_seat_height":"n:0",' ..
+    '"neck_slide":"b:true","neck_slide_amount":"n:0.5","neck_slide_from":"n:1","neck_slide_speed":"n:1",' ..
+    '"neck_steer_speed":"n:1","neck_steering":"n:0.7","neck_tilt":"n:1","neck_track":"b:true",' ..
+    '"neck_track_amount":"n:0.7","neck_track_distance":"n:20","neck_track_speed":"n:1","neck_view":"n:1",' ..
+    '"cam_inside":"b:false"}}}'
+  local w = H.sim({config = H.with({drift_cam = true}), store = STORE, pluginJson = NEWER})
+  fake.enter(w.car)
+  eq(w.count("was changed since the menu set it"), 0, "nothing of the file's is taken for an edit")
+  eq(w.count("the in-car view's preset is Inertia now (it was Rally"), 1, "Inertia is picked, once")
+  drive(w, 30, YES)
+  local m = last()
+  eq(m.inertia, 1, "the head by inertia") eq(m.track, 0, "no look into the bend") eq(m.steer, 0, "nor with the wheels")
+  eq(m.slide, 0.6, "the slide swings it") eq(m.view, 2, "his bumper view is left alone")
+  eq(kept(w, "neck_seat_height"), -0.09, "and his seat height is kept")
+  fake.press("F12")
+  w.step(2, 1)
+  ok(not w.has("config.lua's new"), "no note about config.lua")
+  ok(w.click("In-car view settings >"), "the settings' page")
+  w.step(2, 1)
+  ok(w.label("Preset: Inertia") and not w.has("Inertia (yours)"), "Inertia, as built")
+  key(w, "DOWN") key(w, "RIGHT", 4)
+  ok(w.label("Preset: Rally") and not w.has("Rally (yours)"), "his Rally is four steps along, as it was built")
+  drive(w, 15, YES)
+  m = last()
+  eq(m.track, 0.6, "Rally's track following") eq(m.bumps, 1.5, "its bumps")
+  -- (the steering following is sent only while track following is off)
+  eq(kept(w, "neck_steering"), 0.7, "its steering following") eq(kept(w, "neck_track_distance"), 15, "and 15 m")
+  eq(m.inertia, 0, "NeckFX's movement")
+  -- a line he edits after this is his edit, and wins, as ever
+  key(w, "LEFT", 4)
+  w.step(2, 1)
+  ok(w.label("Preset: Inertia"), "Inertia again")
+  fake.files["config.lua"] = fake.files["config.lua"]:gsub("neck_slide_amount = 0.6,", "neck_slide_amount = 0.9,")
+  fake.reload()
+  fake.event("viceunleashed:plugin", NEWER)
+  w.step(5, 1)
+  eq(w.count("config.lua's neck_slide_amount was changed since the menu set it"), 1, "his edit is told")
+  drive(w, 15, YES)
+  local all = asked()
+  eq(all[#all].slide, 0.9, "and used")
+end)
+
 test("the smoothing, on the in-car view's page; the hood and bumper views say they are fixed", function()
   local w = start(nil, {pluginJson = NEWER})
   drive(w, 30, YES)
