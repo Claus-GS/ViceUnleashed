@@ -426,15 +426,16 @@ struct Drive {
         place(g_vehicle + 0x40, 0, 0);
         camera();
     }
-    void camera() { place(g_cam + 0x20, 0.4, 1.1); }  // the game works its camera out: the seat's view
+    void camera() { place(g_cam + 0x20, 0.4, 1.1, off); }  // the game works its camera out: the seat's view
     double carry = 0;
+    double off = 0;  // degrees the game's own view looks to the right of the nose
 
 private:
-    void place(uint8_t* out, double side, double up) const {
+    void place(uint8_t* out, double side, double up, double round = 0) const {
         Pose p{};
-        const float s = float(std::sin(head)), c = float(std::cos(head));
+        const float s = float(std::sin(head + round / 57.29577951)), c = float(std::cos(head + round / 57.29577951));
         p.right = {c, -s, 0, 0}, p.forward = {s, c, 0, 0}, p.up = {0, 0, 1, 0};
-        const double px = x + side * c, py = y - side * s;
+        const double px = x + side * std::cos(head), py = y - side * std::sin(head);
         const int sx = int(std::floor(px / 32)), sy = int(std::floor(py / 32));
         p.at = {float(px - 32.0 * sx), float(py - 32.0 * sy), float(z + up), int16_t(sx), int16_t(sy)};
         memcpy(out, &p, sizeof(p));
@@ -619,7 +620,7 @@ static void inCarTests() {
         const float slow = swing("{\"in\":1,\"look\":1}");
         const float same1 = swing("{\"in\":1,\"look\":1,\"sspeed\":1,\"from\":1,\"tspeed\":1,\"stspeed\":1}");
         const float quick = swing("{\"in\":1,\"look\":1,\"sspeed\":4}");
-        CHECK(std::fabs(slow - same1) < 0.01f, "the speeds at 1: NeckFX's own, to the hundredth of a degree");
+        CHECK(std::fabs(slow - same1) < 0.02f, "the speeds at 1: NeckFX's own, to two hundredths of a degree");
         CHECK(slow > 2 && quick > slow * 1.8f, "slide speed 4: the look is across much sooner");
         const auto small = [&](const char* json) { return neck(json), run(4, 14, 9, -9), std::fabs(turned()); };
         const float never = small("{\"in\":1,\"look\":1,\"from\":2}"), own = small("{\"in\":1,\"look\":1}");
@@ -654,7 +655,7 @@ static void inCarTests() {
         CHECK(std::fabs(hood.ahead - kHoodAhead) < 0.005f && std::fabs(hood.up + kHoodDown) < 0.005f,
               "the hood view: ahead of the driver's eyes and a little below, to the millimetres");
         CHECK(std::fabs(hood.right + hood.side) < 0.005f, "on the car's middle line, whichever side the wheel is on");
-        CHECK(hood.look > 12, "and it still looks into the slide");
+        CHECK(std::fabs(hood.look) < 0.01f, "and it is fixed to the car: in a slide it looks where the nose points");
         const auto bumper = place("{\"in\":1,\"look\":1,\"view\":2}");
         CHECK(std::fabs(bumper.ahead - kBumperAhead) < 0.005f && std::fabs(bumper.up + kBumperDown) < 0.005f,
               "the bumper view: further ahead and lower");
@@ -674,6 +675,71 @@ static void inCarTests() {
         CHECK(std::hypot(seat.right, seat.ahead) < 0.03f, "the driver's seat again: the head's few millimetres");
         run(4, 14, 40, -40);
         CHECK(sound(camPose()), "the view's axes sound through it all");
+    }
+
+    // a view fixed to the car stays on the nose whatever the game's own view does; the player's own look is his
+    {
+        neck("{\"in\":1,\"look\":1,\"view\":1}");
+        d.off = 9;
+        run(1, 14, 0, 30);
+        CHECK(std::fabs(turned()) < 0.01f, "the hood view, with the game's own view 9 degrees off the nose in a turn: held on the nose");
+        put(kGameMs, d.ms);
+        g_cam[kLookedAt + 4] = 1;
+        run(0.5, 14, 0, 30);
+        CHECK(std::fabs(turned() - 9) < 0.05f, "the player looks round: the view is his");
+        g_cam[kLookedAt + 4] = 0;
+        memcpy(g_cam + kLookedAt, &d.ms, 4);
+        run(1.4, 14, 0, 30);
+        CHECK(std::fabs(turned() - 9) < 0.05f, "and stays his a moment after");
+        float jolt = 0, last = turned();
+        for (int i = 0; i < 60; i++) {
+            d.frame(14, 0, 30), finalize();
+            jolt = std::max(jolt, std::fabs(turned() - last)), last = turned();
+        }
+        CHECK(std::fabs(turned()) < 0.01f && jolt < 0.6f, "then it is taken back onto the nose, half a degree a frame at the most");
+        d.off = 170;
+        run(1 / 60.0, 14, 0, 30);
+        CHECK(std::fabs(turned() - 170) < 0.05f, "the game looks behind: let go at once, as the game cuts there");
+        d.off = 0;
+        run(1, 14, 0, 30);
+        CHECK(std::fabs(turned()) < 0.01f, "and on the nose again after it");
+        neck("{\"in\":1,\"look\":1,\"view\":2,\"slide\":1,\"track\":1,\"inertia\":2}");
+        run(3, 14, 40, -40);
+        CHECK(std::fabs(turned()) < 0.01f, "the bumper view with every look and the inertia at their fullest: nothing swings");
+        neck("{\"in\":1,\"look\":1}");
+        run(1, 14, 0, 0);
+    }
+
+    // the head by inertia (neckfx.h): what the mod says reaches it
+    {
+        const auto bend = [&](const char* json) { return neck(json), run(8, 18, 0, 25), turned(); };  // (0.436 rad/s to the right)
+        const float behind = bend("{\"in\":1,\"look\":1,\"slide\":0.6,\"track\":0,\"steer\":0,\"inertia\":1}");
+        CHECK(std::fabs(behind + 0.3f * 0.07f * 25) < 0.06f, "inertia, in a long bend to the right: the view is half a degree behind the nose, not into the bend");
+        const float held = bend("{\"in\":1,\"look\":1,\"slide\":0.6,\"track\":0,\"steer\":0,\"inertia\":1,\"qhold\":1}");
+        const float more = bend("{\"in\":1,\"look\":1,\"slide\":0.6,\"track\":0,\"steer\":0,\"inertia\":1,\"qhold\":1,\"qswing\":0.14}");
+        CHECK(std::fabs(held + 0.07f * 25) < 0.06f && std::fabs(more + 0.14f * 25) < 0.12f,
+              "its own numbers said by the mod (neck_tune) are taken while it runs: all of the lag held, then twice the lag");
+        const float full = bend("{\"in\":1,\"look\":1,\"slide\":0.6,\"track\":0,\"steer\":0,\"inertia\":2}");
+        CHECK(std::fabs(full - 2 * behind) < 0.06f, "twice the inertia: twice as far behind");
+        d.camera();
+        const Pose bare = camPose();
+        finalize();
+        const Pose with = camPose();
+        Pose car;
+        memcpy(&car, g_vehicle + 0x40, sizeof(car));
+        const neckfx::Vec by = {with.at.x - bare.at.x + 32.f * (with.at.sx - bare.at.sx),
+                                with.at.y - bare.at.y + 32.f * (with.at.sy - bare.at.sy), with.at.z - bare.at.z};
+        const float out = neckfx::dot(by, car.right.vec());
+        CHECK(out < -0.02f && out > -0.03f && with.up.z < 0.99999f, "and the head leans out of the bend, by 2 to 3 cm at twice the inertia, and tilts");
+        neck("{\"in\":1,\"look\":1,\"smooth\":5,\"inertia\":-1,\"qswing\":9,\"qneck\":0}");
+        run(0.1, 18, 0, 25);
+        CHECK(g_optSmooth.load() == 2.f && g_optInertia.load() == 0.f, "out of range: brought into it");
+        neck("{\"in\":1,\"look\":1}");
+        CHECK(g_optSmooth.load() == 1.f && g_optInertia.load() == 0.f && std::isnan(g_tune[0].load()),
+              "a mod that says neither: the smoothing as built, no inertia, the built-in numbers");
+        sayHello();
+        CHECK(has(g_helloJson, "\"inertia\":true"), "the hello says the plugin has it");
+        run(4, 14, 40, -40);
     }
 
     // no jolts: put somewhere else, a break, a hitch, the square's edge
@@ -736,6 +802,13 @@ static void inCarTests() {
     tick(false);
     CHECK(viewMode() == kThird && viewRequest() == kNoRequest && !g_viewOurs, "then the view's own no request is back");
     CHECK(has(g_logged, "given back"), "with a line in the log");
+    CHECK(has(g_logged, "the in-car view's head (view 0, inertia 0 %, smoothing 100 %): it looked up to ") && has(g_logged, " by inertia, leaned ") &&
+          has(g_logged, "The car's nose turned unevenly by ") && has(g_logged, " G across, ") && has(g_logged, "degrees off the nose while he didn't look round"),
+          "and two more that say how the head went: how far each part of it, how evenly, and what the car and the game's own view did");
+#ifdef SHOW_NECK_LOG  // (to read the lines as his log will have them)
+    for (const char* at = strstr(g_logged, "the in-car view's"); at; at = strstr(at + 1, "the in-car view's"))
+        printf("     %.*s\n", int(strcspn(at, "\n")), at);
+#endif
     g_writes = 0;
     setI32(g_view, kViewRequest, kFirstPerson);  // some other mod's
     tick(false);

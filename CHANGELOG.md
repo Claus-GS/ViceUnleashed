@@ -33,6 +33,22 @@
   newer. How far it stays off things, how far ahead it looks, how fast it moves and which kinds of thing count can be
   changed while the game runs: `cam_walls_tune` in `config.lua`. The log says what was in the camera's way, and
   whether a hedge is a plant to the game.
+- **The in-car view moves by inertia.** A new preset, **Inertia**, and the one the mod comes with now. Your head is a
+  weight on your neck: it comes round after the car, further behind the harder the car is swung, leans out of a corner,
+  goes forward under braking and back under power, and dips over bumps. In a slide the view swings to where the car
+  goes, as the drift camera does. It never turns into a bend because the road bends. However sharply the nose is thrown
+  round, the world doesn't jerk past: the car turns under your head. **Head and position, Inertia** sets how far the head
+  is thrown. The presets from before (Assetto Corsa's NeckFX) are still on the Preset row, with your own values in them.
+  If you had picked one of those, Inertia is picked for you once, and yours is a few steps along.
+- **The in-car view is smoother.** A new **Smoothing** slider on its page, in every preset. A look starts and stops
+  softly and is there as soon as before. In the NeckFX presets a bump no longer throws the look into the bend: the bend
+  is read from how the nose turns, not from the push on a single frame. At a stop the head's movement runs out where it
+  was cut off in one frame. 0 is as it was.
+- **The hood and bumper cameras are fixed to the car**, and so is a boat's bow camera. Nothing swings there: in a turn or
+  a slide they look where the nose points. Looking round with the stick is yours as before.
+- The inertia's own numbers (how far the head lags, leans, tilts, nods and dips, and how slowly the neck gives) can be
+  changed while the game runs: `neck_tune` in `config.lua`. As you leave the in-car view the log says how far each
+  part of the head went, how evenly the view turned next to the car's nose, and what the game's own view did.
 - **A slow glide runs to its end.** With Smooth switching near its most, a glide that began as you got out stopped
   short after two seconds. It goes on now.
 - The next in-car view is there with the press of R1 + R3, not a moment later.

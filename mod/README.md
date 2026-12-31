@@ -122,6 +122,8 @@ with R1 raise it too.
 - **Bikes**: wheelies, the hop, cut up, gears, the bike's camera, the kickstart.
 - **Camera**: every camera there is. For cars the game's own, the drift camera or the in-car view, one at a time; the
   bike, boat, aircraft and drag wheelie cameras open from here too. While your phone is out, the game's own camera shows.
+  In the in-car view your head moves by inertia, with how hard the car is swung, braked and bumped, and the view swings
+  with a slide; it doesn't follow the road. The hood and bumper cameras are fixed to the car.
   **Smooth switching** is how long one view takes to glide into the next, in every vehicle; 0 is a cut.
   **Avoid walls** keeps every camera of the mod's out of walls, roofs and the ground.
 - **Aircraft**: the stunts, and the camera for helicopters and planes, with four presets and settings of their own for
