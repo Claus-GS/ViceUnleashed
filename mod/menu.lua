@@ -463,6 +463,11 @@ PAGES.inside = {title = "In-car view", up = "camera", draw = function()
   for _, t in ipairs(H.PRESET_TIPS) do if label:sub(1, #t[1]) == t[1] then tip = t[2] break end end
   local preset = row.pick("Preset", names, H.PRE.sel, tip)
   if preset then H.presetSet(preset) end
+  -- (the plugin in the game's memory may be one from before the smoothing and the inertia: the row's own tip says so)
+  local info = C.plugin and C.pluginInfo
+  row.percent("neck_smooth", "Smoothing", info and info.inertia == nil and
+    "Restart the game once: the plugin in its memory is an older one" or
+    "How softly the head moves. 0: as it was")
   row.page("following", "Following", "How the view turns with the slide and the road")
   row.page("head", "Head and position", "The head's movement, and where the camera sits")
   if row.sure("presets", "Reset presets", "Every preset back to its built-in values",
@@ -473,6 +478,7 @@ PAGES.inside = {title = "In-car view", up = "camera", draw = function()
 end}
 
 PAGES.following = {title = "Following", up = "inside", draw = function()
+  if cfg.neck_view ~= 1 then row.label("The seat's: hood and bumper are fixed") end
   row.switch("neck_slide", "Slide following", "The head turns to where the car slides")
   if cfg.neck_slide then
     row.percent("neck_slide_amount", "Slide amount", "How far the head turns in a slide")
@@ -500,10 +506,11 @@ PAGES.head = {title = "Head and position", up = "inside", draw = function()
     row.slider("neck_bumper_height", "Bumper view height", "Higher or lower")
     row.slider("neck_bumper_forward", "Bumper view forward", "Forward or back")
   else
+    row.percent("neck_inertia", "Inertia", "How far the car's swing throws the head. 0: NeckFX's own")
     row.percent("neck_lean", "Lean in corners", "How far the head is pushed sideways in a corner")
     row.percent("neck_tilt", "Head tilt", "How much the view tilts with that lean")
     row.percent("neck_push", "Braking and power", "How far the head goes forward and back")
-    row.percent("neck_bumps", "Bumps", "How much the head bobs over bumps")
+    row.percent("neck_bumps", "Bumps", "How much the head moves over bumps")
     row.slider("neck_seat_height", "Seat height", "The head higher or lower")
     row.slider("neck_seat_forward", "Seat forward", "The head forward or back")
   end

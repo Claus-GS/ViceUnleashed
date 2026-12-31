@@ -36,11 +36,13 @@ M.DEFAULTS = {
   cam_smooth = 0.45,  -- (every vehicle's cameras: seconds a change of view takes)
   cam_walls = true,   -- (the drift, bike, boat and wheelie cameras, and the air camera, keep out of the world)
   cam_walls_tune = {},  -- (numbers for that, said to the plugin: for tuning while the game runs. config.lua only)
-  cam_inside = false, neck_slide = true, neck_slide_amount = 0.5, neck_track = true, neck_track_amount = 0.7,
-  neck_track_distance = 20, neck_steering = 0.7, neck_lean = 1, neck_tilt = 1, neck_push = 1, neck_bumps = 1,
-  neck_seat_height = 0, neck_seat_forward = 0, neck_slide_speed = 1, neck_slide_from = 1, neck_track_speed = 1,
+  -- (the in-car view's are its preset "Inertia": gears.lua, HAND.PRESETS)
+  cam_inside = false, neck_slide = true, neck_slide_amount = 0.6, neck_track = false, neck_track_amount = 0.7,
+  neck_track_distance = 20, neck_steering = 0, neck_lean = 1, neck_tilt = 1, neck_push = 1, neck_bumps = 1,
+  neck_seat_height = 0, neck_seat_forward = 0, neck_slide_speed = 1.5, neck_slide_from = 0.75, neck_track_speed = 1,
   neck_steer_speed = 1, neck_view = 1, neck_hood_height = 0, neck_hood_forward = 0, neck_bumper_height = 0,
-  neck_bumper_forward = 0,
+  neck_bumper_forward = 0, neck_inertia = 1, neck_smooth = 1,
+  neck_tune = {},  -- (numbers for the head by inertia, said to the plugin: for tuning it while the game runs)
   -- the cameras on bikes and in boats
   bike_view = 1, bike_cam_distance = 4.2, bike_cam_height = 1.3,
   boat_view = 1, boat_cam_distance = 5.0, boat_cam_height = 1.2, boat_cam_steady = 70,
@@ -90,7 +92,8 @@ M.RANGES = {
   cam_height = {0.5, 4}, cam_fov = {40, 100}, cam_smooth = {0, 1.5}, clutch_kick = {0, 3}, launch_boost = {1, 3},
   left_foot_brake = {0, 8}, brake_strength = {0.5, 2},
   neck_slide_amount = {0.1, 1}, neck_track_amount = {0.3, 1}, neck_track_distance = {10, 40}, neck_steering = {0, 2},
-  neck_lean = {0, 2}, neck_tilt = {0, 2}, neck_push = {0, 2}, neck_bumps = {0, 2},
+  neck_lean = {0, 2}, neck_tilt = {0, 2}, neck_push = {0, 2}, neck_bumps = {0, 2}, neck_inertia = {0, 2},
+  neck_smooth = {0, 2},
   neck_seat_height = {-0.15, 0.15}, neck_seat_forward = {-0.2, 0.3},
   neck_slide_speed = {0.25, 4}, neck_slide_from = {0, 2}, neck_track_speed = {0.25, 4}, neck_steer_speed = {0.25, 4},
   neck_view = {1, 3}, neck_hood_height = {-0.5, 0.5}, neck_hood_forward = {-1, 1},
@@ -145,6 +148,7 @@ for k in ([[mod_on units ignition starter_sound ignition_off
   neck_slide neck_slide_amount neck_track neck_track_amount neck_track_distance neck_steering neck_lean neck_tilt
   neck_push neck_bumps neck_seat_height neck_seat_forward neck_slide_speed neck_slide_from neck_track_speed
   neck_steer_speed neck_view neck_hood_height neck_hood_forward neck_bumper_height neck_bumper_forward
+  neck_inertia neck_smooth
   bike_view bike_cam_distance bike_cam_height
   boat_view boat_cam_distance boat_cam_height boat_cam_steady boat_bow_height boat_bow_forward
   wheelies wheelie_auto wheelie_assist stoppie_assist wheelie_difficulty loop_out wheelie_steering hop hop_height

@@ -305,6 +305,8 @@ with R1 raise it too.
 - **Rally**: stages, the championship, time attack, your own stages, and their settings.
 - **Camera**: every camera there is. For cars the game's own, the drift camera or the in-car view, one at a time; the
   drag wheelie camera and the aircraft camera open from here too. While your phone is out, the game's own camera shows.
+  In the in-car view your head moves by inertia, with how hard the car is swung, braked and bumped, and the view swings
+  with a slide; it doesn't follow the road. The hood and bumper cameras are fixed to the car.
   **Smooth switching** is how long one view takes to glide into the next, in every vehicle; 0 is a cut.
   **Avoid walls**, on the drift camera's page, keeps every camera of the mod's out of walls, roofs and the ground.
 - **Screen**: what is shown, km/h or mph, and how strong the pad buzzes.
@@ -412,8 +414,8 @@ every push and pull request; its Release workflow (run from the Actions tab, or 
 
 Made by Claus. Built on [ViceHook](https://github.com/0x000NULL/vicehook) by Ethan Aldrich. Where the game finishes its
 cameras was found in [FirstPersonRealism](https://github.com/watafoki/FirstPersonRealism) by watafoki and
-[fp-drivecam](https://github.com/reqlay/fp-drivecam) by reqlay (both MIT). The in-car view's head movement follows Assetto
-Corsa's NeckFX; the code is our own.
+[fp-drivecam](https://github.com/reqlay/fp-drivecam) by reqlay (both MIT). In the in-car view the preset Inertia is our own;
+the head movement of the others follows Assetto Corsa's NeckFX, in code of our own.
 
 ## Licence
 

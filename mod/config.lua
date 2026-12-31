@@ -213,30 +213,52 @@ return {
 
   -- ==== THE IN-CAR VIEW (cars only) =================================================================================
   -- In-car view (also in the menu, on its own page): the game's own first person while you drive a car, with your
-  -- head leaning and looking into the slide as Assetto Corsa's NeckFX does. The drift camera waits meanwhile. The
-  -- options are NeckFX's, and so are their values here. Needs ViceUnleashed.asi and game build 1.0.2.1
+  -- head moved by the car. As set here it is the preset "Inertia": the head is a weight on your neck. It comes round
+  -- after the car, further behind the harder the car is swung, leans out of a corner, goes forward under braking and
+  -- dips over bumps, and in a slide the view swings to where the car goes, as the drift camera does. It never turns
+  -- into a bend because the road bends. The menu's other presets are Assetto Corsa's NeckFX, whose options the rest
+  -- of these are. The drift camera waits meanwhile. Needs ViceUnleashed.asi and game build 1.0.2.1
   cam_inside = false,
-  neck_slide = true,         -- slide following: the head turns to where the car slides
-  neck_slide_amount = 0.5,   -- how far (0.1 to 1)
-  neck_track = true,         -- track following: it turns into the bend you are on
+  neck_inertia = 1,          -- the head by inertia: how far it is thrown (0 to 2). 0: none, NeckFX's own movement
+  neck_smooth = 1,           -- how softly the head goes about it all (0 to 2). 0: as it was before 1.7.0
+  neck_slide = true,         -- slide following: the view swings to where the car slides
+  neck_slide_amount = 0.6,   -- how far (0.1 to 1)
+  neck_track = false,        -- track following (NeckFX): the head turns into the bend you are on
   neck_track_amount = 0.7,   -- how far (0.3 to 1)
   neck_track_distance = 20,  -- how many metres ahead it looks (10 to 40)
-  neck_steering = 0.7,       -- steering following: with the front wheels (0 to 2), when track following is off
-  neck_lean = 1,             -- how far the head is pushed sideways in a corner (0 to 2; 1 is NeckFX's own)
+  neck_steering = 0,         -- steering following (NeckFX): with the front wheels (0 to 2), when track following is
+                             -- off
+  neck_lean = 1,             -- how far the head is pushed sideways in a corner (0 to 2)
   neck_tilt = 1,             -- how much the view tilts with that lean (0 to 2)
   neck_push = 1,             -- how far the head goes forward and back under braking and power (0 to 2)
-  neck_bumps = 1,            -- how much the head bobs over bumps (0 to 2)
+  neck_bumps = 1,            -- how much the head dips over bumps (0 to 2)
   neck_seat_height = 0,      -- the head higher (+) or lower (-) than the game's seat view, metres (-0.15 to 0.15)
   neck_seat_forward = 0,     -- the head forward (+) or back (-), metres (-0.2 to 0.3)
-  neck_slide_speed = 1,      -- how fast the view follows a slide (0.25 to 4; 1 is NeckFX's own pace)
-  neck_slide_from = 1,       -- how much slide before the view turns (0 to 2; 1 is NeckFX's own, 0 is at once)
+  neck_slide_speed = 1.5,    -- how fast the view follows a slide (0.25 to 4; 1 is NeckFX's own pace)
+  neck_slide_from = 0.75,    -- how much slide before the view turns (0 to 2; 1 is NeckFX's own, 0 is at once)
   neck_track_speed = 1,      -- how fast it turns into a bend (0.25 to 4)
   neck_steer_speed = 1,      -- how fast it follows the front wheels (0.25 to 4)
-  neck_view = 1,             -- where the camera sits: 1 the driver's seat, 2 over the hood, 3 ahead of the bumper
+  neck_view = 1,             -- where the camera sits: 1 the driver's seat, 2 over the hood, 3 ahead of the bumper.
+                             -- The hood and bumper cameras are fixed to the car: nothing of the above moves them
   neck_hood_height = 0,      -- the hood camera higher (+) or lower (-), metres (-0.5 to 0.5)
   neck_hood_forward = 0,     -- and forward (+) or back (-), metres (-1 to 1)
   neck_bumper_height = 0,    -- the bumper camera higher (+) or lower (-), metres (-0.5 to 0.5)
   neck_bumper_forward = 0,   -- and forward (+) or back (-), metres (-1 to 1)
+  neck_tune = {},            -- numbers for the head by inertia, for dialling it in while the game runs: save this
+                             -- file and they are in. What isn't named stays as built in:
+                             --   swing = 0.07   seconds the head is behind the car's turning (0 to 0.4): more is a
+                             --                  heavier head and a bigger swing. 0: it turns with the car
+                             --   hold = 0.3     the share of that kept while the car goes on turning (0 to 1)
+                             --   rest = 0.8     seconds the rest takes to come back
+                             --   lean = 0.015   metres the head leans out for one G in a corner
+                             --   tilt = 0.017   and how far the view tilts with it (0.017 is 1 degree)
+                             --   brake = 0.025  metres forward for one G of braking
+                             --   power = 0.012  metres back for one G of pulling away
+                             --   nod = 0.017    how far the view goes down for one G of braking
+                             --   bob = 0.015    metres down for a knock of one G from below
+                             --   neck = 0.07    seconds the neck takes to give: more is softer and later
+                             --   spring = 0.09  the same for the dip over a bump
+                             -- Example: neck_tune = {swing = 0.1, lean = 0.02},
 
   -- ==== THE CAMERAS ON BIKES AND IN BOATS (the menu's Camera page; R1 + R3 goes through them) =======================
   -- The swing, its speed, the field of view and the reverse view are the drift camera's, above

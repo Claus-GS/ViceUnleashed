@@ -48,6 +48,9 @@ echo "== the air camera's tests"
 AIR=(-DVF_PLUGIN='"ViceUnleashed.asi"' -DVF_EVENTS='"viceunleashed:air_"')
 g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror plugin/flight/test/rule_test.cpp -o build/rule_test
 build/rule_test | tail -n 1
+echo "== the in-car view's head, by itself"
+g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -I plugin plugin/test/neck_test.cpp -o build/neck_test
+build/neck_test | tail -n 1
 echo "== the glide between views' test"
 g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -I plugin plugin/test/glide_test.cpp -o build/glide_test
 build/glide_test | tail -n 1
