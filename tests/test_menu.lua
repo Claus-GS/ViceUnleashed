@@ -21,7 +21,7 @@ local function open(config, more)
 end
 -- every page, by the way to it, with everything on that opens one
 local ALL = {{}, {"Cars >"}, {"Cars >", "Gear settings >"}, {"Cars >", "Gear settings >", "Clutch and stalling >"},
-  {"Cars >", "Brakes and drift >"}, {"Cars >", "Drag racing >"}, {"Cars >", "Cut up >"}, {"Cars >", "Starting the car >"},
+  {"Cars >", "Brakes and drift >"}, {"Cars >", "Drag racing >"}, {"Cars >", "Starting the car >"},
   {"Bikes >"}, {"Bikes >", "Wheelie settings >"}, {"Aircraft >"}, {"Boats >"}, {"Boats >", "Airboats >"},
   {"Boats >", "Airboats >", "360 settings >"}, {"Boats >", "Motorboats >"}, {"Screen >"}, {"Options >"},
   {"Options >", "Buttons >"}, {"Options >", "Buttons >", "Keyboard >"}, {"Camera >"}, {"Camera >", "Car camera >"},
@@ -35,7 +35,7 @@ test("the first page: what he is in, the places to go and how each stands, and n
   local w = open()
   local got = table.concat(w.rows(), "|")
   ok(got:find("Car: banshee|Cars: Manual|Bikes: Manual|Camera: Game's own|Aircraft: Stunts on|Boats: Airboats|Rally: 8 stages|Screen: km/h|Options|" ..
-    "Drag racing, cut up, gears, drifting, the key", 1, true), got)
+    "Drag racing, gears, brakes, drifting, the key", 1, true), got)
   eq(w.hot(), "Cars: Manual", "in a car the cursor is on Cars")
 end)
 
@@ -79,7 +79,7 @@ test("the same switch on the two pages is two switches: a car's gears and a bike
 end)
 
 test("looking through every page changes nothing, every page fits the screen, and every row says what it does", function()
-  local w = open(C.with({cam_inside = true, clutch = true, ignition = true, drag = true, cutup = true, boat = true, bike_view = 2, boat_view = 4}))
+  local w = open(C.with({cam_inside = true, clutch = true, ignition = true, drag = true, boat = true, bike_view = 2, boat_view = 4}))
   local all = {table.unpack(ALL)}
   for _, way in ipairs(INSIDE) do all[#all + 1] = way end
   for _, way in ipairs(all) do
@@ -424,10 +424,10 @@ end)
 
 -- his word (Dec 31): "I don't like how so many things are repeated in so many different menus"
 test("nothing is in two places: a page has one way to it, and all that is a camera's is under Camera", function()
-  local w = open(C.with({drag = true, cutup = true, boat = true, drift_cam = true, bike_view = 2, boat_view = 2}))
+  local w = open(C.with({drag = true, boat = true, drift_cam = true, bike_view = 2, boat_view = 2}))
   -- (a page's own Camera or Distance row is that camera's own; a setting all share stands once)
   local shared = {["Field of view"] = 0, ["Swing speed"] = 0, ["Avoid walls"] = 0, ["Smooth switching"] = 0,
-    ["Cut up"] = 0, ["Bike camera"] = 0, ["Boat camera"] = 0, ["Car camera"] = 0, ["Aircraft camera"] = 0,
+    ["Bike camera"] = 0, ["Boat camera"] = 0, ["Car camera"] = 0, ["Aircraft camera"] = 0,
     ["Drag wheelie camera"] = 0}
   for _, way in ipairs(ALL) do
     ok(w.go(table.unpack(way)), "to " .. tostring(way[#way]))

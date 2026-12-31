@@ -39,7 +39,7 @@ local STEP = {gears = 1, bike_gears = 1, spacing = 0.05, top_speed_scale = 0.05,
   bike_cam_distance = 0.2, bike_cam_height = 0.1, boat_cam_distance = 0.5, boat_cam_height = 0.1,
   boat_cam_steady = 10, boat_bow_height = 0.1, boat_bow_forward = 0.25,
   neck_bumper_forward = 0.05, wheelie_difficulty = 1, hop_height = 0.1, hop_height_bicycle = 0.1,
-  hop_height_quad = 0.1, stunt_height = 10, cutup_traffic = 10,
+  hop_height_quad = 0.1, stunt_height = 10,
   balance_point = 1, balance_point_bicycle = 1, balance_point_quad = 1,
   drag_angle = 1, drag_difficulty = 1, drag_cam_angle = 5, drag_cam_distance = 0.25, drag_cam_height = 0.1,
   airboat_push = 0.5, airboat_land = 5, airboat_steering = 5, airboat_grip = 0.25, airboat_spin_speed = 5,
@@ -52,7 +52,7 @@ local UNIT = {shift_time = " s", cam_distance = " m", cam_height = " m", cam_fov
   neck_bumper_height = " m", neck_bumper_forward = " m", hop_height = " m", hop_height_bicycle = " m",
   hop_height_quad = " m", stunt_height = " m", balance_point = "\u{B0}", balance_point_bicycle = "\u{B0}",
   balance_point_quad = "\u{B0}", drag_angle = "\u{B0}", drag_cam_angle = "\u{B0}", drag_cam_distance = " m",
-  drag_cam_height = " m", cutup_traffic = " %", airboat_land = " %", airboat_spin_cost = " %",
+  drag_cam_height = " m", airboat_land = " %", airboat_spin_cost = " %",
   boat_power = " %", boat_steering = " %"}
 
 local function clamp(x, a, b) if x < a then return a elseif x > b then return b end return x end
@@ -204,9 +204,6 @@ end
 -- menu without scrolling: a row below the last one shown is a row nobody finds.)
 PAGES.cars = {title = "Cars", draw = function()
   row.page("drag", "Drag racing", "Launch the car into a wheelie and hold it", cfg.drag and "On" or "Off")
-  if PAGES.cutup then
-    row.page("cutup", "Cut up", "Weave through traffic for points, on bikes too", PAGES.cutup.sum())
-  end
   shifts("manual_cars", quick(cfg.toggle_combo, "Who shifts. Quick: ", "Who shifts: you, or the game"))
   if cfg.manual_cars then
     row.page("gearing", "Gear settings", "How many gears, how long, the clutch, stalling")
@@ -579,7 +576,7 @@ local FIRST = {title = TAG, status = function()
   return status()
 end, draw = function()
   if not cfg.mod_on then return row.page("options", "Options", "Turn the mod back on here", "Mod is off", "options") end
-  row.page("cars", "Cars", "Drag racing, cut up, gears, drifting, the key", SHIFTS[cfg.manual_cars and 1 or 2], "cars")
+  row.page("cars", "Cars", "Drag racing, gears, brakes, drifting, the key", SHIFTS[cfg.manual_cars and 1 or 2], "cars")
   row.page("bikes", "Bikes", "Wheelies, the bunny hop, gears, the kick",
     SHIFTS[cfg.manual_bikes and 1 or 2], "bikes")
   row.page("camera", "Camera", "Every camera, for cars, bikes, boats, aircraft", CAMERAS[camera()], "camera")
@@ -759,7 +756,7 @@ function M.add(part, name, label, tip, pages, more)
     shut = more.shut}
   for k, p in pairs(pages or {}) do p.part = part PAGES[k] = p end
 end
--- Pages of a part that a row of another page leads to (cut up's is on Cars), with no row on the first page
+-- Pages of a part that a row of another page leads to (the motorboats' is on Boats), with no row on the first page
 function M.put(part, pages) for k, p in pairs(pages) do p.part = part PAGES[k] = p end end
 function M.drop(part)
   for i = #M.extras, 1, -1 do if M.extras[i].part == part then table.remove(M.extras, i) end end

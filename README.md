@@ -151,7 +151,7 @@ fixed the annoying stuff:
 
 | Version | Date | What's new |
 |---|---|---|
-| 1.7.0 | not out yet | Motorboats that plane and lean into turns, and cut up: points for weaving through traffic |
+| 1.7.0 | not out yet | Motorboats that plane and lean into turns |
 | 1.6.1 | 29 December 2026 | In automatic wheelies the triggers set the speed at any angle, and the front stays up for as long as the stick is back |
 | 1.6.0 | 28 December 2026 | Drag wheelies in cars with a camera of their own, wheelies that balance themselves, a faster airboat that runs on land and does 360s on water, and the menu in a new order |
 | 1.5.0 | 28 December 2026 | Stunts in helicopters and planes, a steadier air camera with first person on R1 + R3, side-by-sides and scooters taken for what they are, the wheelie angle, and a medium speed held in a wheelie |
@@ -297,7 +297,7 @@ card before a race, for one), and the gear panel is off. Press the clutch or tou
 R1 always goes to the game as well. With no weapon out, R1 at the wheel is the middle finger, so the pairs that begin
 with R1 raise it too.
 
-- **Cars**: drag racing, cut up (for bikes too), gears and the clutch, race mode, brakes and drifting, and starting the car
+- **Cars**: drag racing, gears and the clutch, race mode, brakes and drifting, and starting the car
   with the key.
 - **Bikes**: wheelies, the hop, gears, the kickstart.
 - **Camera**: every camera and its settings, and only here: one page each for cars (the game's own, the drift camera or

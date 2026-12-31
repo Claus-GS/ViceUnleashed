@@ -288,13 +288,6 @@ return {
   dial_back = false,         -- true puts a dark disc behind the dial (easier to read over bright ground)
   dial_scale = 1.0,
 
-  -- ==== CUT UP ======================================================================================================
-  -- Points for weaving through traffic, in a car or on a motorbike. The menu's Cars page has it.
-  cutup = false,             -- true: on
-  cutup_traffic = 100,       -- cars on the road ahead, in percent (100 to 200). Over 100, cars you have passed are put
-                             -- on the road ahead again while you can't see them. 100: the game's own traffic
-  cutup_mark = true,         -- corners round the car you are about to pass
-
   -- ==== KEYS AND BUTTONS ============================================================================================
   -- Keys and buttons. The menu's Buttons page changes them too: press a row there, then the new button or key.
   -- (pad: b = Circle, x = Square, y = Triangle, a = Cross, lb = L1, rb = R1, ls = L3, rs = R3,

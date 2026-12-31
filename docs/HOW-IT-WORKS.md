@@ -100,11 +100,6 @@ one line in ViceHook.log says how it went and how hard was pushed: that is what 
 There is no trim: tried on the D-pad and taken out, as the engine on the model can't be moved.
 A boat is known by its name (`C.BOATS`); the game is only asked about one no list names.
 
-## Cut up
-
-`cutup.lua` looks with rays, one out of each side and one ahead per frame, because the game's own lists miss cars. The game takes
-no traffic density over 1 from a mod, so `traffic.lua` moves cars you have passed and can't see any more onto the road ahead.
-
 ## When a part fails
 
 Each part runs by itself inside the frame. One that raises an error is stopped, gives back what it held and is said to be

@@ -5,7 +5,7 @@ camera and the in-car view of Vice Shift, the wheelies, the bunny hop and the ki
 championship and the pace notes of Vice Rally, and the air camera of Vice Flight. One menu, one plugin, and no part gets
 in another's way.
 
-This is version 1.7.0. It passes its offline tests; its motorboats and cut up have not been run in the game yet. The better airboat has only been driven in the game a few times, and what
+This is version 1.7.0. It passes its offline tests; its motorboats have not been run in the game yet. The better airboat has only been driven in the game a few times, and what
 is new in 1.6.1, the triggers' speed in an automatic wheelie, has not been ridden yet.
 
 ## What you need
@@ -117,7 +117,7 @@ card before a race, for one), and the gear panel is off. Press the clutch or tou
 R1 always goes to the game as well. With no weapon out, R1 at the wheel is the middle finger, so the pairs that begin
 with R1 raise it too.
 
-- **Cars**: drag racing, cut up (for bikes too), gears and the clutch, race mode, brakes and drifting, and starting the car
+- **Cars**: drag racing, gears and the clutch, race mode, brakes and drifting, and starting the car
   with the key.
 - **Bikes**: wheelies, the hop, gears, the kickstart.
 - **Camera**: every camera and its settings, and only here: one page each for cars (the game's own, the drift camera or
