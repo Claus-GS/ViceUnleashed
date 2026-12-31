@@ -63,6 +63,21 @@ with small pushes at the rate the stick asks for, gathered and lost gently. It n
 be in the air by the game's word and 3 m up, or 15 m up where the game doesn't say. The drones (`dzy...`) are left alone. With a
 separate Vice Stunts there it rests, or each push would be made twice.
 
+## From one view to the next
+
+A change of view is a cut in the game: the picture is somewhere else in the next frame. With **Smooth switching** on, the
+plugin glides over it (`plugin/glidefx.h`). It is the last to look at the finished frame, after every camera of the mod's, and
+it knows no camera: it sees only that the picture jumped where a script said a change was coming, takes up the jump and lets
+it run out over about half a second. So the same few lines do the drift camera, the in-car views, the bow, the aircraft and
+the way out of a car, and a jump nobody announced (a cutscene, a respawn) stays a cut. What it adds is kept in the new
+view's own axes, so it rides along with the car while it runs out.
+
+The way into first person goes the other way round, because the game hides the head there: the picture first moves in to
+the head while the game still shows third person, the game is asked to switch only when it is nearly there, and the rest runs
+out at the speed it came in with. If the game doesn't switch, the picture goes back out.
+
+Nothing is looked at while no vehicle is driven or flown, and a frame costs a fraction of a microsecond when it is.
+
 ## The airboat
 
 `boatdrive.lua` is Vice Airboat 0.1.2 without its recorder, `boats.lua` joins it. It works on the models in `airboat_models`

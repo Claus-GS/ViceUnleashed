@@ -17,6 +17,12 @@
   bow. The boat camera sits behind the stern and over the roof whatever the boat's size, and the waves move it less than the
   boat. Distance, height, wave smoothing and the bow's place are on **Camera, Bike camera** and **Boat camera**. While you
   aim from a bike or a boat you have the game's own camera.
+- **Smooth switching.** From one view to the next the picture glides instead of cutting: between the game's own camera, the
+  drift camera and the in-car views, the bike and boat cameras with the bow, the aircraft camera, and when you get out of
+  what you drove. On the way into first person the camera moves in to your head first and then switches, so you never see
+  yourself without one. **Camera, Smooth switching** sets how long it takes. 0 is a cut, as before. Every view looks as it
+  did once the glide is over.
+- The next in-car view is there with the press of R1 + R3, not a moment later.
 - The first page of the menu says **Boats** now, with Motorboats and Airboats in it. The airboat is as it was.
 
 ## 1.6.1

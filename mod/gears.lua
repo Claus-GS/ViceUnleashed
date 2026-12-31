@@ -688,9 +688,12 @@ function HAND.insideTick(now)
     local player = try("PLAYER::GET_PLAYER_INDEX")
     if player and try("PLAYER::IS_PLAYER_FREE_AIMING", player) == true then look = 0 end
   end
-  if look ~= I.look or not I.sentAt or now - I.sentAt >= 200 then
-    I.look, I.sentAt = look, now
-    local view = HAND.innerView()
+  -- (said five times a second, and at once when something changed: the look, or the view picked, so that the next
+  -- of the in-car views is there with the press of its button)
+  local view = HAND.innerView()
+  if not view then return end
+  if look ~= I.look or view ~= I.view or not I.sentAt or now - I.sentAt >= 200 then
+    I.look, I.view, I.sentAt = look, view, now
     local bow, bowUp = nil, nil
     if view == HAND.BOW then
       bow = (S.box and S.box.long - S.box.tail or HAND.BOAT.BOWLESS) - HAND.BOAT.BOW + cfg.boat_bow_forward
@@ -3700,10 +3703,24 @@ end
 
 -- ---- for main.lua and the menu -------------------------------------------------------------------------------------
 
+-- Smooth switching (claus, Dec 30: "do the smooth switching on all of them. Any camera that we've worked on."): from
+-- one view to the next the picture glides, and the plugin does it, on the finished frame of every view there is
+-- (ViceFlight.cpp, glidefx.h). This side says how long a glide takes: when that changes, when a plugin says hello,
+-- and every two seconds besides (settings are put back without a word when the menu is closed with the pad). With
+-- the mod switched off it is 0: nothing is looked at.
+HAND.SMOOTH = {EVERY = 2000}
+function HAND.smoothTick(now)
+  local M_ = HAND.SMOOTH
+  local s = cfg.mod_on and tonumber(cfg.cam_smooth) or 0
+  if s == M_.sent and now - (M_.at or -1e9) < M_.EVERY then return end
+  M_.sent, M_.at = s, now
+  vh.emit(C.EV .. "smooth", {s = s})
+end
 function M.frame(now)
   local dt = frameClock(now)
   tick(now, dt)
   HAND.insideTick(now)
+  HAND.smoothTick(now)
   C.aside, C.clutchIn = S.aside, S.clutchIn
 end
 -- Everything back to the game (the mod reloaded, or stopped after an error).
@@ -3929,6 +3946,7 @@ end
 M.quick = HAND.quickTick
 
 C.onPlugin[#C.onPlugin + 1] = function(first)
+  HAND.SMOOTH.sent = nil  -- (a plugin that says hello may be a new one: told how long a glide takes)
   if not first then return end
   HAND.ONE.dead, HAND.ONE.told = nil, nil  -- (a plugin just loaded: the drift camera is tried again)
   if cfg.native_gears and C.pluginInfo.native ~= true then

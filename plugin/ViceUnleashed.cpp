@@ -1298,7 +1298,10 @@ void giveViewBack(ULONGLONG now) {
     int32_t mode = kThird;
     static Peek atMode;
     if (view && !peek(atMode, view + kViewMode, &mode, 4)) view = nullptr;
-    if (view && mode != kThird && now < g_viewBackBy) return requestView(view, kThird);
+    if (view && mode != kThird && now < g_viewBackBy) {
+        if (g_viewBackBy - now > 1500) viceGlideAllow(VICE_GLIDE_LEAVE, 300);  // (the game's cut back out: glided over)
+        return requestView(view, kThird);
+    }
     if (view) requestView(view, g_viewWas);
     // (his report, Dec 23, 12:28 AM: "I'm stuck on first person", with the in-car view off and the drift camera
     // unticked. Said in the log from now on, and to the mod, whose drift camera waits for this word before it covers
@@ -1314,11 +1317,17 @@ void neckTick(Ent car, bool driving, ULONGLONG now) {
     static ULONGLONG sentAt, leftFrom;
     static bool saidFirst, fought;
     static int left;
+    // The way in (ViceFlight.h): since when the view is wanted, whether the picture is on its way to his eyes with the
+    // game not asked yet, and when the game was asked.
+    static ULONGLONG wantFrom, askedAt;
+    static bool leading;
     const bool want = driving && g_neckWant.load(std::memory_order_relaxed) &&
                       now - g_neckAt.load(std::memory_order_relaxed) < 1000;
     if (!want) {
         g_neckCar.store(nullptr, std::memory_order_release);
         sentAt = 0, saidFirst = false, left = 0, fought = false;
+        if (leading) leading = false, viceGlideLeadOff();  // (not wanted after all: the picture goes back out)
+        wantFrom = askedAt = 0;
         return giveViewBack(now);
     }
     // Something else that switches the view (his log, Dec 23, 12:23 AM: the game went in and out of first person 348
@@ -1340,15 +1349,27 @@ void neckTick(Ent car, bool driving, ULONGLONG now) {
     if (!why) {
         body = static_cast<uint8_t*>(reinterpret_cast<GuidToVehicleFn>(static_cast<uint8_t*>(pGameBase()) +
                                                                        kGuidToVehicle)(&car));
-        if (!g_viewOurs) {
-            int32_t was = kNoRequest;
-            ask(view + kViewRequest, &was, 4);
-            g_viewWas = was == kThird || was == kFirstPerson ? kNoRequest : was;  // (a request some mod left there)
-        }
-        g_viewOurs = true, g_viewBackBy = 0;
-        requestView(view, kFirstPerson);
         static Peek atMode;
         peek(atMode, view + kViewMode, &mode, 4);
+        // Wanted anew, from third person: the picture sets off for his eyes before the game is asked, so that he is
+        // never seen from behind without his head (the seat's view alone: the hood's and the bumper's cameras aren't
+        // where his head is, and get the glide after the game's cut).
+        if (!wantFrom) {
+            wantFrom = now, askedAt = 0;
+            leading = mode != kFirstPerson && g_optView.load(std::memory_order_relaxed) == 0 && viceGlideLead(body);
+        }
+        if (!(leading && mode != kFirstPerson && !viceGlideAsks(wantFrom))) {
+            if (!askedAt) askedAt = now, viceGlideAsked(250);
+            leading = false;
+            if (!g_viewOurs) {
+                int32_t was = kNoRequest;
+                ask(view + kViewRequest, &was, 4);
+                g_viewWas = was == kThird || was == kFirstPerson ? kNoRequest : was;  // (a request some mod left there)
+            }
+            g_viewOurs = true, g_viewBackBy = 0;
+            if (mode != kFirstPerson && now - askedAt < 1500) viceGlideAllow(VICE_GLIDE_ARRIVE, 300);  // (the game's cut)
+            requestView(view, kFirstPerson);
+        }
     }
     if (body) g_carVouchedAt.store(now, std::memory_order_relaxed);
     g_neckCar.store(body, std::memory_order_release);
@@ -1749,6 +1770,11 @@ void chaseTick(Ent car, bool driving, ULONGLONG now) {
     static ULONGLONG sentAt;
     static bool saidPlaced;
     if (!driving || now - g_chaseAt.load(std::memory_order_relaxed) >= 1000) {  // (nothing asked, or not for a second)
+        // He got out with the drift camera up: it is let go on the next frame drawn, and the picture is the game's own
+        // from there. That cut is glided over.
+        if (!driving && g_chaseCar.load(std::memory_order_relaxed) && g_chaseWeight.load(std::memory_order_relaxed) > 0.05f &&
+            now - g_chaseWroteAt.load(std::memory_order_relaxed) < 200)
+            viceGlideAllow(VICE_GLIDE_EVEN, 400);
         g_chaseCar.store(nullptr, std::memory_order_release);
         sentAt = 0;
         return;
@@ -1794,7 +1820,8 @@ void sayHello() {
     char json[384];
     snprintf(json, sizeof(json),
              "{\"version\":%d,\"build\":\"%s\",\"hooked\":%s,\"native\":true,\"inside\":true,\"gate\":true,"
-             "\"back\":true,\"chase\":true,\"rule\":true,\"looks\":true,\"brief\":true,\"glides\":true,\"bow\":true,\"pad\":%d,"
+             "\"back\":true,\"chase\":true,\"rule\":true,\"looks\":true,\"brief\":true,\"glides\":true,\"bow\":true,"
+             "\"smooth\":true,\"pad\":%d,"
              "\"gradient\":%s,\"styled\":%s%s}",
              kProtocol, MG_VERSION_STR, g_hooked.load() ? "true" : "false", g_padKind, g_gradient ? "true" : "false",
              g_styled ? "true" : "false", g_family.load() ? ",\"family\":true" : "");
@@ -1842,8 +1869,17 @@ void onNeck(const char*, const char* json, void*) {
     option(g_optSlidePace, "sspeed", 1, 0.1f, 8.f), option(g_optSteerPace, "stspeed", 1, 0.1f, 8.f);
     option(g_optRoadPace, "tspeed", 1, 0.1f, 8.f), option(g_optSlideFrom, "from", 1, 0.f, 2.f);
     option(g_optBow, "bow", 2, -20.f, 30.f), option(g_optBowUp, "bowup", 0, -2.f, 2.f);
-    g_optView.store(std::clamp(static_cast<int>(field(json, "view", 0)), 0, 3), std::memory_order_relaxed);
+    // Another of the in-car views picked while one shows (the seat, the hood, the bumper, the bow): the camera is
+    // somewhere else on the car from the next frame drawn. That cut is glided over.
+    const int view = std::clamp(static_cast<int>(field(json, "view", 0)), 0, 3);
+    if (view != g_optView.load(std::memory_order_relaxed) && g_viewOurs && !g_viewBackBy)
+        viceGlideAllow(VICE_GLIDE_EVEN, 400);
+    g_optView.store(view, std::memory_order_relaxed);
     g_neckAt.store(GetTickCount64(), std::memory_order_relaxed);
+}
+// How long a change of view takes, seconds ("s"); 0: a cut, as it was. The glide itself is ViceFlight.cpp's.
+void onSmooth(const char*, const char* json, void*) {
+    if (json) viceGlideSet(static_cast<float>(field(json, "s", 0)));
 }
 void onChase(const char*, const char* json, void*) {
     if (!json) return;
@@ -1976,6 +2012,7 @@ void scriptMain() {
         pSubscribe(g_module, "viceunleashed:shown", onShown, nullptr);
         pSubscribe(g_module, "viceunleashed:chase", onChase, nullptr);
         pSubscribe(g_module, "viceunleashed:meter", onMeter, nullptr);
+        pSubscribe(g_module, "viceunleashed:smooth", onSmooth, nullptr);
     }
     if (pUnloadHandlerRegister) pUnloadHandlerRegister(g_module, onUnload);
     const uint32_t hv = pHookVersion ? pHookVersion() : 0;
@@ -2024,6 +2061,7 @@ void scriptMain() {
         const Ent car = me.valid() ? vehicleOf(me) : Ent{};
         const bool driving = car.valid() && driverOf(car) == me;
         const bool fresh = now - g_stateAt.load(std::memory_order_relaxed) < 1000;
+        if (driving) viceGlideLive(2000);  // (the glide between views looks at the frames while he drives, and a moment on)
         nativeTick(car, driving, now);
         neckTick(car, driving, now);
         chaseTick(car, driving, now);

@@ -34,7 +34,8 @@ local came = {}         -- the page Back goes to from one that was opened by a l
 
 local STEP = {gears = 1, bike_gears = 1, spacing = 0.05, top_speed_scale = 0.05, low_gear_torque = 0.1,
   shift_time = 0.02, engine_braking = 0.25, clutch_kick = 0.1, brake_strength = 0.1, cam_swing = 0.05, cam_lag = 0.5,
-  cam_distance = 0.25, cam_height = 0.1, cam_fov = 1, neck_track_distance = 5, neck_seat_height = 0.01,
+  cam_distance = 0.25, cam_height = 0.1, cam_fov = 1, cam_smooth = 0.05, neck_track_distance = 5,
+  neck_seat_height = 0.01,
   neck_seat_forward = 0.01, neck_hood_height = 0.05, neck_hood_forward = 0.05, neck_bumper_height = 0.05,
   bike_cam_distance = 0.2, bike_cam_height = 0.1, boat_cam_distance = 0.5, boat_cam_height = 0.1,
   boat_cam_steady = 10, boat_bow_height = 0.1, boat_bow_forward = 0.25,
@@ -44,7 +45,8 @@ local STEP = {gears = 1, bike_gears = 1, spacing = 0.05, top_speed_scale = 0.05,
   drag_angle = 1, drag_difficulty = 1, drag_cam_angle = 5, drag_cam_distance = 0.25, drag_cam_height = 0.1,
   airboat_push = 0.5, airboat_land = 5, airboat_steering = 5, airboat_grip = 0.25, airboat_spin_speed = 5,
   airboat_spin_cost = 5, boat_power = 10, boat_steering = 10}
-local UNIT = {shift_time = " s", cam_distance = " m", cam_height = " m", cam_fov = "\u{B0}", neck_track_distance = " m",
+local UNIT = {shift_time = " s", cam_distance = " m", cam_height = " m", cam_fov = "\u{B0}", cam_smooth = " s",
+  neck_track_distance = " m",
   neck_seat_height = " m", neck_seat_forward = " m", neck_hood_height = " m", neck_hood_forward = " m",
   bike_cam_distance = " m", bike_cam_height = " m", boat_cam_distance = " m", boat_cam_height = " m",
   boat_cam_steady = " %", boat_bow_height = " m", boat_bow_forward = " m",
@@ -367,6 +369,12 @@ PAGES.camera = {title = "Camera", draw = function()
   end
   row.page("bikecam", "Bike camera", "Drift camera and first person on bikes", M.camName("bike"))
   row.page("boatcam", "Boat camera", "Behind the boat, first person or the bow", M.camName("boat"))
+  -- (every vehicle's: from one view to the next the picture glides. The plugin's to do, on every frame drawn; an
+  -- older one in the game's memory can't. One line of warning on the page at most: with two it would scroll)
+  row.slider("cam_smooth", "Smooth switching", "Views glide into each other. 0: they cut")
+  if not why and cfg.cam_smooth > 0 and C.plugin and not (C.pluginInfo and C.pluginInfo.smooth == true) then
+    row.label("Restart the game for smooth switching", WARN)
+  end
 end}
 
 -- The cameras of CLASS ("bike", "boat") as the menu writes them, and the one picked

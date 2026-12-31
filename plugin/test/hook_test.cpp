@@ -14,6 +14,22 @@
 // (the air camera has tests of its own: plugin/flight/test)
 bool viceFlightAttach(HMODULE) { return true; }
 void viceFlightDetach() {}
+// (and so has the glide between views, which is in the same file: here it is noted what this file's scripts say to it,
+// and the test says what it answers)
+struct GlideSaid {
+    float seconds = -1;
+    int lives = 0, allows = 0, shape = 0, leads = 0, askeds = 0, offs = 0;
+    unsigned ms = 0;
+    void* vehicle = nullptr;
+    bool lead = false, asks = false;  // the answers: there is a way in; the game may be asked
+} g_glide;
+void viceGlideSet(float seconds) { g_glide.seconds = seconds; }
+void viceGlideLive(unsigned) { g_glide.lives++; }
+void viceGlideAllow(int shape, unsigned ms) { g_glide.allows++, g_glide.shape = shape, g_glide.ms = ms; }
+bool viceGlideLead(void* vehicle) { return g_glide.leads++, g_glide.vehicle = vehicle, g_glide.lead; }
+bool viceGlideAsks(unsigned long long) { return g_glide.asks; }
+void viceGlideAsked(unsigned) { g_glide.askeds++; }
+void viceGlideLeadOff() { g_glide.offs++; }
 
 HMODULE g_testSdl;
 void* g_testButtonFn;
@@ -806,6 +822,100 @@ static void inCarTests() {
         CHECK(same(still, camPose()), "nothing written with nothing to turn");
     }
 
+    // The glide between views (ViceFlight.h): what this script says to it as it changes the view. The glide itself is
+    // tested where it is (plugin/flight/test, plugin/test/glide_test.cpp).
+    {
+        neck("{\"in\":0,\"look\":0}");
+        tick(), tick(), tick();
+        CHECK(viewMode() == kThird && viewRequest() == kNoRequest && !g_viewOurs, "(third person, the view the game's own)");
+        // no way in (the glide is off, say): the game is asked at once, as it always was, and its cut may be glided over
+        g_glide = GlideSaid();
+        neck("{\"in\":1,\"look\":1}");
+        tick();
+        CHECK(g_glide.leads == 1 && g_glide.vehicle == g_vehicle && g_glide.askeds == 1 && viewMode() == kFirstPerson,
+              "the in-car view wanted, and no way in: the game is asked on the same tick");
+        CHECK(g_glide.allows == 1 && g_glide.shape == VICE_GLIDE_ARRIVE && g_glide.ms == 300, "and its cut into first person may be glided over");
+        for (int i = 0; i < 30; i++) neck("{\"in\":1,\"look\":1}"), tick();
+        CHECK(g_glide.allows == 1 && g_glide.leads == 1, "in first person: nothing more is said");
+        neck("{\"in\":0,\"look\":0}");
+        tick();
+        CHECK(g_glide.allows == 2 && g_glide.shape == VICE_GLIDE_LEAVE && viewMode() == kThird, "given back: the cut back out may be glided over");
+        tick(), tick();
+        CHECK(g_glide.allows == 2 && !g_viewOurs, "(and that is all)");
+
+        // a way in: the picture is on its way to his eyes, and the game isn't asked before the glide says so
+        g_glide = GlideSaid(), g_glide.lead = true;
+        g_writes = 0;
+        for (int i = 0; i < 8; i++) neck("{\"in\":1,\"look\":1}"), tick();
+        CHECK(g_glide.leads == 1 && g_writes == 0 && viewMode() == kThird && viewRequest() == kNoRequest && !g_viewOurs && g_glide.allows == 0,
+              "a way in: for now the game isn't asked, and nothing is written");
+        CHECK(g_neckCar.load() == g_vehicle && has(g_viewJson, "\"ok\":true,\"first\":false"), "the car is known meanwhile, and the mod hears it isn't first person yet");
+        g_glide.asks = true;
+        neck("{\"in\":1,\"look\":1}"), tick();
+        CHECK(viewMode() == kFirstPerson && g_glide.askeds == 1 && g_glide.allows == 1 && g_glide.shape == VICE_GLIDE_ARRIVE && g_viewOurs,
+              "the glide's word: the game is asked, and its cut may be glided over");
+        neck("{\"in\":1,\"look\":1}"), tick();
+        CHECK(has(g_viewJson, "\"first\":true") && g_glide.offs == 0, "and first person is there");
+        neck("{\"in\":0,\"look\":0}");
+        tick(), tick(), tick();
+
+        // not wanted after all, on the way in: called off, and the game was never asked
+        g_glide = GlideSaid(), g_glide.lead = true;
+        g_writes = 0;
+        neck("{\"in\":1,\"look\":1}"), tick(), tick();
+        neck("{\"in\":0,\"look\":0}"), tick();
+        CHECK(g_glide.offs == 1 && g_writes == 0 && viewRequest() == kNoRequest && !g_viewOurs && g_glide.allows == 0,
+              "not wanted after all on the way in: called off, the game never asked");
+        tick(), tick();
+        CHECK(g_glide.offs == 1, "(called off once)");
+        // the game never answers the way in's word: asked all the same when the glide's time is up (its answer then)
+        g_glide = GlideSaid(), g_glide.lead = true;
+        neck("{\"in\":1,\"look\":1}"), tick();
+        g_glide.asks = true;  // (ViceFlight.cpp says yes after kLeadMostMs at the latest)
+        tick(), tick();
+        CHECK(viewMode() == kFirstPerson, "the glide's time up: asked");
+        neck("{\"in\":0,\"look\":0}");
+        tick(), tick(), tick();
+
+        // in first person already (the game's own button): no way in
+        g_glide = GlideSaid(), g_glide.lead = true;
+        setI32(g_view, kViewMode, kFirstPerson);
+        neck("{\"in\":1,\"look\":1}"), tick();
+        CHECK(g_glide.leads == 0 && g_glide.allows == 0 && viewRequest() == kFirstPerson, "the game in first person already: no way in, nothing to glide over");
+        neck("{\"in\":0,\"look\":0}");
+        tick(), tick(), tick();
+
+        // the hood's view from third person: its camera isn't where his head is, so no way in; the cut is glided over
+        g_glide = GlideSaid(), g_glide.lead = true;
+        neck("{\"in\":1,\"look\":1,\"view\":1}"), tick();
+        CHECK(g_glide.leads == 0 && viewMode() == kFirstPerson && g_glide.allows == 1 && g_glide.shape == VICE_GLIDE_ARRIVE,
+              "the hood's view from third person: no way in, asked at once");
+        tick();
+        // another of the in-car views picked while one shows
+        neck("{\"in\":1,\"look\":1,\"view\":2}");
+        CHECK(g_glide.allows == 2 && g_glide.shape == VICE_GLIDE_EVEN && g_glide.ms == 400, "the bumper's view picked from the hood's: that cut may be glided over");
+        neck("{\"in\":1,\"look\":1,\"view\":2}"), tick();
+        CHECK(g_glide.allows == 2, "the same view said again: nothing");
+        neck("{\"in\":1,\"look\":1}"), tick();
+        CHECK(g_glide.allows == 3 && g_optView.load() == 0, "and back to the seat");
+        neck("{\"in\":0,\"look\":0}");
+        tick(), tick(), tick();
+        const int said = g_glide.allows;
+        neck("{\"in\":0,\"look\":0,\"view\":1}");
+        CHECK(g_glide.allows == said + 0, "a view picked while none shows: nothing to glide over");
+        neck("{\"in\":0,\"look\":0}");
+        // how long a glide takes is the mod's word
+        onSmooth("viceunleashed:smooth", "{\"s\":0.45}", nullptr);
+        CHECK(std::fabs(g_glide.seconds - 0.45f) < 1e-6f, "the mod's word on how long a glide takes is passed on");
+        onSmooth("viceunleashed:smooth", "{}", nullptr);
+        CHECK(g_glide.seconds == 0, "none: off");
+        g_glide = GlideSaid();
+        // (as the tests below have it: in the car, in first person)
+        neck("{\"in\":1,\"look\":1}");
+        tick(), tick();
+        CHECK(viewMode() == kFirstPerson, "(in again)");
+    }
+
     // The in-car view's reads (his word, Dec 23, 3:08 AM: "it also has to be done for the neck effects once it's
     // figured out and fixed for Chase Cam"): seven guarded reads on every frame before.
     {
@@ -968,6 +1078,7 @@ static void chaseTests() {
           "not asked for: the game's code and camera untouched, nothing said");
     sayHello();
     CHECK(has(g_helloJson, "\"chase\":true"), "the plugin's hello says it has the one camera");
+    CHECK(has(g_helloJson, "\"smooth\":true"), "and the glide between views");
 
     // what keeps the hooks out
     g_stamp = 123, g_buildName = "Xbox Series 1.0.3.0";
@@ -1178,9 +1289,19 @@ static void chaseTests() {
         chaseYaw(0.5);
         d.frame(20, 0, 0), gameFollow(d);
         game = followPose();
+        g_glide = GlideSaid();
         tick(false);
         finalizeAt(kFollowCallA);
         CHECK(same(game, followPose()) && g_chaseCar.load() == nullptr, "out of the driver's seat: left alone at once");
+        CHECK(g_glide.allows == 1 && g_glide.shape == VICE_GLIDE_EVEN && g_glide.ms == 400,
+              "and that cut, from the drift camera to the game's own, may be glided over (ViceFlight.h)");
+        tick(false), tick(false);
+        CHECK(g_glide.allows == 1, "said once");
+        // (with the game's own camera up as he gets out there is nothing to glide over)
+        tick(), tick();
+        CHECK(g_chaseCar.load() == g_vehicle && g_chaseWeight.load() == 0, "(in again, the drift camera not placed yet)");
+        tick(false);
+        CHECK(g_glide.allows == 1, "out again before the drift camera was up: nothing said");
         // a place that can't be right (the game's own camera 100 m from ours): nothing is written
         for (int i = 0; i < 30; i++) chaseYaw(0.5), frame(20);
         chaseYaw(0.5);

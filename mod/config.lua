@@ -184,6 +184,10 @@ return {
                              -- false: the view stays behind the nose; R3 looks back
   put_gun_away = true,       -- with the drift camera on, a weapon left out while driving is put away after a
                              -- second and a half (not while it is aimed or fired). false: left as the game has it
+  cam_smooth = 0.45,         -- smooth switching, in every vehicle: seconds a change of view takes (0 to 1.5). The views
+                             -- glide into each other: drift camera, seat, hood, bumper, bow, the aircraft's first
+                             -- person, and the game's own as you get out. Into first person the camera goes to your
+                             -- eyes first. 0: a cut, as before. Needs ViceUnleashed.asi and game build 1.0.2.1
 
   -- ==== THE IN-CAR VIEW (cars only) =================================================================================
   -- In-car view (also in the menu, on its own page): the game's own first person while you drive a car, with your

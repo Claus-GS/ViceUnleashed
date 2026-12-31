@@ -132,6 +132,8 @@ static void fakeLog(const char* line) { g_logged += line, g_logged += "\n"; }
 // the natives: the player, the aircraft he uses, and who is at its controls
 static uint64_t g_native, g_answer[2];
 static bool g_flies = true, g_pilot = true;
+static float g_headAt[3];  // where the player's head is, in the world
+static bool g_headThere;
 static void fakeInit(uint64_t id) { g_native = id; }
 static void fakePush(uint64_t) {}
 static uint64_t* fakeCall() {
@@ -140,6 +142,10 @@ static uint64_t* fakeCall() {
     if (g_native == 0x6471F11FF69D8A77ull) g_answer[0] = 7;
     if (g_native == 0xE5D157829F6B52FEull && g_flies) g_answer[0] = 77;
     if (g_native == 0x8F49AC9944BF22DDull) g_answer[0] = g_pilot ? 7 : 8;
+    if (g_native == 0xBF1794B1E83F8039ull && g_headThere) {  // (a vector: x and y in one cell, z in the next)
+        const float v[4] = {g_headAt[0], g_headAt[1], g_headAt[2], 0};
+        memcpy(g_answer, v, sizeof(v));
+    }
     return g_answer;
 }
 static void* guidToVehicle(const Ent* e) { return e->a == 77 ? g_vehicle : nullptr; }
@@ -567,6 +573,309 @@ int main() {
         } else {
             CHECK(false, "our camera fed back in goes unnoticed");
         }
+    }
+
+    // ---- the glide between views: every view ends up in this frame, so this is where a change of view is glided over
+    {
+        // (a camera handed on frame by frame while he drives: where it is, which way it looks, its lens)
+        struct Shown {
+            double x = 120, y = 40, z = 30;  // (8 m short of a border between two of the game's 32 m squares)
+            float yaw = 0, pitch = 0, lens = 50;
+            uint32_t ms = 900000;
+            double carry = 0;
+            Pose game;
+            bool live = true;  // the script says on every frame that he drives
+            void frame(double dt = 1 / 60.0, uint8_t* call = nullptr) {
+                carry += dt * 1000;
+                const auto whole = uint32_t(carry);
+                carry -= whole, ms += whole, g_testNow += whole;
+                put(kGameMs, ms), put(kGameStep, float(dt));
+                if (live) viceGlideLive(2000);
+                Pose cam{};
+                Craft::axes(cam, yaw, pitch, 0);
+                cam.right.pad = 3.5f, cam.forward.pad = 4.5f, cam.up.pad = 5.5f;
+                cam.at = Craft::pack(x, y, z);
+                for (size_t i = 0; i < sizeof(g_frame); i++) g_frame[i] = uint8_t(i * 7);
+                memcpy(g_frame, &cam, sizeof(cam)), memcpy(g_frame + kLens, &lens, 4);
+                game = cam;
+                Regs r{};
+                r.rcx = reinterpret_cast<uint64_t>(g_frame);
+                go(&r, call ? call : g_image + kManagerCall);
+            }
+            Pose out() const {
+                Pose p;
+                return memcpy(&p, g_frame, sizeof(p)), p;
+            }
+            bool untouched() const { return memcmp(g_frame, &game, sizeof(game)) == 0 && outLens() == lens; }
+            float outLens() const {
+                float l;
+                return memcpy(&l, g_frame + kLens, 4), l;
+            }
+            float off() const { return airfx::length(between(game.at, out().at)); }  // the picture from the camera, metres
+            bool rest() const {  // nothing else in the frame is touched
+                const Pose p = out();
+                bool same = p.right.pad == 3.5f && p.forward.pad == 4.5f && p.up.pad == 5.5f;
+                for (size_t i = kLens + 4; i < sizeof(g_frame); i++) same = same && g_frame[i] == uint8_t(i * 7);
+                for (size_t i = sizeof(Pose); i < kLens; i++) same = same && g_frame[i] == uint8_t(i * 7);
+                return same;
+            }
+        };
+        // not flying any more
+        c.kind = 0, c.say();
+        g_testNow += 1200, scriptTick(g_testNow);
+        const auto third = [] { const int32_t m = 0; memcpy(g_view + kViewMode, &m, 4); };
+        third();
+        Shown s;
+        s.ms = c.ms + 5000;
+        CHECK(!g_craft.load() && !g_flight.on && g_glideSeconds.load() == 0, "(landed; the glide is off as the plugin comes)");
+
+        // switched off: a cut is a cut, and the frames aren't looked at
+        for (int i = 0; i < 30; i++) s.frame();
+        viceGlideAllow(VICE_GLIDE_EVEN, 400);
+        s.x += 3, s.frame();
+        CHECK(s.untouched() && g_glideFrames.load() == 0, "the glide off: a change of view is a cut, as it was, and no frame is looked at");
+
+        // switched on by the mod
+        g_logged.clear();
+        viceGlideSet(0.45f);
+        CHECK(has(g_logged, "the glide between views is on"), "switched on: said in the log");
+        for (int i = 0; i < 30; i++) s.frame();
+        CHECK(s.untouched() && g_glideFrames.load() == 30 && g_glideWrote.load() == 0, "on, and nothing changes: the frames are looked at and left as they are");
+        s.x += 3, s.frame();
+        CHECK(s.untouched() && g_glideBegun.load() == 0, "a cut nobody of ours asked for stays a cut");
+        for (int i = 0; i < 30; i++) s.frame();
+
+        // a change of view the mod made: from the seat to the hood, at 50 m/s over a border of squares
+        {
+            for (int i = 0; i < 30; i++) s.x += 50 / 60.0, s.frame();
+            CHECK(s.untouched() && s.x > 150 && s.x < 160, "(at 50 m/s, the next border of squares 5 m ahead)");
+            const Pose before = s.out();
+            viceGlideAllow(VICE_GLIDE_EVEN, 400);
+            s.x += 50 / 60.0 + 0.85, s.z -= 0.05, s.lens = 56, s.frame();
+            const Pose first = s.out();
+            const float jump = airfx::length(between(before.at, first.at) - Vec{50 / 60.f, 0, 0});
+            CHECK(!s.untouched() && g_glideBegun.load() == 1 && jump < 0.05f && near_(s.outLens(), 50, 0.2f) && s.rest(),
+                  "a change of view the mod asked for: the picture goes on from where it was (%.3f m off), and nothing else in the frame is touched", jump);
+            bool closer = true, sound_ = true, crossed = false;
+            float left = s.off(), most = 0;
+            Pose was = first;
+            int frames = 1;
+            while (!s.untouched() && frames < 200) {
+                s.x += 50 / 60.0, s.frame(), frames++;
+                const Pose p = s.out();
+                closer = closer && s.off() <= left + 1e-3f, sound_ = sound_ && sound(p);
+                most = std::max(most, airfx::length(between(was.at, p.at) - Vec{50 / 60.f, 0, 0}));
+                crossed = crossed || p.at.sx != first.at.sx;
+                left = s.off(), was = p;
+            }
+            CHECK(closer && sound_ && crossed && most < 0.08f, "it closes in on the new view over a border of squares, %.3f m a frame at most over the car's own", most);
+            CHECK(near_(frames / 60.f, 0.45f * (0.75f + 0.85f / 12), 0.05f) && s.untouched(), "in %.2f s, and then the frame is the game's own again", frames / 60.f);
+        }
+
+        // the same frame again (the game is paused), another caller, a frame that is no camera's
+        {
+            viceGlideAllow(VICE_GLIDE_EVEN, 400);
+            s.x += 2, s.frame();
+            s.frame(), s.frame();
+            const Pose mid = s.out();
+            s.frame(0);
+            CHECK(memcmp(&mid, g_frame, sizeof(mid)) == 0, "the game paused: the picture stays where it is");
+            s.frame(1 / 60.0, g_image + kOtherCall);
+            CHECK(s.untouched(), "another caller of the hand-off: left alone, even in a glide");
+            s.frame();
+            CHECK(!s.untouched(), "and the glide goes on");
+            const float nan = NAN;
+            Regs r{};
+            r.rcx = reinterpret_cast<uint64_t>(g_frame);
+            memcpy(g_frame, &nan, 4);
+            uint8_t bad[sizeof(g_frame)];
+            memcpy(bad, g_frame, sizeof(bad));
+            go(&r, g_image + kManagerCall);
+            CHECK(memcmp(bad, g_frame, sizeof(bad)) == 0, "a frame that is no camera's: left alone");
+            for (int i = 0; i < 5; i++) s.frame();
+            CHECK(s.untouched(), "and the glide is over with it");
+        }
+
+        // he no longer drives: two seconds on the frames aren't looked at any more
+        {
+            s.live = false;
+            const uint32_t before = g_glideFrames.load();
+            for (int i = 0; i < 110; i++) s.frame();
+            const uint32_t while_ = g_glideFrames.load();
+            for (int i = 0; i < 60; i++) s.frame();
+            CHECK(while_ - before >= 110 && g_glideFrames.load() - while_ <= 12, "out of the car: looked at for two seconds more, then not");
+            viceGlideAllow(VICE_GLIDE_EVEN, 400);
+            s.x += 2, s.frame();
+            CHECK(s.untouched(), "and nothing is glided then");
+            const uint32_t counted = g_glideBegun.load();
+            s.live = true;
+            for (int i = 0; i < 10; i++) s.frame();
+            CHECK(counted > 0 && g_glideBegun.load() == counted, "driving again: the glides so far are still counted (for the log), %u of them", counted);
+        }
+
+        // ---- the way into first person: the picture sets off for his eyes, and the script is told when to ask the game
+        {
+            // a car at (140, 40, 29) heading along x; his head 0.4 m left of its middle, 0.3 behind it, 0.6 up
+            Pose car{};
+            Craft::axes(car, 0, 0, 0), car.at = Craft::pack(140, 40, 29);
+            memcpy(g_vehicle + kBody, &car, sizeof(car));
+            g_headAt[0] = 139.7f, g_headAt[1] = 40.4f, g_headAt[2] = 29.6f, g_headThere = true;
+            const Vec eyes{139.7f, 40.4f, 29.6f + kEyesUp};
+            s.x = 134, s.y = 40, s.z = 31, s.pitch = -0.25f, s.lens = 50;  // the drift camera, 6 m behind
+            for (int i = 0; i < 90; i++) s.frame();
+            const uint32_t begun = g_glideBegun.load();
+            CHECK(s.untouched(), "(the drift camera, and no glide under way)");
+            g_headThere = false;
+            CHECK(!viceGlideLead(g_vehicle), "the game doesn't say where his head is: no way in, the game is asked at once");
+            g_headThere = true;
+            CHECK(!viceGlideLead(nullptr), "no vehicle: no way in");
+            const ULONGLONG since = g_testNow;
+            CHECK(viceGlideLead(g_vehicle) && !viceGlideAsks(since), "his head is found: the picture sets off, and the game isn't asked yet");
+            const auto gap = [&] { return airfx::length(world(s.out().at) - eyes); };
+            bool nearer = true;
+            float left = gap(), pace = 0, jolt = 0, fastest = 0;
+            Pose was = s.out();
+            int frames = 0, askAt = 0;
+            const auto step = [&] {
+                frames++;
+                const Pose p = s.out();
+                const float now = gap(), went = airfx::length(between(was.at, p.at)) * 60;
+                nearer = nearer && now <= left + 1e-3f, jolt = std::max(jolt, std::fabs(went - pace)), fastest = std::max(fastest, went);
+                left = now, pace = went, was = p;
+            };
+            while (!viceGlideAsks(since) && frames < 100) s.frame(), step();
+            askAt = frames;
+            const float atAsk = left;
+            CHECK(askAt >= 8 && askAt <= 20 && atAsk > 1 && nearer && s.rest(), "the script is told to ask the game %d frames in, the picture %.2f m from his eyes by then", askAt, atAsk);
+            // the script asks, and the game's change of view comes two frames later
+            viceGlideAsked(250), viceGlideAllow(VICE_GLIDE_ARRIVE, 300);
+            s.frame(), step(), s.frame(), step();
+            const float before = left;
+            CHECK(g_glideBegun.load() == begun && before < atAsk, "it goes on while the game hasn't changed yet (%.2f m to go)", before);
+            s.x = double(eyes.x), s.y = double(eyes.y), s.z = double(eyes.z), s.pitch = 0, s.lens = 58;
+            s.frame(), step();
+            CHECK(g_glideBegun.load() == begun + 1 && g_glideLed.load() >= 1 && left < before && !s.untouched(), "the game's change of view: no jump, the picture is %.2f m from his eyes", left);
+            while (!s.untouched() && frames < 200) viceGlideAllow(VICE_GLIDE_ARRIVE, 300), s.frame(), step();
+            CHECK(nearer && jolt < 0.2f * fastest + 0.6f && s.untouched(), "one move from the drift camera into his eyes: %.2f s, %.0f m/s at its fastest, its speed never changing by more than %.1f m/s a frame",
+                  frames / 60.f, fastest, jolt);
+
+            // the game never changes its view: the script's word comes all the same, and the picture goes back out
+            s.x = 134, s.y = 40, s.z = 31, s.pitch = -0.25f, s.lens = 50;
+            for (int i = 0; i < 30; i++) s.frame();
+            const ULONGLONG again = g_testNow;
+            CHECK(viceGlideLead(g_vehicle), "(asked for again)");
+            for (int i = 0; i < 20; i++) s.frame();
+            CHECK(viceGlideAsks(again) && s.off() > 3, "on the way again: %.2f m in", s.off());
+            viceGlideAsked(250);
+            for (int i = 0; i < 16; i++) s.frame();
+            const float held = s.off();
+            for (int i = 0; i < 60; i++) s.frame();
+            CHECK(held > 3 && s.untouched(), "the game's change never came: a quarter of a second on the picture goes back out to the view that is");
+            // not wanted after all
+            CHECK(viceGlideLead(g_vehicle), "(and again)");
+            for (int i = 0; i < 6; i++) s.frame();
+            const float in = s.off();
+            viceGlideLeadOff();
+            s.frame();
+            CHECK(in > 0.2f && s.off() > 0.5f * in, "not wanted after all: the picture turns back from where it is");
+            for (int i = 0; i < 60; i++) s.frame();
+            CHECK(s.untouched(), "and is the game's own again");
+            // the frames aren't seen (another camera mod took the call, say): no waiting
+            g_testNow += 400;
+            CHECK(!viceGlideLead(g_vehicle), "no frame seen for a while: no way in");
+            for (int i = 0; i < 5; i++) s.frame();
+            // the vehicle is gone on the way in
+            CHECK(viceGlideLead(g_vehicle), "(and once more)");
+            const ULONGLONG gone = g_testNow;
+            for (int i = 0; i < 3; i++) s.frame();
+            g_craftGone = true, g_quickThere = false;
+            s.frame(), s.frame();
+            CHECK(viceGlideAsks(gone), "the vehicle can't be read any more: the script is told to ask at once");
+            g_craftGone = false, g_quickThere = true;
+            viceGlideLeadOff();
+            for (int i = 0; i < 60; i++) s.frame();
+        }
+
+        // ---- flying: first person asked for by the mod goes the same way, and the air camera let go is glided over
+        {
+            const auto mode_ = [](int32_t m) { memcpy(g_view + kViewMode, &m, 4); };
+            const auto asked = [] { int32_t r; memcpy(&r, g_view + kViewRequest, 4); return r; };
+            g_fed = false;
+            c.kind = 1, c.extra.clear(), c.ms = s.ms + 100, c.say();
+            c.fly(4, 28);
+            CHECK(g_flight.on && !c.untouched() && g_share.load() > 0.9f, "(flying again, the air camera up)");
+            // his head: 0.5 m ahead of the aircraft's middle, 0.8 up
+            const auto head = [&] { g_headAt[0] = float(c.x + 0.5), g_headAt[1] = float(c.y), g_headAt[2] = float(c.z + 0.8); };
+            head();
+            c.extra = ",\"first\":1";
+            int frames = 0;
+            while (asked() != 2 && frames < 60) head(), c.frame(28), frames++;
+            CHECK(frames >= 8 && frames <= 40 && g_viewing.asked, "first person wanted in the air: the game is asked %d frames later, the picture on its way by then", frames);
+            const float before = c.dist();
+            Pose p;
+            memcpy(&p, g_frame, sizeof(p));
+            const float pushed = airfx::length(between(c.game.at, p.at));
+            CHECK(pushed > 2 && g_glideAllow.load() > g_testNow && g_glideShape.load() == VICE_GLIDE_ARRIVE, "%.1f of the %.1f m to the aircraft gone, and the game's cut may be glided over", pushed, before);
+            mode_(2), c.camDist = -0.5f;
+            const uint32_t begun = g_glideBegun.load();
+            c.frame(28);
+            CHECK(g_glideBegun.load() == begun + 1 && !c.untouched(), "the game's cut into the cockpit: glided over");
+            c.fly(1.5, 28);
+            CHECK(c.untouched(), "and then first person is the game's own");
+            // given back
+            c.extra.clear();
+            int back = 0;
+            while (asked() != 0 && back < 30) c.frame(28), back++;
+            CHECK(asked() == 0 && g_glideShape.load() == VICE_GLIDE_LEAVE && g_glideAllow.load() > g_testNow, "given back: third person asked for, and that cut may be glided over");
+            mode_(0), c.camDist = 10;
+            const uint32_t out = g_glideBegun.load();
+            c.frame(28);
+            CHECK(g_glideBegun.load() == out + 1 && !c.untouched(), "the game's cut back out: glided over");
+            c.fly(4, 28);
+            // out of the aircraft with the air camera up
+            const uint32_t land_ = g_glideBegun.load();
+            g_flies = false;
+            int waited = 0;
+            while (g_flight.on && waited < 30) c.frame(28), waited++;
+            CHECK(!g_flight.on && g_glideShape.load() == VICE_GLIDE_EVEN && g_glideAllow.load() > g_testNow, "out of the aircraft: the air camera is let go, and that cut may be glided over");
+            c.frame(28);
+            CHECK(g_glideBegun.load() == land_ + 1 && !c.untouched(), "from the air camera's picture to the game's own: glided over");
+            c.fly(1.5, 28);
+            CHECK(c.untouched(), "and then it is the game's own");
+            g_flies = true;
+            c.kind = 0, c.say(), g_testNow += 1200, scriptTick(g_testNow);
+        }
+
+        // ---- what it costs
+        {
+            const int kN = 40000, kGoes = 5;
+            Regs r{};
+            r.rcx = reinterpret_cast<uint64_t>(g_frame);
+            s.frame();
+            double best = 1e9;
+            uint32_t ms = s.ms;
+            for (int n = 0; n < kGoes; n++) {
+                const int64_t t0 = perfNow();
+                for (int i = 0; i < kN; i++) {
+                    put(kGameMs, ms += 16), memcpy(g_frame, &s.game, sizeof(Pose)), memcpy(g_frame + kLens, &s.lens, 4);
+                    go(&r, g_image + kManagerCall);
+                }
+                best = std::min(best, double(perfNow() - t0) / 10 / kN);
+            }
+            printf("     a frame while he drives: %.3f us (this machine, Linux)\n", best);
+            CHECK(best < 1, "the glide's look at a frame: under a microsecond");
+            // and its word in the log, once a minute while there is something to say
+            g_logged.clear();
+            g_testNow += 61000, scriptTick(g_testNow);
+            CHECK(has(g_logged, "the glide between views:") && has(g_logged, "ways into first person"), "the log says what there was");
+            g_logged.clear();
+            g_testNow += 61000, scriptTick(g_testNow);
+            CHECK(g_logged.empty(), "and nothing when there was nothing");
+        }
+        viceGlideSet(0);
+        CHECK(has(g_logged, "the glide between views is off"), "switched off again: said in the log");
+        s.x += 3, viceGlideAllow(VICE_GLIDE_EVEN, 400), s.frame();
+        CHECK(s.untouched(), "and a change of view is a cut again");
     }
 
     // ---- a reload
