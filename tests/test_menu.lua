@@ -426,7 +426,7 @@ end)
 test("nothing is in two places: a page has one way to it, and all that is a camera's is under Camera", function()
   local w = open(C.with({drag = true, cutup = true, boat = true, drift_cam = true, bike_view = 2, boat_view = 2}))
   -- (a page's own Camera or Distance row is that camera's own; a setting all share stands once)
-  local ways, shared = {}, {["Field of view"] = 0, ["Swing speed"] = 0, ["Avoid walls"] = 0, ["Smooth switching"] = 0,
+  local shared = {["Field of view"] = 0, ["Swing speed"] = 0, ["Avoid walls"] = 0, ["Smooth switching"] = 0,
     ["Cut up"] = 0, ["Bike camera"] = 0, ["Boat camera"] = 0, ["Car camera"] = 0, ["Aircraft camera"] = 0,
     ["Drag wheelie camera"] = 0}
   for _, way in ipairs(ALL) do
