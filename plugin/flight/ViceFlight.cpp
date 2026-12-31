@@ -337,7 +337,7 @@ std::atomic<int> g_lastWhy{OFF};
 // place: this thread says it on every frame (g_airRig), the script's looks along it with the game's rays (airLook) and
 // says what is free (g_airRoom), and the camera comes in along the same line: the aircraft stays where it is in the
 // picture. A mast or a crane's arm is looked past; nothing is looked for beside the camera.
-constexpr roomfx::Sizes kAirRoom{0.6f, 0.f, 1.f};
+constexpr roomfx::Sizes kAirRoom{0.6f, 0.f, 1.f, 0.12f};
 roomfx::Tune g_airTune{kAirRoom};  // (those, and how fast it comes in and goes out, unless the mod says others)
 std::atomic<bool> g_airWalls{false};  // the mod wants it (viceRoomSet)
 roomfx::Rig g_airRig;
@@ -1048,6 +1048,7 @@ void airLook(Ent craft, uint8_t* body, ULONGLONG now) {
     const roomfx::Tally& t = r.scout.tally();
     r.all.looks += t.looks, r.all.rays += t.rays, r.all.failed += t.failed, r.all.map += t.map;
     r.all.vehicles += t.vehicles, r.all.objects += t.objects, r.all.people += t.people, r.all.posts += t.posts;
+    r.all.nexts += t.nexts, r.all.early += t.early;
     r.scout.counted();
 }
 
@@ -1060,10 +1061,11 @@ void airLooked() {
         char failed[64] = "";
         if (r.all.failed) snprintf(failed, sizeof(failed), "; %u of its %u rays couldn't run", r.all.failed, r.all.rays);
         log("the air camera and the world: %u looks of %.1f rays and %.1f us each; in its way on these: the map %u, a "
-            "vehicle %u, a thing %u, people %u (never come in for), and %u a post that was looked past; the camera was "
-            "in on %u frames, to %.0f%% of its arm at the least%s", r.all.looks, double(r.all.rays) / r.all.looks,
+            "vehicle %u, a thing %u, people %u (never come in for), and %u a post that was looked past; the way to "
+            "where its end will be was looked along on %u, and was the shorter on %u; the camera was in on %u frames, "
+            "to %.0f%% of its arm at the least%s", r.all.looks, double(r.all.rays) / r.all.looks,
             double(r.ticks) * perfUs() / r.all.looks, r.all.map, r.all.vehicles, r.all.objects, r.all.people,
-            r.all.posts, in, double(least) * 100, failed);
+            r.all.posts, r.all.nexts, r.all.early, in, double(least) * 100, failed);
     }
     r.all.clear(), r.ticks = 0, r.scout.reset(), r.body = nullptr;
     while (g_airRoomLock.test_and_set(std::memory_order_acquire)) {}
@@ -1284,8 +1286,9 @@ void viceRoomSet(bool on, const roomfx::Said& said) {
         log("the air camera at walls: its numbers are as built again");
     else
         log("the air camera at walls, as the mod says now: %.2f m off one in its way, a mast is up to %.2f m to each "
-            "side; in over %.3f s, a wait of %.2f s, out over %.2f s; the rays' kinds 0x%08X", double(s.skin),
-            double(s.thin), double(p.in), double(p.hold), double(p.out), static_cast<unsigned>(g_airTune.kinds()));
+            "side, looking %.2f s ahead; in over %.3f s, a wait of %.2f s, out over %.2f s; the rays' kinds 0x%08X",
+            double(s.skin), double(s.thin), double(s.lead), double(p.in), double(p.hold), double(p.out),
+            static_cast<unsigned>(g_airTune.kinds()));
 }
 void viceGlideLive(unsigned ms) { g_glideLive.store(GetTickCount64() + ms, std::memory_order_relaxed); }
 void viceGlideAllow(int shape, unsigned ms) { glideAllow(shape, GetTickCount64(), ms); }

@@ -642,7 +642,8 @@ int main() {
         g_logged.clear();
         g_flies = false;
         c.frame(0), c.frame(0), c.frame(0), c.frame(0), c.frame(0), c.frame(0), c.frame(0);
-        CHECK(has(g_logged, "the air camera and the world: ") && has(g_logged, "the map ") && has(g_logged, "the camera was in on "),
+        CHECK(has(g_logged, "the air camera and the world: ") && has(g_logged, "the map ") &&
+              has(g_logged, "the way to where its end will be was looked along on ") && has(g_logged, "the camera was in on "),
               "landed: the log says what was in the way and what it cost");
         printf("     %s", g_logged.substr(g_logged.find("the air camera and the world")).c_str());
         g_flies = true, g_wallX = std::nanf("");
@@ -650,7 +651,16 @@ int main() {
         c.fly(1, 28);
         g_rays = 0;
         c.fly(2, 28);
-        CHECK(g_rays >= 19 && g_rays <= 21, "flying: a look on each of the script's ticks, one ray each (%d in 2 s)", g_rays);
+        CHECK(g_rays >= 38 && g_rays <= 42, "flying: a look on each of the script's ticks, along the arm and along the way to where its end will be (%d rays in 2 s)", g_rays);
+        {
+            roomfx::Said said;
+            said.lead = 0;
+            viceRoomSet(true, said);
+            c.fly(1, 28);
+            g_rays = 0;
+            c.fly(2, 28);
+            CHECK(g_rays >= 19 && g_rays <= 21 && has(g_logged, "looking 0.00 s ahead"), "told not to look ahead: along the arm only (%d rays in 2 s)", g_rays);
+        }
         viceRoomSet(false, {});
         pRaycast = nullptr;
         c.fly(3, 28);

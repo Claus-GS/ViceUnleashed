@@ -199,7 +199,10 @@ return {
                              --   clear = 0.45   and off what is beside it, over it and under it (0: not looked for)
                              --   thin = 0.6     what ends within this to both sides is a post, and is looked
                              --                  past (0: nothing is)
-                             --   askin = 0.6, athin = 1     the first and the last of those for the air camera
+                             --   lead = 0.12    seconds it looks ahead: it comes in for what its place will be in
+                             --                  by then, backing up or swinging at a wall (0 to 0.4; 0: only for
+                             --                  what is in the way now)
+                             --   askin = 0.6, athin = 1, alead = 0.12   skin, thin and lead for the air camera
                              --   tin = 0.06     seconds the camera takes to come in for a wall
                              --   thold = 0.25, tout = 0.9   it waits this long once the wall is gone, then takes this
                              --                  long to go out again

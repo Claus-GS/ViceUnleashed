@@ -3724,7 +3724,7 @@ end
 -- plugin's own are guesses until the camera has been seen at walls in the game, and a plugin's numbers can only be
 -- changed by starting the game again. These can be changed while it runs: the file is read again when it is saved.
 HAND.SMOOTH = {EVERY = 2000,
-  TUNE = {"skin", "clear", "thin", "askin", "athin", "tin", "tout", "thold", "kinds"}}
+  TUNE = {"skin", "clear", "thin", "lead", "askin", "athin", "alead", "tin", "tout", "thold", "kinds"}}
 function HAND.smoothTick(now)
   local M_ = HAND.SMOOTH
   local s = cfg.mod_on and tonumber(cfg.cam_smooth) or 0

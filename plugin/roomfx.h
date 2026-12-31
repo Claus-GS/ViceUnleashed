@@ -14,6 +14,26 @@
 //   the camera's (Fit): on every frame drawn it brings the camera in by what the scout said: quickly in, slowly and
 //   gently out again, so that a wall that comes and goes between two ticks doesn't pump the picture.
 //
+// The scout's answer is old by the time it shows: a tick and a frame go by, and the camera needs a moment to come in.
+// At speed that is a long way. Measured on the test's street before this was in: backing up at 18 km/h the camera
+// was a hand's width off the wall for half a second, and a drift's swing at 6 m/s took it through one. So the scout
+// also looks at where the camera will be LEAD seconds on, going by how it goes through the world now:
+//   along the arm: as much further as the end backs up by then (he reverses, or slides the way his camera is), and
+//   what is met is that much nearer.
+//   across it (a drift's swing at a wall; on foot the camera turned round him, or a step sideways past a corner): a
+//   second way, from the top to where the end will be by then, at the height it is now. What is in that way is in
+//   the arm's by then, and the camera comes in for it now. Where that is: the vehicle goes on along its way as that
+//   bends, and the arm turns on round it as it does now. (In a straight line from where the end is, it would be a
+//   hand's width outside its own way in every bend, and that way would meet what the camera only goes past.)
+//   over it and under it: the ray goes up or down from where the camera will be by then, as much further as it
+//   rises or falls by then. So it finds the ground the camera comes down on (a ledge he drove off, the lip of a
+//   ramp) before the camera is there, and on a hill, where the ground falls as fast as the camera, nothing more
+//   than it would standing.
+// It is the speed through the world that counts, not the swing against the car: in a bend the tail swings out
+// against the car all the way round, and comes no nearer to the rail outside. And nothing BESIDE the camera is
+// looked at ahead of time: two rules that did (one by how fast what was met came nearer, one by where the camera's
+// side would be) kept it off walls as well, and nudged it at parked cars and in bends on the test's street.
+//
 // What is in the way:
 //   the map (a wall, the ground, a roof): at once. So is a thing standing on it (a container, a dumpster).
 //   a post (a lamp, a sign, a trunk: anything that ends within THIN to both sides): never. The camera goes on past
@@ -43,6 +63,14 @@ inline float dot(Vec a, Vec b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 inline float length(Vec a) { return std::sqrt(dot(a, a)); }
 inline bool finite(Vec a) { return std::isfinite(a.x) && std::isfinite(a.y) && std::isfinite(a.z); }
 inline float share(float dt, float t) { return t > 1e-4f ? 1 - std::exp(-dt / t) : 1.f; }
+inline float level(Vec a) { return std::sqrt(a.x * a.x + a.y * a.y); }  // how long it is without its height
+inline Vec turned(Vec a, float rad) {  // A turned round the world's up
+    const float c = std::cos(rad), s = std::sin(rad);
+    return {a.x * c - a.y * s, a.x * s + a.y * c, a.z};
+}
+inline float bearing(Vec from, Vec to) {  // radians round the world's up from FROM to TO (0: one has no length)
+    return std::atan2(from.x * to.y - from.y * to.x, from.x * to.x + from.y * to.y);
+}
 
 // ---- what the script's thread is given, and what it says ----------------------------------------------------------
 
@@ -70,11 +98,14 @@ struct Sizes {  // for one kind of camera
     float skin = 0.35f;   // metres the camera stays off what is in the arm's way
     float clear = 0.45f;  // and off what is beside it, over it and under it (0: not looked for)
     float thin = 0.6f;    // what ends within this to both sides is a post (0: nothing is)
+    float lead = 0.1f;    // seconds ahead: the scout looks at the arm as it will be by then too (0: as it is).
+                          // (The plugins say 0.12: what the script's ticks and the frames in his game need)
 };
 
 struct Tally {  // for the log
     uint32_t looks = 0, rays = 0, failed = 0;
     uint32_t map = 0, vehicles = 0, objects = 0, people = 0, posts = 0;  // looks on which the arm met one
+    uint32_t nexts = 0, early = 0;  // looks on which the way to where its end will be was looked along, and was shorter
     void clear() { *this = Tally(); }
 };
 
@@ -102,8 +133,39 @@ public:
     template <class Ray>
     const Room& look(const Rig& g, Vec at, uint32_t ms, const Sizes& s, Ray&& ray) {
         tally_.looks++, turn_++;
-        begun_ = true, at_ = at, rig_ = g, looked_ = ms;
-        if (!finite(at) || !finite(g.root) || !finite(g.top) || !finite(g.place)) return room_;
+        // how fast the camera's end goes through the world. Evened out, since the rig is the camera's thread's and
+        // the vehicle's place the script's: between two looks one may not have moved on, or have moved on twice,
+        // and the clock is coarse (the plugins': steps of 16 ms). And one look's word for a leap isn't taken
+        // (another view's place, another place in the world): the next look's is. A leap is a speed kJolt off the
+        // last. Along the way it goes, as much more as it goes fast: there, one look's speed is anything between
+        // none and twice the true one for the reasons above alone
+        const bool sound = finite(at) && finite(g.root) && finite(g.top) && finite(g.place);
+        const float since = float(ms - looked_) * 0.001f;
+        if (!begun_ || !sound) {  // (the first look, or numbers that are none on this one or the last: nothing to go by)
+            going_ = came_ = {}, bends_ = spins_ = grows_ = 0, jolted_ = false;
+        } else if (since > 0.004f) {  // (two looks at once say nothing new of how it goes)
+            const Vec now = ((at + g.place) - (at_ + rig_.place)) * (1 / since);
+            const Vec off = now - going_;
+            const float fast = length(going_);
+            const Vec along = fast > 1 ? going_ * (dot(off, going_) / (fast * fast)) : Vec{};
+            if ((length(off - along) > kJolt || length(along) > kJolt + fast) && !jolted_) {
+                jolted_ = true;
+            } else {
+                const float k = share(since, kEven);
+                going_ = going_ + (now - going_) * k, jolted_ = false;
+                // and where the arm begins, by itself (the vehicle; on foot, where the rig is in the world's own
+                // axes, he himself): how fast its way bends, and how fast the arm turns round it and grows. A
+                // way that turns faster than kBends doesn't bend: he stopped, or went back the way he came
+                const Vec was = came_, arm = g.place - g.top, armWas = rig_.place - rig_.top;
+                came_ = came_ + (((at + g.top) - (at_ + rig_.top)) * (1 / since) - came_) * k;
+                const float bend = bearing(was, came_) / since;
+                bends_ += ((std::fabs(bend) < kBends ? bend : 0.f) - bends_) * k;
+                spins_ += (bearing(armWas, arm) / since - spins_) * k;
+                grows_ += ((level(arm) - level(armWas)) / since - grows_) * k;
+            }
+        }
+        begun_ = sound, at_ = at, rig_ = g, looked_ = ms;
+        if (!sound) return room_;
         const Vec mastV = g.top - g.root, armV = g.place - g.top;
         const float mastL = length(mastV), armL = length(armV);
 
@@ -112,7 +174,7 @@ public:
         if (mastL > 0.05f) {
             if (room_.mast < 1 || turn_ % kMastEvery == 1) {
                 const float len = mastL + s.skin;
-                const float way = freeWay(ray, at + g.root, mastV * (1 / mastL), len, nullptr, 0, ms, false);
+                const float way = freeWay(ray, over_, at + g.root, mastV * (1 / mastL), len, nullptr, 0, ms, false);
                 if (way >= 0) room_.mast = way >= len ? 1.f : std::clamp((way - s.skin) / mastL, 0.f, 1.f);
             }
         } else {
@@ -120,33 +182,66 @@ public:
         }
         const Vec top = at + g.root + mastV * room_.mast;
 
-        // the arm
+        const Vec go = going_ * s.lead;    // metres the camera's end goes by then
+        const Vec flat = {go.x, go.y, 0};  // (as much of it as keeps its height)
         if (armL > 0.05f) {
             const Vec dir = armV * (1 / armL);
             const Vec* side = s.thin > 0 && length(g.right) > 0.5f ? &g.right : nullptr;
-            const float len = armL + s.skin;
-            const float way = freeWay(ray, top, dir, len, side, s.thin, ms, true);
-            if (way >= 0) room_.arm = way >= len ? 1.f : std::clamp((way - s.skin) / armL, 0.f, 1.f);
+            // the arm, and as much further as its end backs up by then: what is there is that much nearer by then
+            const float len = armL + s.skin, ahead = std::clamp(dot(go, dir), 0.f, kAhead);
+            const float way = freeWay(ray, arm_, top, dir, len + ahead, side, s.thin, ms, true);
+            if (way >= 0) now_ = way - ahead >= len ? 1.f : std::clamp((way - ahead - s.skin) / armL, 0.f, 1.f);
+            // the way from the top, where it is now, to where the arm's end will be by then, if that is off the
+            // arm's own. It goes through all that the arm passes over until then: what it meets a share F along
+            // it, the arm meets a share F along itself, F of the time on. So as much of it as is free is as much
+            // of the arm as will be, however fast he goes (at 250 km/h that way goes sideways, or ahead: the end
+            // is beside where the top is now by then). At the height it is now: a fall ends when he lands, and
+            // a way that grazes the ground is cut short by a hand's width of it. The vehicle's speed is evened
+            // out as the end's is, so it is the speed of kEven seconds ago: its way has bent on since, and bends
+            // on for half the time looked ahead. The arm turns on, and is as much longer as it grows by then
+            const Vec on1 = turned({came_.x * s.lead, came_.y * s.lead, 0}, bends_ * (kEven + s.lead / 2));
+            const float flatL = level(armV);
+            const Vec out = flatL > 0.1f ? Vec{armV.x / flatL, armV.y / flatL, 0} : Vec{};
+            const Vec to = on1 + turned(armV + out * (grows_ * s.lead), std::clamp(spins_ * s.lead, -kTurn, kTurn));
+            const float toL = length(to);
+            if (length(to - dir * dot(to, dir)) > kOff) {
+                const float reach = toL + s.skin;
+                const float free = freeWay(ray, next_, top, to * (1 / toL), reach, side, s.thin, ms, false);
+                if (free >= 0) then_ = free >= reach ? 1.f : std::clamp(free / toL - s.skin / armL, 0.f, 1.f);
+                tally_.nexts++, tally_.early += then_ < now_;
+            } else {
+                then_ = 1;
+            }
+            room_.arm = std::min(now_, then_);
         } else {
-            room_.arm = 1;
+            room_.arm = now_ = then_ = 1;
         }
 
-        // beside the camera, over it and under it: one side on each look, and one more that has something close
+        // beside the camera, over it and under it: one side on each look, and one more: the one it rises or falls
+        // to, or one that has something near
         if (s.clear > 0 && length(g.right) > 0.5f) {
             const Vec here = at + g.root + mastV * std::min(g.mast, room_.mast) + armV * std::min(g.arm, room_.arm);
             const Vec ways[4] = {g.right, g.right * -1.f, Vec{0, 0, 1}, Vec{0, 0, -1}};
-            const int first = int(turn_ % 4);
-            feel(ray, here, ways[first], first, s.clear);
-            for (int n = 1; n < 4; n++) {
+            // (a post beside the camera is one that ends within THIN along the arm, to and fro)
+            // (and with no arm to go by, nothing is)
+            const Vec along = armL > 0.05f ? armV * (1 / armL) : Vec{};
+            const int first = int(turn_ % 4), to = going_.z > kFalls ? 2 : going_.z < -kFalls ? 3 : -1;
+            // (beside it: from where it is. Over and under it: from where it will be, and as much further)
+            const auto side = [&](int i) {
+                const float out = i < 2 ? 0.f : std::min(i == 2 ? go.z : -go.z, kAhead);
+                feel(ray, i < 2 ? here : here + flat, ways[i], i, s.clear, out, along, s.thin, ms);
+            };
+            side(first);
+            for (int n = 1; n <= 4; n++) {  // (the one after the last such, round to that one itself)
                 const int i = (int(close_) + n) % 4;
-                if (i == first || !(need_[i] > 0)) continue;
-                feel(ray, here, ways[i], i, s.clear), close_ = uint8_t(i);
+                if (i == first || !(seen_[i] || i == to)) continue;
+                side(i), close_ = uint8_t(i);
                 break;
             }
             room_.push = ways[0] * (need_[1] - need_[0]) + ways[2] * (need_[3] - need_[2]);
         } else {
             room_.push = {};
-            for (float& n : need_) n = 0;
+            for (int i = 0; i < 4; i++) need_[i] = 0, seen_[i] = false, felt_[i] = Felt();
         }
         room_.count++;
         return room_;
@@ -164,6 +259,14 @@ private:
     static constexpr uint32_t kSameMs = 400;     // for this long
     static constexpr uint32_t kVehicleMs = 120;  // another vehicle counts once it has been in the way for this long
     static constexpr uint32_t kVehicleGap = 250; // and is the same one while it isn't away for longer than this
+    static constexpr float kAhead = 2.f;         // metres: nothing is taken to be nearer by more than this than it is
+    static constexpr float kOff = 0.1f;          // metres off the arm's own way: from this on the way to there is looked along
+    static constexpr float kTurn = 0.6f;         // radians: the arm isn't taken to turn further than this by then
+    static constexpr float kFalls = 2.f;         // metres a second up or down: from this on that side is felt on every look
+    static constexpr float kSameBeside = 0.3f;   // metres: beside the camera, a wall this near the last is the same
+    static constexpr float kEven = 0.06f;        // seconds its speed is evened out over
+    static constexpr float kBends = 6.f;         // radians a second: a way doesn't bend faster than this
+    static constexpr float kJolt = 15.f;         // metres a second: a speed this far off the last is a leap, for one look
 
     template <class Ray> Hit shoot(Ray& ray, Vec from, Vec to) {
         tally_.rays++;
@@ -175,8 +278,13 @@ private:
 
     // How far FROM along DIR is free, LEN at the most. Under 0: nothing new was learned on this look.
     // SIDE: across the way, for telling a post from a wall (none: everything is a wall).
+    struct Way {  // what one way remembers from look to look
+        float wallTo = -100, postTo = -100;
+        uint32_t wallMs = 0, postMs = 0, carSince = 0, carSeen = 0;
+        uint64_t car = 0;
+    };
     template <class Ray>
-    float freeWay(Ray& ray, Vec from, Vec dir, float len, const Vec* side, float thin, uint32_t ms, bool count) {
+    float freeWay(Ray& ray, Way& w, Vec from, Vec dir, float len, const Vec* side, float thin, uint32_t ms, bool count) {
         float done = 0;
         bool met[5] = {};
         const auto tell = [&] {
@@ -193,15 +301,15 @@ private:
             if (h.kind == PED) {
                 done = to + kPast;
             } else if (h.kind == VEHICLE) {
-                if (h.who != car_ || ms - carSeen_ > kVehicleGap) car_ = h.who, carSince_ = ms;
-                carSeen_ = ms;
-                return tell(), ms - carSince_ >= kVehicleMs ? to : -1.f;
+                if (h.who != w.car || ms - w.carSeen > kVehicleGap) w.car = h.who, w.carSince = ms;
+                w.carSeen = ms;
+                return tell(), ms - w.carSince >= kVehicleMs ? to : -1.f;
             } else {
-                const bool wall = std::fabs(to - wallTo_) < kSame && ms - wallMs_ < kSameMs;
-                bool post = !wall && side && std::fabs(to - postTo_) < kSame && ms - postMs_ < kSameMs;
+                const bool wall = std::fabs(to - w.wallTo) < kSame && ms - w.wallMs < kSameMs;
+                bool post = !wall && side && std::fabs(to - w.postTo) < kSame && ms - w.postMs < kSameMs;
                 if (!wall && !post && side) post = isPost(ray, from, dir, to, *side, thin);
-                if (!post) return wallTo_ = to, wallMs_ = ms, tell(), to;
-                postTo_ = to, postMs_ = ms;
+                if (!post) return w.wallTo = to, w.wallMs = ms, tell(), to;
+                w.postTo = to, w.postMs = ms;
                 if (count) tally_.posts++;
                 done = to + kPast;
             }
@@ -220,10 +328,27 @@ private:
         return true;
     }
 
-    template <class Ray> void feel(Ray& ray, Vec here, Vec way, int i, float clear) {
-        const Hit h = shoot(ray, here, here + way * clear);
+    // One side of the camera: how much too near is what is there (need_)? OUT: metres the camera goes to this side
+    // by the time looked ahead to, and the ray is as much longer (under 0: it leaves this side, and the ray is as
+    // much shorter). A post doesn't count, as it doesn't in the arm's way: asked once for the same wall, not on
+    // every look.
+    template <class Ray>
+    void feel(Ray& ray, Vec from, Vec way, int i, float clear, float out, Vec along, float thin, uint32_t ms) {
+        const float reach = clear + out;
+        if (reach < 0.02f) {  // (it leaves this side faster than anything there could be too near)
+            seen_[i] = false, need_[i] = 0;
+            return;
+        }
+        const Hit h = shoot(ray, from, from + way * reach);
         if (h.kind == FAILED) return;
-        need_[i] = h.kind == NOTHING || h.kind == PED ? 0.f : std::clamp(clear - h.at, 0.f, clear);
+        bool met = h.kind != NOTHING && h.kind != PED && h.at < reach;
+        if (met && thin > 0) {
+            Felt& f = felt_[i];
+            const bool wall = std::fabs(h.at - f.beside) < kSameBeside && ms - f.ms < kSameMs;
+            if (!wall) met = !isPost(ray, from, way, h.at, along, thin);
+            if (met) f.beside = h.at, f.ms = ms;
+        }
+        seen_[i] = met, need_[i] = met ? reach - h.at : 0.f;
     }
 
     Room room_;
@@ -231,12 +356,20 @@ private:
     Vec at_;
     Tally tally_;
     float need_[4] = {};  // metres too close: to the right, to the left, over it, under it
-    float wallTo_ = -100, postTo_ = -100;
-    uint32_t wallMs_ = 0, postMs_ = 0, carSince_ = 0, carSeen_ = 0, turn_ = 0, looked_ = 0;
-    uint64_t car_ = 0;
+    bool seen_[4] = {};   // something is there, as far as was looked
+    struct Felt {  // the wall that a side's ray met lately
+        float beside = -100;
+        uint32_t ms = 0;
+    } felt_[4];
+    Vec going_, came_;    // metres a second the camera's end goes through the world, and the vehicle
+    float bends_ = 0, spins_ = 0;  // radians a second the vehicle's way bends, and the arm turns (round the world's up)
+    float grows_ = 0;              // metres a second the arm grows (without its height)
+    Way over_, arm_, next_;       // the mast's way, the arm's, and the one to where its end will be
+    float now_ = 1, then_ = 1;    // the share of the arm that is free as it is, and as it will be
+    uint32_t turn_ = 0, looked_ = 0;
     int idle_ = 0;
     uint8_t close_ = 0;
-    bool begun_ = false;
+    bool begun_ = false, jolted_ = false;  // (begun: the last look's numbers were sound)
 };
 
 // ---- the camera's thread ------------------------------------------------------------------------------------------
@@ -319,7 +452,7 @@ private:
 // the file is saved), and the plugin goes by those from then on.
 
 struct Said {  // what the mod said. A number that is none: nothing was said, and it is as built
-    float skin = std::numeric_limits<float>::quiet_NaN(), clear = skin, thin = skin;  // (Sizes)
+    float skin = std::numeric_limits<float>::quiet_NaN(), clear = skin, thin = skin, lead = skin;  // (Sizes)
     float in = skin, out = skin, hold = skin;                                         // (Pace)
     // Which of the game's kinds of thing a ray meets, as the game's own number for it (0: all of them). Which bit is
     // what hasn't been measured in this game; in the ones before it, 256 was the plants.
@@ -335,23 +468,23 @@ public:
         const Pace went = pace();
         const int met = kinds();
         skin_ = pick(s.skin, built_.skin, 0.05f, 2.f), clear_ = pick(s.clear, built_.clear, 0.f, 2.f);
-        thin_ = pick(s.thin, built_.thin, 0.f, 3.f);
+        thin_ = pick(s.thin, built_.thin, 0.f, 3.f), lead_ = pick(s.lead, built_.lead, 0.f, 0.4f);
         in_ = pick(s.in, kIn, 0.005f, 0.5f), out_ = pick(s.out, kOut, 0.1f, 5.f), hold_ = pick(s.hold, kHold, 0.f, 3.f);
         kinds_ = s.kinds >= 1 && s.kinds < 4294967296.0 ? static_cast<int>(static_cast<uint32_t>(s.kinds)) : -1;
         const Sizes now = sizes();
         const Pace goes = pace();
-        return had.skin != now.skin || had.clear != now.clear || had.thin != now.thin || went.in != goes.in ||
-               went.out != goes.out || went.hold != goes.hold || met != kinds();
+        return had.skin != now.skin || had.clear != now.clear || had.thin != now.thin || had.lead != now.lead ||
+               went.in != goes.in || went.out != goes.out || went.hold != goes.hold || met != kinds();
     }
-    Sizes sizes() const { return {skin_.load(), clear_.load(), thin_.load()}; }
+    Sizes sizes() const { return {skin_.load(), clear_.load(), thin_.load(), lead_.load()}; }
     Pace pace() const { return {in_.load(), out_.load(), hold_.load()}; }
     int kinds() const { return kinds_.load(); }  // (-1: all)
     // Everything as built?
     bool plain() const {
         const Sizes s = sizes();
         const Pace p = pace();
-        return s.skin == built_.skin && s.clear == built_.clear && s.thin == built_.thin && p.in == kIn &&
-               p.out == kOut && p.hold == kHold && kinds() == -1;
+        return s.skin == built_.skin && s.clear == built_.clear && s.thin == built_.thin && s.lead == built_.lead &&
+               p.in == kIn && p.out == kOut && p.hold == kHold && kinds() == -1;
     }
 
 private:
@@ -359,7 +492,7 @@ private:
         return std::isfinite(said) ? std::clamp(said, low, high) : usual;
     }
     const Sizes built_;
-    std::atomic<float> skin_{0}, clear_{0}, thin_{0}, in_{kIn}, out_{kOut}, hold_{kHold};
+    std::atomic<float> skin_{0}, clear_{0}, thin_{0}, lead_{0}, in_{kIn}, out_{kOut}, hold_{kHold};
     std::atomic<int> kinds_{-1};
 };
 

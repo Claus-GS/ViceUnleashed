@@ -100,16 +100,18 @@ test("numbers for tuning it while the game runs go to the plugin with the word o
   end
   drive()
   local plain = smooth()
-  for _, k in ipairs({"skin", "clear", "thin", "askin", "athin", "tin", "tout", "thold", "kinds"}) do
+  for _, k in ipairs({"skin", "clear", "thin", "lead", "askin", "athin", "alead", "tin", "tout", "thold", "kinds"}) do
     ok(not plain:find('"' .. k .. '"', 1, true), "as the mod comes nothing is said of " .. k .. ": the plugin's own")
   end
-  drive(nil, {cam_walls_tune = '{skin = 0.5, tout = 0.6, kinds = 4294967039, athin = 0, wrong = 3, thin = "x"}'})
+  drive(nil, {cam_walls_tune = '{skin = 0.5, tout = 0.6, kinds = 4294967039, athin = 0, wrong = 3, thin = "x", lead = 0.2, alead = 0}'})
   local said = smooth()
   local function num(k) return tonumber(said:match('"' .. k .. '":(%-?[%d%.]+e?[%+%-]?%d*)')) end
   eq(num("skin"), 0.5, "how far off a wall")
   ok(math.abs(num("tout") - 0.6) < 1e-9, "how long the way out takes")
   ok(said:find('"kinds":4294967039', 1, true), "which kinds of thing count, as a whole number")
   eq(num("athin"), 0, "a 0 is said too (nothing is a post)")
+  ok(math.abs(num("lead") - 0.2) < 1e-9, "how far ahead the drift camera looks")
+  eq(num("alead"), 0, "and the air camera (0: not at all)")
   ok(not said:find("wrong", 1, true) and not said:find('"thin"', 1, true), "what is no number of it isn't")
   eq(num("walls"), 1, "with the rest of the word") ok(math.abs(num("s") - 0.45) < 1e-9, "all of it")
 end)

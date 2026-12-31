@@ -27,10 +27,12 @@
   its own height and ends over the roof, never inside the car. Under a low ceiling it comes down. A wall right beside
   it nudges it away. Lamp posts, signs and people don't move it, and another vehicle only once it stays behind you.
   The aircraft camera comes in along its own line, so the aircraft stays where it is in the picture. It goes in quickly
-  and back out gently. **Camera, Drift camera settings, Avoid walls** switches it off. Needs ViceHook 0.32 or newer.
-  How far it stays off things, how fast it moves and which kinds of thing count can be changed while the game runs:
-  `cam_walls_tune` in `config.lua`. The log says what was in the camera's way, and whether a hedge is a plant to the
-  game.
+  and back out gently. It also looks an eighth of a second ahead: backing up to a wall, swinging the tail at one in a
+  drift or coming down on a ledge, the camera has made room before it is there, at any speed, and a bend with a rail
+  outside it isn't taken for a swing. **Camera, Drift camera settings, Avoid walls** switches it off. Needs ViceHook 0.32 or
+  newer. How far it stays off things, how far ahead it looks, how fast it moves and which kinds of thing count can be
+  changed while the game runs: `cam_walls_tune` in `config.lua`. The log says what was in the camera's way, and
+  whether a hedge is a plant to the game.
 - **A slow glide runs to its end.** With Smooth switching near its most, a glide that began as you got out stopped
   short after two seconds. It goes on now.
 - The next in-car view is there with the press of R1 + R3, not a moment later.

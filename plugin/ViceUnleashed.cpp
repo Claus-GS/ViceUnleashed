@@ -1501,7 +1501,9 @@ constexpr float kOverRoof = 0.3f;   // metres over the vehicle's top the arm beg
 constexpr float kRoofGuess = 0.5f;  // metres over the point looked at the top is taken to be, when the mod doesn't say
 constexpr float kRootLeast = 0.3f;  // metres over the vehicle's middle the mast begins at the least (a car on its roof)
 constexpr float kLookPast = 2.f;    // metres past the car's middle the view looks on to, as the camera comes in
-constexpr roomfx::Sizes kChaseRoom{0.35f, 0.45f, 0.6f};
+// (metres off what is in the way, off what is beside it, a post's width; seconds looked ahead: with the script's
+// ticks and the frames as they come in his game, 0.1 let a fast swing within a hand's width of a wall, 0.12 doesn't)
+constexpr roomfx::Sizes kChaseRoom{0.35f, 0.45f, 0.6f, 0.12f};
 roomfx::Tune g_chaseTune{kChaseRoom};  // (those, and how fast it comes in and goes out, unless the mod says others)
 roomfx::Rig g_rig;
 roomfx::Room g_room;
@@ -1925,10 +1927,11 @@ void roomSum(ULONGLONG now, bool over) {
                  "(the plants, in the games before), %u went on past it", g_plants.tried, g_plants.past);
     g_plants = Plants();
     log("the drift camera and the world: %u looks of %.1f rays and %.1f us each; in its way on these: the map %u, a "
-        "vehicle %u, a thing %u, people %u (never come in for), and %u a post that was looked past; the camera was in "
-        "on %u of %u frames, to %.0f%% of its arm at the least%s%s", r.all.looks, double(r.all.rays) / r.all.looks, us,
-        r.all.map, r.all.vehicles, r.all.objects, r.all.people, r.all.posts, in, frames, double(least) * 100, failed,
-        plants);
+        "vehicle %u, a thing %u, people %u (never come in for), and %u a post that was looked past; the way to where "
+        "its end will be was looked along on %u, and was the shorter on %u; the camera was in on %u of %u frames, to "
+        "%.0f%% of its arm at the least%s%s", r.all.looks, double(r.all.rays) / r.all.looks, us, r.all.map,
+        r.all.vehicles, r.all.objects, r.all.people, r.all.posts, r.all.nexts, r.all.early, in, frames,
+        double(least) * 100, failed, plants);
     r.all.clear(), r.ticks = 0;
 }
 
@@ -1959,6 +1962,7 @@ void roomTick(Ent car, uint8_t* body, ULONGLONG now) {
     const roomfx::Tally& t = r.scout.tally();
     r.all.looks += t.looks, r.all.rays += t.rays, r.all.failed += t.failed, r.all.map += t.map;
     r.all.vehicles += t.vehicles, r.all.objects += t.objects, r.all.people += t.people, r.all.posts += t.posts;
+    r.all.nexts += t.nexts, r.all.early += t.early;
     r.scout.counted();
     roomSum(now, false);
 }
@@ -2085,8 +2089,8 @@ void onSmooth(const char*, const char* json, void*) {
     // drift camera's, the air camera's ("a..."), and what the two share.
     const auto said = [json](const char* name) { return static_cast<float>(field(json, name, NAN)); };
     roomfx::Said chase, air;
-    chase.skin = said("skin"), chase.clear = said("clear"), chase.thin = said("thin");
-    air.skin = said("askin"), air.thin = said("athin");
+    chase.skin = said("skin"), chase.clear = said("clear"), chase.thin = said("thin"), chase.lead = said("lead");
+    air.skin = said("askin"), air.thin = said("athin"), air.lead = said("alead");
     chase.in = air.in = said("tin"), chase.out = air.out = said("tout"), chase.hold = air.hold = said("thold");
     chase.kinds = air.kinds = field(json, "kinds", 0);
     if (g_chaseTune.set(chase)) {
@@ -2096,9 +2100,9 @@ void onSmooth(const char*, const char* json, void*) {
             log("the drift camera at walls: its numbers are as built again");
         else
             log("the drift camera at walls, as the mod says now: %.2f m off one in its way, %.2f m off one beside it, a "
-                "post is up to %.2f m to each side; in over %.3f s, a wait of %.2f s, out over %.2f s; the rays' kinds "
-                "0x%08X", double(s.skin), double(s.clear), double(s.thin), double(p.in), double(p.hold), double(p.out),
-                static_cast<unsigned>(g_chaseTune.kinds()));
+                "post is up to %.2f m to each side, looking %.2f s ahead; in over %.3f s, a wait of %.2f s, out over "
+                "%.2f s; the rays' kinds 0x%08X", double(s.skin), double(s.clear), double(s.thin), double(s.lead),
+                double(p.in), double(p.hold), double(p.out), static_cast<unsigned>(g_chaseTune.kinds()));
     }
     viceRoomSet(field(json, "walls", 0) > 0, air);  // (the air camera's: the drift camera's own comes with its word)
 }

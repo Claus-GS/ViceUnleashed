@@ -929,6 +929,15 @@ static void inCarTests() {
               "numbers that make no sense are held to what does; what is no number is as built");
         onSmooth("viceunleashed:smooth", "{\"s\":0.45,\"walls\":1}", nullptr);
         CHECK(g_chaseTune.plain() && has(g_logged, "as built again"), "no numbers any more: as built again");
+        // how far ahead each looks
+        CHECK(g_chaseTune.sizes().lead == 0.12f && std::isnan(g_airSaid.lead), "as built the drift camera looks 0.12 s ahead, and nothing is said of it for the air camera");
+        onSmooth("viceunleashed:smooth", "{\"s\":0.45,\"walls\":1,\"lead\":0.25,\"alead\":0}", nullptr);
+        CHECK(g_chaseTune.sizes().lead == 0.25f && g_airSaid.lead == 0 && std::isnan(g_airSaid.skin) && has(g_logged, "looking 0.25 s ahead"),
+              "how far ahead each looks is the mod's word too, each camera's own");
+        onSmooth("viceunleashed:smooth", "{\"s\":0.45,\"walls\":1,\"lead\":3}", nullptr);
+        CHECK(g_chaseTune.sizes().lead == 0.4f, "no further than 0.4 s");
+        onSmooth("viceunleashed:smooth", "{\"s\":0.45,\"walls\":1}", nullptr);
+        CHECK(g_chaseTune.plain(), "and as built again");
         onSmooth("viceunleashed:smooth", "{}", nullptr);
         CHECK(g_glide.seconds == 0 && g_airWallsSaid == 0, "none: off");
         g_glide = GlideSaid();
@@ -2113,7 +2122,8 @@ static void chaseTests() {
         g_logged[0] = 0;
         tick(false);
         CHECK(has(g_logged, "the drift camera and the world: ") && has(g_logged, " looks of ") && has(g_logged, "the map ") &&
-              has(g_logged, "the camera was in on "), "getting out: the log says what was in the way and what it cost");
+              has(g_logged, "the way to where its end will be was looked along on ") && has(g_logged, "the camera was in on "),
+              "getting out: the log says what was in the way and what it cost");
         printf("     %s", strstr(g_logged, "the drift camera and the world"));
         for (int i = 0; i < 20; i++) tick();
         // a hedge 3 m behind the car. Which of the game's kinds of thing a ray meets isn't measured in this game, so
