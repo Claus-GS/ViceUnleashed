@@ -48,6 +48,7 @@ M.DEFAULTS = {
   neck_tune = {},  -- (numbers for the head by inertia, said to the plugin: for tuning it while the game runs)
   -- the cameras on bikes and in boats
   bike_view = 1, bike_cam_distance = 4.2, bike_cam_height = 1.3,
+  bike_neck_tune = {},  -- (numbers for first person on a bike, said to the plugin: gears.lua, HAND.BIKE_NECK)
   boat_view = 1, boat_cam_distance = 5.0, boat_cam_height = 1.2, boat_cam_steady = 70,
   boat_bow_height = 0, boat_bow_forward = 0,
   -- wheelies, stoppies and the bunny hop (bikes)

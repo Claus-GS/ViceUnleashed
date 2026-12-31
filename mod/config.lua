@@ -265,6 +265,24 @@ return {
   bike_view = 1,             -- 1 the game's own, 2 the drift camera, 3 first person
   bike_cam_distance = 4.2,   -- metres behind the bike's middle (2 to 10)
   bike_cam_height = 1.3,     -- metres up (0.3 to 3)
+  bike_neck_tune = {},       -- first person on a bike is a calm one: no look into slides, the view held on the bike's
+                             -- nose, little head movement. Its numbers, for dialling it in while the game runs: save
+                             -- this file and they are in. What isn't named stays as built in:
+                             --   slide = 0     the share of the car's slide following kept on a bike (0 to 1)
+                             --   body = 0.5    the share of the car's head movement (lean, tilt, braking, bumps)
+                             --   swing = 0.03  seconds the head is behind the bike's turning. 0: it turns with the bike
+                             --   hold = 0      the share of that kept while the bike goes on turning (0 to 1)
+                             --   rest = 0.6    seconds the rest takes to come back
+                             --   neck = 0.12   seconds the neck takes to give: more is softer and later
+                             --   spring = 0.14 the same for the dip over a bump
+                             --   nose = 1      how firmly the view is held on the bike's nose (0: not at all, the
+                             --                 game's own first person turns against the bike as it likes)
+                             --   calm = 0.12   seconds: how softly the view follows the rider's head as it tilts
+                             --                 and nods (0: as the game has it)
+                             --   still = 0.1   seconds: the same for where the head is (0: as the game has it)
+                             --   reach = 0.12  metres the view may be from the rider's eyes at the most
+                             -- (lean, tilt, brake, power, nod and bob of neck_tune above can be named here too)
+                             -- Example: bike_neck_tune = {swing = 0, body = 0.3},
   boat_view = 1,             -- 1 the game's own, 2 the boat camera, 3 first person, 4 the bow
   boat_cam_distance = 5.0,   -- metres behind the stern, so the same view of a dinghy and a yacht (2 to 15)
   boat_cam_height = 1.2,     -- metres over the boat's highest point (0 to 5)

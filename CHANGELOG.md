@@ -43,6 +43,11 @@
   was cut off in one frame. 0 is as it was.
 - **The hood and bumper cameras are fixed to the car**, and so is a boat's bow camera. Nothing swings there: in a turn or
   a slide they look where the nose points. Looking round with the stick is yours as before.
+- **First person on a bike is calm.** It looked into every slide of the bike's tail and swung with every flick of the
+  bars, which threw the whole picture from side to side. Now it looks where the bike points: no look into slides, next
+  to no swing, half the head movement of a car's through a slower neck, and the view is held on the bike's nose and
+  steadied against the rider's own movement. Its numbers can be changed while the game runs: `bike_neck_tune` in
+  `config.lua`.
 - The inertia's own numbers (how far the head lags, leans, tilts, nods and dips, and how slowly the neck gives) can be
   changed while the game runs: `neck_tune` in `config.lua`. As you leave the in-car view the log says how far each
   part of the head went, how evenly the view turned next to the car's nose, and what the game's own view did.

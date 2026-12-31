@@ -692,6 +692,45 @@ HAND.NECK_TUNE = {"swing", "hold", "rest", "lean", "tilt", "brake", "power", "no
 -- A bike's and a boat's first person: the rider's own eyes, and a boat's bow (the plugin puts that one at "bow" metres
 -- ahead of the boat's middle, "bowup" over the driver's eyes).
 HAND.SEAT, HAND.BOW = {"First person", "", "", 0}, {"Bow", "", "", 3}
+-- First person on a bike is a calm one (his word, Dec 31, after riding a dirt bike in it: "the in-bike camera needs to
+-- be way smoother. It is super aggressive and moves left to right a lot. Make it so it is very smooth for the bike and
+-- not twitchy"). His ride's log: the view had turned up to 22 degrees with the bike's slides and 8 by inertia, on top
+-- of whatever the game's own first person does on a bike. A bike's tail steps out and comes back with every flick,
+-- and its nose is thrown round far faster than a car's, so what reads as a head in a car is the whole picture going
+-- from side to side on a bike. So on a bike:
+--  - the view doesn't look into a slide (slide: the share of the car's slide following that is kept), nor into a bend
+--    or after the wheels;
+--  - the head goes by inertia whatever the car's preset is, and by little of it: it is next to no time behind the
+--    bike's turning (swing) and all the way back on the nose in a bend that goes on (hold), its body movement is a
+--    share of the car's (body) through a neck that gives more slowly (neck, spring);
+--  - and the plugin holds the view on the bike's nose (nose), and steadies it against the rider's own movement on
+--    the bike: how it turns and tilts (calm, seconds), where it is (still, seconds), never further from the rider's
+--    eyes than reach, metres. (A ViceUnleashed.asi from before those four doesn't know them: the rest is there
+--    without.)
+-- All of these are Claude's first numbers: bike_neck_tune in config.lua sets any of them while the game runs.
+HAND.BIKE_NECK = {slide = 0, body = 0.5, swing = 0.03, hold = 0, rest = 0.6, neck = 0.12, spring = 0.14,
+  nose = 1, calm = 0.12, still = 0.1, reach = 0.12}
+-- WORD: what the plugin is told of the in-car view, changed here to the bike's. TUNE: the car's own numbers
+-- (neck_tune). Returns the head's numbers for a bike.
+function HAND.bikeNeck(word, tune)
+  local own = type(cfg.bike_neck_tune) == "table" and cfg.bike_neck_tune or {}
+  local function n(key)
+    local v = own[key]
+    if type(v) ~= "number" or v ~= v then v = HAND.BIKE_NECK[key] end
+    return v
+  end
+  local body = math.max(n("body"), 0)
+  word.slide, word.track, word.steer = word.slide * math.min(math.max(n("slide"), 0), 1), 0, 0
+  word.lean, word.tilt, word.push, word.bumps = word.lean * body, word.tilt * body, word.push * body, word.bumps * body
+  word.inertia = 1
+  word.nose, word.calm, word.still, word.reach = n("nose"), n("calm"), n("still"), n("reach")
+  local t = {}
+  for i = 1, #HAND.NECK_TUNE do
+    local key = HAND.NECK_TUNE[i]
+    t[key] = n(key) or tune[key]
+  end
+  return t
+end
 -- The view from inside that is wanted in what he is on, or nil: one of VIEWS, SEAT or BOW
 function HAND.innerView()
   if S.class == "bike" then return cfg.bike_view == 3 and HAND.SEAT or nil end
@@ -746,6 +785,7 @@ function HAND.insideTick(now)
       stspeed = cfg.neck_steer_speed, inertia = cfg.neck_inertia, smooth = cfg.neck_smooth}
     -- (the head by inertia's own numbers, when config.lua has any: neck_tune, for dialling it in while the game runs)
     local tune = type(cfg.neck_tune) == "table" and cfg.neck_tune or {}
+    if S.class == "bike" then tune = HAND.bikeNeck(word, tune) end
     for i = 1, #HAND.NECK_TUNE do
       local v = tune[HAND.NECK_TUNE[i]]
       if type(v) == "number" and v == v then word["q" .. HAND.NECK_TUNE[i]] = v end
