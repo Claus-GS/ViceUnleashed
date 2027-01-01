@@ -526,27 +526,23 @@ PAGES.head = {title = "Head and position", up = "carcam", draw = function()
   end
 end}
 
+-- Two rows (claus, Jan 1: "I want the dial, and then I want score, and then that score turns to score for all the
+-- different game modes"): each stands for what is shown of its kind, whatever he drives.
 PAGES.screen = {title = "Screen", draw = function()
+  -- (the gear panel's look, and with it the balance dial: off is neither)
   local styles = {[0] = "Off", table.unpack(STYLES)}
-  local style = row.pick("Gear panel", styles, cfg.gear_panel and cfg.panel_style or 0,
-    "The look of the gear display")
+  local style = row.pick("Dial", styles, cfg.gear_panel and cfg.panel_style or 0,
+    "The gear panel's look. Off: no wheelie dial either")
   if style then
     SET.keep("gear_panel", style > 0)
+    SET.keep("balance_dial", style > 0)
     if style > 0 then SET.keep("panel_style", style) end
   end
-  local units = row.pick("Speed in", {"km/h", "mph"}, cfg.units == "mph" and 2 or 1,
-    "Everywhere the mod shows a speed")
-  if units then SET.keep("units", units == 2 and "mph" or "kmh") end
-  row.switch("drift_score", "Drift score", "Cars: points for long, fast slides")
-  row.switch("balance_dial", "Balance dial", "The round dial in a wheelie, on a bike or in drag")
-  row.switch("wheelie_length", "Wheelie length", "Its metres and your best, as a wheelie ends")
-  -- the pad's rumble on one row: how strong, 0 = off
-  local buzz = cfg.limiter_buzz and clamp(math.floor(cfg.buzz_strength / 0.25 + 0.5) * 0.25, 0.25, 3) or 0.0
-  local got, moved = row.slide("Shift rumble", buzz, 0.0, 3.0, 0.25,
-    "The pad buzzes when it is time to shift. 0 is off")
-  if moved then
-    SET.keep("limiter_buzz", got > 0)
-    if got > 0 then SET.keep("buzz_strength", got) end
+  local was = cfg.drift_score and cfg.wheelie_length  -- (one of them off in config.lua: a press is both on)
+  local on = row.check("Score", was, "Drift points, and a wheelie's metres and your best")
+  if on ~= was then
+    SET.keep("drift_score", on)
+    SET.keep("wheelie_length", on)
   end
 end}
 
@@ -557,6 +553,17 @@ PAGES.options = {title = "Options", status = function() if not cfg.mod_on then r
     C.note(cfg.mod_on and TAG .. " ON" or TAG .. " OFF: the game as it comes")
   end
   if not cfg.mod_on then return end
+  local units = row.pick("Speed in", {"km/h", "mph"}, cfg.units == "mph" and 2 or 1,
+    "Everywhere the mod shows a speed")
+  if units then SET.keep("units", units == 2 and "mph" or "kmh") end
+  -- the pad's rumble on one row: how strong, 0 = off
+  local buzz = cfg.limiter_buzz and clamp(math.floor(cfg.buzz_strength / 0.25 + 0.5) * 0.25, 0.25, 3) or 0.0
+  local got, moved = row.slide("Shift rumble", buzz, 0.0, 3.0, 0.25,
+    "The pad buzzes when it is time to shift. 0 is off")
+  if moved then
+    SET.keep("limiter_buzz", got > 0)
+    if got > 0 then SET.keep("buzz_strength", got) end
+  end
   row.page("buttons", "Buttons", "Change the pad's buttons and the keyboard's keys")
   if row.sure("all", "Reset all settings", "Every setting back to the config file's value",
      "What you set in this menu will be lost") then
@@ -587,9 +594,9 @@ end, draw = function()
     SHIFTS[cfg.manual_bikes and 1 or 2], "bikes")
   row.page("camera", "Camera", "Every camera, for cars, bikes, boats, aircraft", CAMERAS[camera()], "camera")
   for _, e in ipairs(M.extras) do row.page(e.name, e.label, e.tip, e.sum and e.sum(), e.name) end
-  row.page("screen", "Screen", "Gear panel, dials, km/h or mph, rumble",
-    cfg.units == "mph" and "mph" or "km/h", "screen")
-  row.page("options", "Options", "Mod on or off, buttons, reset", nil, "options")
+  row.page("screen", "Screen", "The dial and the score",
+    cfg.gear_panel and STYLES[cfg.panel_style] or "No dial", "screen")
+  row.page("options", "Options", "Mod on or off, km/h or mph, rumble, buttons, reset", nil, "options")
 end}
 
 -- ---- the window ----------------------------------------------------------------------------------------------------

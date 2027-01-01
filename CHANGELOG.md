@@ -103,7 +103,8 @@
 - **A simpler menu: every setting is in one place.** Everything about a camera is under **Camera**, with a page each for
   cars, bikes, boats, aircraft and the drag wheelie, and nowhere else. The other pages are only about how a vehicle
   drives. What you use most comes first, and what you set once, like the key or the kick, is at the bottom. No setting is
-  gone.
+  gone. **Screen** is two rows: **Dial**, for the gear panel and the wheelie's balance dial, and **Score**,
+  for the drift points and the wheelie's length. km/h or mph and the shift rumble are under **Options**.
 
 ## 1.6.1
 

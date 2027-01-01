@@ -34,7 +34,7 @@ local INSIDE = {{"Camera >", "Car camera >", "Following >"}, {"Camera >", "Car c
 test("the first page: what he is in, the places to go and how each stands, and no more", function()
   local w = open()
   local got = table.concat(w.rows(), "|")
-  ok(got:find("Car: banshee|Cars: Manual|Bikes: Manual|Camera: Game's own|Aircraft: Stunts on|Boats: Airboats|Rally: 8 stages|Screen: km/h|Options|" ..
+  ok(got:find("Car: banshee|Cars: Manual|Bikes: Manual|Camera: Game's own|Aircraft: Stunts on|Boats: Airboats|Rally: 8 stages|Screen: Sunset|Options|" ..
     "Drag racing, gears, brakes, drifting, the key", 1, true), got)
   eq(w.hot(), "Cars: Manual", "in a car the cursor is on Cars")
 end)
@@ -187,7 +187,7 @@ test("the pad's buttons, held, open it and close it, and closing it so moves no 
   w.step(3, 1)
   w.go("Screen >")
   w.step(3, 1)
-  ok(w.hot() == "Gear panel: Sunset", "the cursor on a choice")
+  ok(w.hot() == "Dial: Sunset", "the cursor on a choice")
   fake.pad_state.right = true
   w.step(2, 1)
   fake.pad_state.rb = true
@@ -451,4 +451,24 @@ test("Back from a camera's page is the Camera page, on its row", function()
     w.step(2, 1)
     ok(label("Smooth switching") and w.hot():find(r:sub(1, -3), 1, true), "on its row: " .. tostring(w.hot()))
   end
+end)
+
+-- his word (Jan 1): "I want the dial, and then I want score ... You know, just minimize it"
+test("the Screen page is two rows: the dial, and the score of whatever he drives", function()
+  local w = open()
+  ok(w.go("Screen >"), "the page")
+  for _, s in ipairs({"Balance dial", "Drift score", "Wheelie length", "Speed in", "Shift rumble"}) do
+    ok(not label(s), "no row for " .. s)
+  end
+  w.key("LEFT")
+  eq(w.hot(), "Dial: Off")
+  ok(w.store():find('"gear_panel":false', 1, true) and w.store():find('"balance_dial":false', 1, true), w.store())
+  w.key("RIGHT")
+  eq(w.hot(), "Dial: Sunset")
+  ok(w.store():find('"gear_panel":true', 1, true) and w.store():find('"balance_dial":true', 1, true), w.store())
+  ok(w.click("Score"), "the score off")
+  ok(w.store():find('"drift_score":false', 1, true) and w.store():find('"wheelie_length":false', 1, true), w.store())
+  ok(w.click("Score"), "and on")
+  ok(w.store():find('"drift_score":true', 1, true) and w.store():find('"wheelie_length":true', 1, true), w.store())
+  ok(w.go("Options >") and label("Speed in") and label("Shift rumble"), "the other two are under Options")
 end)

@@ -133,8 +133,9 @@ with R1 raise it too.
 - **Boats**: motorboats that plane and lean into turns; the airboat: its speed, pull, steering and grip, how fast it is on
   land, and the 360s.
 - **Rally**: stages, the championship, time attack, your own stages, and their settings.
-- **Screen**: what is shown, km/h or mph, and how strong the pad buzzes.
-- **Options**: the whole mod on or off, your own buttons and keys, and a reset that asks once more first.
+- **Screen**: the **Dial** (the gear panel's look, or off, and the wheelie's balance dial goes with it) and the **Score**
+  (drift points, and a wheelie's metres and your best).
+- **Options**: the whole mod on or off, km/h or mph, how strong the pad buzzes, your own buttons and keys, and a reset that asks once more first.
 
 `scripts\viceunleashed\config.lua` has the starting values and the few things the menu doesn't: gears per model and the
 vehicle lists.
