@@ -125,6 +125,15 @@ test("the swing goes on from frame to frame: no jump in the view, and its turnin
   ok(off < 0.05, "the turning speed said matches the turn: " .. off)
 end)
 
+-- The view behind takes as long as Smooth switching says (1.75 times its seconds, half a second at the least), the way
+-- back a little less, and takes hold bit by bit.
+local function behindPace(out, what, smooth)
+  local s = math.max(1.75 * (smooth or 0.45), 0.5)
+  if not out then s = math.max(0.85 * s, 0.5) end
+  ok(math.abs(last().looks - s) < 1e-6, string.format("%s: %s s, want %.3f", what, last().looks, s))
+  eq(last().soft, 1, what .. ": softly")
+end
+
 -- His word (Dec 23, 3:35 AM): "make sure there is no more camera switches ... the reverse camera is still a switch. I
 -- think the left and right aren't. So, but if they are, make sure they aren't switches, and it is using the new frame
 -- by frame method". The looks were cuts: an angle the plugin added at once. Now the plugin swings the view round the
@@ -139,32 +148,47 @@ function()
   drive(w, 5, PLACED)
   ok(math.abs(math.abs(last().look) - math.pi) < 1e-6, "a look behind: " .. tostring(last().look))
   -- (his word, Dec 24: held with R3 it was "an actual camera switch", come by itself in reverse it was none. Now it
-  -- is one move, at one pace)
-  eq(last().looks, 0.5, "swung round in about half a second, as when backing up")
+  -- is one move, at one pace. And Jan 1: "the reverse camera is too aggressive of a switch. It needs to be smoother")
+  behindPace(true, "swung round as when backing up")
   ok(math.abs(wrapDeg(math.deg(last().yaw - last().look - ahead))) < 0.5, "the yaw less the look is the swing itself")
   eq(last().anew, 1, "this side's swing isn't begun anew for a look: the plugin's rule goes on under it")
   fake.pad_state.rs = false
   drive(w, 5, PLACED)
-  eq(last().look, 0, "let go: no look") eq(last().looks, 0.5, "swung back in the same time")
+  eq(last().look, 0, "let go: no look") behindPace(false, "swung back a little quicker")
   fake.pad_state.rx = 1
   drive(w, 3, PLACED)
   ok(math.abs(last().look + math.pi / 2) < 1e-6, "the stick to the right: a quarter turn to the right: " .. last().look)
-  eq(last().looks, 0.3, "swung")
+  eq(last().looks, 0.3, "swung") eq(last().soft, 0, "as ever")
   fake.pad_state.rx = -1
   drive(w, 3, PLACED)
   ok(math.abs(last().look - math.pi / 2) < 1e-6, "to the left: a quarter turn to the left")
   fake.pad_state.rs = true
   drive(w, 3, PLACED)
   ok(math.abs(math.abs(last().look) - math.pi) < 1e-6, "R3 with the stick held: behind wins")
-  eq(last().looks, 0.5, "from a side to behind: behind's pace")
+  behindPace(true, "from a side to behind: behind's pace")
   fake.pad_state.rs = false
   drive(w, 3, PLACED)
   ok(math.abs(last().look - math.pi / 2) < 1e-6, "R3 let go, the stick still held: the side again")
-  eq(last().looks, 0.5, "from behind to a side: behind's pace too")
+  behindPace(false, "from behind to a side: behind's pace too")
   fake.pad_state.rs, fake.pad_state.rx = false, 0
   drive(w, 3, PLACED)
   eq(last().look, 0, "all let go")
   eq(#w.st.cams, 0, "never a script camera") eq(w.starts(), 1, "and the camera never went off for a look")
+end)
+
+test("the look behind takes as long as Smooth switching says: never under half a second, nor over 1.6", function()
+  for _, c in ipairs({{0, 0.5, 0.5}, {0.2, 0.5, 0.5}, {0.45, 0.7875, 0.669375}, {0.55, 0.9625, 0.818125},
+    {1.5, 1.6, 1.36}}) do
+    fake.reset()
+    local w = start({cam_smooth = c[1]})
+    drive(w, 60, PLACED)
+    fake.pad_state.rs = true
+    drive(w, 2, PLACED)
+    ok(math.abs(last().looks - c[2]) < 1e-9, c[1] .. ": there in " .. last().looks)
+    fake.pad_state.rs = false
+    drive(w, 2, PLACED)
+    ok(math.abs(last().looks - c[3]) < 1e-9, c[1] .. ": back in " .. last().looks)
+  end
 end)
 
 test("the right stick's resting noise is no look, and a stick held near the line doesn't flicker", function()
@@ -202,21 +226,21 @@ function()
   eq(last().look, 0, "not at once (a sixth of a second)")
   back(-4, 40)
   ok(math.abs(math.abs(last().look) - math.pi) < 1e-6, "backing up from a stop with the brake held: the view behind")
-  eq(last().looks, 0.5, "swung round at the reversing view's own pace, half a second")
+  behindPace(true, "swung round at the reversing view's own pace")
   eq(last().anew, 1, "the swing isn't begun anew") eq(w.starts(), 1, "and the camera never went off")
   fake.pad_state.rs = true
   w.step(3, 0, 1)
   eq(last().look, 0, "R3 held while backing up: the other way, ahead")
-  eq(last().looks, 0.5, "at the same pace")
+  behindPace(false, "at the same pace")
   fake.pad_state.rs = false
   w.step(3, 0, 1)
   ok(math.abs(math.abs(last().look) - math.pi) < 1e-6, "let go: behind again")
-  eq(last().looks, 0.5, "and again")
+  behindPace(true, "and again")
   back(0, 30)
   ok(math.abs(math.abs(last().look) - math.pi) < 1e-6, "stopped: the view stays where it is")
   for _ = 1, 40 do w.st.speed = 5 w.step(1, 1) end
   eq(last().look, 0, "driving off forwards: back behind the car")
-  eq(last().looks, 0.5, "at the reversing view's pace")
+  behindPace(false, "at the reversing view's pace")
   eq(#w.st.cams, 0, "never a script camera")
 end)
 

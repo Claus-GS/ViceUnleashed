@@ -25,6 +25,12 @@ void viceGlideSet(float seconds);
 void viceGlideLive(unsigned ms);
 // The mod changes the view within MS from now: that cut is glided over, in SHAPE.
 void viceGlideAllow(int shape, unsigned ms);
+// R3 goes down, or is let go of (any thread, on every change). KEPT: the game doesn't get it, the drift camera looks behind
+// itself. Else the game does: it cuts to its own view behind there, and back; and in a view of the mod's, the one from
+// INSIDE or an aircraft's, the picture turns round to that and back instead.
+void viceGlideR3(bool down, bool kept, bool inside);
+// How long half a turn takes then, seconds: behind, and ahead again (0: in proportion to viceGlideSet's).
+void viceGlideFlips(float behind, float ahead);
 // The drift camera as it comes in (ViceUnleashed.cpp, which places that camera inside the game's own follow camera;
 // this file has the finished frame). It comes in whole, and says so here on every frame it places: that frame as it
 // wrote it, for which of the game's frames, and whether the view changes to it on this very frame. The change is

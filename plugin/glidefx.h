@@ -38,6 +38,19 @@
 // turn swung it 2.9 and 3.3 m in one frame, and was taken for how that camera turns. So a turn that the camera didn't
 // make of late, nor on the frame before, is glided over with the change it belongs to.
 //
+// And a camera that turns on the spot goes round nothing. His log, Jan 1, 2:17 PM: he got off a quad at 14 m/s, the
+// picture was still 17 m from the game's camera, on the other side of him, and that camera panned 5 degrees in three
+// frames. What was left of the way was kept in the camera's axes, so the picture swung along like the end of a pole: its
+// going changed by 30 m/s from one frame to the next. So the way left is an arm of its own (ARM_) now. It swings with the
+// camera as far as that goes round something as it turns (he looks round with the stick, and is to stay in the middle of
+// the picture). What the camera turns on the spot takes the picture's look along at once, and its place bit by bit.
+//
+// He looks behind (FLIP): in the views the game itself makes of that, from inside and behind an aircraft, it is a cut to a
+// view that looks the very other way, and back again. His word, Jan 1, 2:41 PM: "the reverse camera is too aggressive of a
+// switch. It needs to be smoother." So with the plugin's word that it is that, the picture turns round there: on the
+// spot, or round the aircraft; over his right shoulder, and back the same way. (Where a game should swing there by itself,
+// slower than a tenth of a second, that is its own.)
+//
 // Into first person it goes the other way round (LEAD): the game hides the player's head in that view, so a picture
 // that came in from behind after the change would show him without one. So before the game is asked, the picture
 // sets off for where the eyes will be, in the view it still has, with all of him in it. The game is asked while it
@@ -87,9 +100,21 @@ constexpr float kTurnPace = 2.6f;
 constexpr float kCut = 0.15f, kCutPace = 0.15f, kBig = 1.f, kBigPace = 0.5f;
 constexpr float kGoesMost = 120.f;  // metres a second over how it went of late: no camera goes faster, so that was a cut
 // What counts as a turn on the spot: this far (radians) from where its turning so far leads, and this much of one
-// frame's turning on top. No further than kFlip: that is him looking behind, which is to be there at once.
-constexpr float kTurnCut = 0.035f, kTurnCutPace = 0.35f, kFlip = 2.2f;
+// frame's turning on top. No further than kFlip without the plugin's word that he looks behind (FLIP): a view that looks
+// the other way all of a sudden is a scene's. With it that is the change, and so is a turning that is faster by kFlipPace
+// (radians a second) from one frame to the next; and where neither way round is the shorter by more than kFlipEven, it is
+// the one said.
+constexpr float kTurnCut = 0.035f, kTurnCutPace = 0.35f, kFlip = 2.2f, kFlipPace = 9.f, kFlipEven = 0.35f;
+constexpr float kFlipRest = 0.5f, kFlipLongest = 0.8f;  // (until it turns no faster than this over how it did, and no longer)
+constexpr float kFlipLeast = 0.6f;  // ... and of the time half a turn takes, this much however short the way
+constexpr float kPi = 3.14159265f;
 constexpr float kSpinMost = 6.f;    // radians a second: nor turns faster, for the picture to go on turning so
+// A camera goes round something as it turns if its going changes with its turning as for a thing this far off or more,
+// metres. The last moments tell (seconds), and where its turning changed by less than this in them (radians a second,
+// squared) it is taken to. What it turns on the spot is made up for this quickly, 1 / seconds. An arm up to this long
+// (metres) goes along at once all the same, one of twice that not at all: a short one swings by next to nothing, and into
+// first person the picture is to stay behind his eyes as he looks round.
+constexpr float kRoundLeast = 2.f, kRoundMemory = 0.1f, kRoundUnsure = 0.05f, kFollow = 6.f, kArmShort = 2.f;
 constexpr float kLeadCut = 0.4f;    // on the way into first person: the change waited for is this much of the way, or more
 constexpr float kLeaveMost = 12.f;  // metres a second the picture sets off at, out of first person
 constexpr float kHead = 0.4f;       // metres from the eyes: a picture further off than this is out of the head already
@@ -139,6 +164,8 @@ struct In {
     bool known = false;      // ... and how the camera it changes to goes, metres a second in the world's axes
     Vec goes;
     float seconds = kSeconds;  // how long a glide takes; 0: none
+    float flip = 0;          // he looks behind just now, or ahead again: seconds half a turn takes (0: he doesn't)
+    float side = 1;          // ... and which way round: 1, the picture turns to the right; -1, to the left
     bool lead = false;       // first person is about to be asked for: on the way in already
     Vec to;                  // ... to there: from the camera to the eyes that view will have
 };
@@ -187,7 +214,7 @@ public:
         const Vec before = spin();
         if (dot(before, before) > 1e-4f)
             for (Vec* way : {&vel_, &last_, &last2_}) *way = turned(*way, before * dt);
-        now_ = pace();
+        now_ = flipped_ ? vel_ : pace();  // (on its way behind him, in a few frames, it goes round: none of that is its going)
         // Does the camera go as it went of late, or as on the frame before, or that much faster again? Then it is only
         // on its way. (A going no camera has is left over from a cut: that one is no measure.)
         // After a cut that wasn't ours, and at the start, nothing is known of how the camera goes: its first step says
@@ -203,13 +230,21 @@ public:
         if (f.same && !f.cut) small = big = false;
         const Vec turns = (cross(base_[0], f.right) + cross(base_[1], f.forward) + cross(base_[2], f.up)) * (0.5f / dt);
         // ... and does it turn as it turned?
-        bool spun = !blank_ && !f.same && dot(base_[0], f.right) + dot(base_[1], f.forward) + dot(base_[2], f.up) > 1 + 2 * std::cos(kFlip);
+        const float alike = dot(base_[0], f.right) + dot(base_[1], f.forward) + dot(base_[2], f.up);  // (1 + 2 cos)
+        bool spun = alike > 1 + 2 * std::cos(kFlip);
         for (const Vec& way : {before, turn_, again(turn_, turn2_)})
             spun = spun && length(turns - way) * dt > kTurnCut + kTurnCutPace * length(way) * dt;
-        turn2_ = turn_, turn_ = turns;
+        // He looks behind: a cut, where TURNS can't tell how far, or a swing so fast that it is one; and then all of it, to
+        // where the camera turns as it did. (The swing says which way round.)
+        const float swings = length(turns - before);
+        const bool flips = !blank_ && !f.same && (flipped_ ? alike < 1 || (swings > kFlipRest && flipFor_ < kFlipLongest)
+                                                          : f.flip > 0 && (alike < 1 || length(turns - turn_) > kFlipPace));
+        if (flips && !flipped_) flipT_ = f.flip, flipFor_ = 0, flipSide_ = alike < 1 ? f.side : turns.z > 0 ? -1.f : 1.f;
+        flipped_ = flips, flipFor_ += dt, spun = flips || (spun && !blank_ && !f.same);
+        turn2_ = turn_, turn_ = alike < 1 ? before : turns;
         base_[0] = f.right, base_[1] = f.forward, base_[2] = f.up;
         last2_ = last_, last_ = f.step * (1 / dt);
-        const bool allowed = f.allow != NONE && f.seconds > 0, wanted = f.lead && f.seconds > 0;
+        const bool allowed = (f.allow != NONE || flips) && f.seconds > 0, wanted = f.lead && f.seconds > 0;
         // (the change into first person that is waited for brings the camera to the eyes, or most of the way to them)
         const bool there = wanted && length(f.step - vel_ * dt) > kLeadCut * length(f.to);
         // First person is not asked for after all: back from where the picture is. It goes on a little as it slows
@@ -217,6 +252,7 @@ public:
         const bool back = lead_ && !wanted;
         const float room = back ? kBackMost * left_ : 0.f;
         bool cut = false, anew = false;
+        const bool second = seed_;  // (the frame before says nothing of how this camera goes)
         if (back) lead_ = false;
         const bool still = seed_ && ours_ && f.seconds > 0;  // the new camera's second frame: a hop on it is of the same change
         if ((allowed && (f.cut || small || spun)) || (still && !big && (small || spun))) {
@@ -225,8 +261,11 @@ public:
             const bool under = lead_ && !there, out = f.allow == LEAVE && length(under ? under_ : out_) < kHead;
             // (not said how the new camera goes: as a view of the vehicle the old one is of, which turns as that one did)
             const Vec goes = f.known ? f.goes : now_ + cross(before, f.step - now_ * dt);
-            seconds_ = f.seconds, lead_ = under;
-            begin(f, dt, goes, before, out ? kLeaveMost : 0.f, under || !wanted ? kGoingLeast : 0.f, room);
+            // (and it is another camera: what the old one turned on the spot says nothing of it)
+            const Vec spot = f.cut || small ? Vec{} : within(spot_, before);
+            seconds_ = f.seconds, flip_ = flips ? flipT_ : still ? flip_ : 0.f;
+            lead_ = under, roundA_ = roundB_ = 0;
+            begin(f, dt, goes, before, spot, out ? kLeaveMost : 0.f, under || !wanted ? kGoingLeast : 0.f, room);
             if (on_ && (!still || f.cut)) begun_++, way_ = length(off_);
             vel_ = goes, seed_ = ours_ = anew = true, blank_ = false, cut = !under;
         } else if (big && !allowed) {
@@ -241,12 +280,13 @@ public:
             // turned by otherwise is carried on as well: it neither stops nor starts, whatever the two cameras do.
             // (not where it goes as it was taken to: then the glide under way is right as it is)
             if (seed_ && ours_ && (back || length(last_ - vel_) > 0.5f || length(turns - before) > 0.05f))
-                begin(f, dt, last_, turns, 0, kGoingLeast, room), anew = true;
+                begin(f, dt, last_, turns, onSpot(f, dt, turns - before, last_ - vel_), 0, kGoingLeast, room), anew = true;
             vel_ = seed_ ? last_ : vel_ + (last_ - vel_) * share(dt, 0.06f);
             spin2_ = seed_ ? turns : spin_, spin_ = turns;
             seed_ = blank_ = ours_ = false;
         }
-        if (back && !anew) seconds_ = f.seconds, begin(f, dt, now_ = vel_, spin(), 0, kGoingLeast, room);
+        if (back && !anew)
+            seconds_ = f.seconds, begin(f, dt, now_ = vel_, spin(), within(spot_, spin()), 0, kGoingLeast, room), anew = true;
         if (cut && (there || !allowed)) {
             spent_ = wanted, lead_ = false;  // the way in ends with the change waited for, or with a cut nobody asked for
         } else if (!wanted) {
@@ -262,6 +302,8 @@ public:
             if (t_ >= T_ && turnt_ >= std::max(turnT_, lensT_)) on_ = false;
         }
         toKnown_ = toKnown_ && !anew;
+        if (!on_) spot_ = follow_ = {}, roundA_ = roundB_ = flip_ = 0;
+        else if (!anew) swing(f, dt, !second);
         o = put(f, o);
         to_ = f.to, toKnown_ = lead_;
         return o;
@@ -269,6 +311,7 @@ public:
 
 private:
     static Vec world(const In& f, Vec l) { return f.right * l.x + f.forward * l.y + f.up * l.z; }
+    Vec held(Vec l) const { return arm_[0] * l.x + arm_[1] * l.y + arm_[2] * l.z; }
     static Vec own(const In& f, Vec v) { return {dot(v, f.right), dot(v, f.forward), dot(v, f.up)}; }
     // E turned by ANGLE about AXIS (a length of 1); and by the turn W is (its length: how far)
     static Vec turned(Vec e, Vec axis, float angle) {
@@ -283,6 +326,40 @@ private:
     static Vec again(Vec now, Vec was) {
         const Vec next = now * 2 - was;
         return dot(next, now) > 0 ? next : now;
+    }
+    // The arm goes on by this frame: round with the camera at once, as far as that goes round something; and after what
+    // it turned on the spot as by a spring that doesn't swing past.
+    // (KNOWN: the frame before says how the camera went.)
+    void swing(const In& f, float dt, bool known) {
+        spot_ = known ? onSpot(f, dt, turn_ - turn2_, last_ - last2_) : within(spot_, turn_);
+        for (Vec& e : arm_) e = turned(e, (turn_ - spot_) * dt);
+        const Vec behind = (cross(arm_[0], f.right) + cross(arm_[1], f.forward) + cross(arm_[2], f.up)) * 0.5f;
+        const Vec sets = follow_ - behind * kFollow;
+        const float keep = std::exp(-kFollow * dt);
+        const Vec still = (behind - sets * dt) * keep;
+        follow_ = (follow_ - sets * (kFollow * dt)) * keep;
+        for (Vec& e : arm_) e = turned(e, behind - still);
+    }
+    // What of the camera's turning is on the spot, now that it has changed by MORE and its going by WENT: one that goes
+    // round something so many metres off goes that much faster, across its view, as it turns faster.
+    Vec onSpot(const In& f, float dt, Vec more, Vec went) {
+        const Vec across = cross(f.forward, more);  // (for each metre to that thing)
+        const float keep = std::exp(-dt / kRoundMemory);
+        roundA_ = roundA_ * keep + dot(went, across), roundB_ = roundB_ * keep + dot(across, across);
+        const float metres = (roundA_ + kRoundUnsure * 2 * kRoundLeast) / (roundB_ + kRoundUnsure);
+        const float part = std::clamp(length(under_) / kArmShort - 1, 0.f, 1.f) * (1 - std::clamp(metres / kRoundLeast, 0.f, 1.f));
+        return within(spot_ + more * part, turn_);
+    }
+    // PART of a turning, where ALL of it has changed: no more than there is now, and not the other way
+    static Vec within(Vec part, Vec all) {
+        const Vec middle = all * 0.5f, off = part - middle;
+        const float most = length(middle), is = length(off);
+        return is > most ? middle + off * (most / is) : part;
+    }
+    // How the arm turns, radians a second
+    Vec swinging() const {
+        const Vec turns = spin();
+        return turns - within(spot_, turns) + follow_;
     }
     // How the camera turns, radians a second about the world's axes: where its last two frames agree on it.
     Vec spin() const {
@@ -317,7 +394,7 @@ private:
                 const Vec at{0, about_, 0}, from = turned(at, axis_, a);
                 l = l + at - from, goes = goes - cross(axis_, from) * aGoes;
             }
-            under_ = world(f, l), underGoes_ = world(f, goes);
+            under_ = held(l), underGoes_ = held(goes);
             turnGoes_ = world(f, axis_ * aGoes + turnSide_ * (carriedRate(v) / turnT_));
             if (a > 1e-5f || length(on) > 1e-5f) {
                 // (the camera's own axes turned by A about the glide's axis, and on by what is carried)
@@ -338,7 +415,7 @@ private:
                 out_ = under_ + to * k, left_ = way * (1 - k);
                 goes_ = underGoes_ * (1 - k) + to * (all * 6 * u * (1 - u) / time_);
                 // (the eyes are no part of the camera: what they do other than turn with it as if they were)
-                if (toKnown_ && f.dt > 0) goes_ = goes_ + ((f.to - to_) * (1 / f.dt) - cross(spin(), f.to)) * k;
+                if (toKnown_ && f.dt > 0) goes_ = goes_ + ((f.to - to_) * (1 / f.dt) - cross(swinging(), f.to)) * k;
             }
         }
         if (!on_ && !(lead_ && !idle_)) return keep(f, o);
@@ -347,22 +424,24 @@ private:
         return o;
     }
     // A glide from where the picture is to the camera, which goes (GOES, metres a second) and turns (TURNS) as said:
-    // on the frame of a change as the plugin knows or as the camera before did, and on the frame after as it does.
+    // on the frame of a change as the plugin knows or as the camera before did, and on the frame after as it does (SPOT of
+    // its turning on the spot).
     // What the picture went and turned by over that is carried on. FIRST: it sets off at this much at the least; LEAST:
     // the least of its length it may take, for a short way come to at speed. (This frame's share of what is carried is
     // gone already as this frame leaves: step.) ROOM, if it isn't 0: what is carried on goes no further than that.
-    void begin(const In& f, float dt, Vec goes, Vec turns, float first, float least, float room) {
+    void begin(const In& f, float dt, Vec goes, Vec turns, Vec spot, float first, float least, float room) {
         // (on the way into first person, which goes on, only what a glide under it makes of the picture counts)
         const Vec had = lead_ ? under_ : out_, before = spin(), on = turns * dt;
-        // where the picture was from this camera a frame ago, as both turn on by this frame
-        const Vec was = turned(had - f.step + goes * dt, on);
+        const Vec swung = swinging(), swings = turns - spot;  // (the arm so far, and from now on)
+        // where the picture was from this camera a frame ago, as the arm swings on by this frame
+        const Vec was = turned(had - f.step + goes * dt, swings * dt);
         // The picture's going over the camera's own, there. What of it is the old camera's is a guess from its last few
         // frames: no more of it than kCarryMost.
-        Vec over = now_ - goes + cross(before, turned(had, before * dt)) - cross(turns, was);
+        Vec over = now_ - goes + cross(swung, turned(had, swung * dt)) - cross(swings, was);
         const float fast = length(over);
         if (!std::isfinite(fast)) over = {};
         else if (fast > kCarryMost) over = over * (kCarryMost / fast);
-        Vec rest = turned(lead_ ? underGoes_ : goes_, before * dt) + over;
+        Vec rest = turned(lead_ ? underGoes_ : goes_, swung * dt) + over;
         const Vec in[3] = {f.right, f.forward, f.up}, old[3] = {turned(r_, on), turned(f_, on), turned(u_, on)};
         const Vec turnRest = own(f, turnGoes_ + before - turns);
         const float way = length(was), lens = lensOut_ - f.lens;
@@ -373,18 +452,30 @@ private:
         const Vec w{(m[2][1] - m[1][2]) / 2, (m[0][2] - m[2][0]) / 2, (m[1][0] - m[0][1]) / 2};
         const float s = length(w), c = (m[0][0] + m[1][1] + m[2][2] - 1) / 2, angle = std::atan2(s, c);
         on_ = false;
-        if (!(way < kFar) || !std::isfinite(lens) || !std::isfinite(angle)) return;  // no glide between those: a cut
+        arm_[0] = f.right, arm_[1] = f.forward, arm_[2] = f.up, spot_ = spot, follow_ = {};
+        // no glide between those: a cut (round an aircraft, as he looks behind, it may be further: below)
+        if (!(way < (flip_ > 0 ? 2 * kAboutMost : kFar)) || !std::isfinite(lens) || !std::isfinite(angle)) return;
         if (way < 0.02f && angle < 0.01f && std::fabs(lens) < 0.2f && length(rest) < 0.3f && length(turnRest) < 0.05f)
             return;  // nothing to speak of
-        // (the very opposite way: any axis would do, and it is round to there, not over the top)
-        axis_ = s > (c < 0 ? 1e-3f : 1e-6f) ? w * (1 / s) : Vec{0, 0, 1};
-        angle_ = s > 1e-6f || c < 0 ? angle : 0.f;
+        axis_ = s > 1e-6f ? w * (1 / s) : Vec{0, 0, 1}, angle_ = s > 1e-6f || c < 0 ? angle : 0.f;
+        if (c < 0 && s < 1e-3f) {  // (the very opposite way, which says no axis: then it is the line that turn leaves as it is)
+            int k = 0;
+            for (int i : {1, 2}) k = m[i][i] > m[k][k] ? i : k;
+            const auto part = [&](int i) { return m[i][k] + m[k][i] + (i == k ? 2.f : 0.f); };
+            axis_ = {part(0), part(1), part(2)};
+            axis_ = axis_ * ((axis_.z < 0 ? -1 : 1) / std::max(length(axis_), 1e-6f));
+        }
+        // (looking behind: round by the side said, where neither is much the shorter)
+        if (flip_ > 0 && angle_ > kPi - kFlipEven && axis_.z * flipSide_ < 0) axis_ = axis_ * -1, angle_ = 2 * kPi - angle_;
         lensT_ = seconds_ * std::clamp(0.75f + way / 12, 0.75f, 1.5f), lens_ = lens, lensSide_ = lensGoes_ * lensT_;
-        turnt_ = 0, turnT_ = std::max(lensT_, angle_ / kTurnPace), turnM_ = 0;
+        turnt_ = 0, turnM_ = 0;
+        // (looking behind, let go of half way or sooner: it turns about no harder than it goes all the way)
+        turnT_ = std::max(lensT_, flip_ > 0 ? flip_ * std::max(std::sqrt(angle_ / kPi), kFlipLeast) : angle_ / kTurnPace);
         turnSide_ = split(turnRest, axis_ * angle_, kGoingLeast, turnT_, turnM_);
         // The place. What of its way is round the thing the two views look at goes with the turn; the rest is a way
         // straight across.
         about_ = aboutOf(in[1], old[1], was);
+        if (!(way < kFar) && !(about_ > 0)) return;
         off_ = own(f, was), rest = own(f, rest);
         if (about_ > 0) {
             const Vec at{0, about_, 0}, from = turned(at, axis_, angle_);
@@ -450,7 +541,13 @@ private:
     Vec spin_, spin2_;
     Vec turn_, turn2_;   // (the same on any two frames, a cut's too)
     float seconds_ = kSeconds;  // how long the glide under way was asked to take
-    Vec off_;            // the glide: the old picture's place from the new camera, in that camera's axes, as it began
+    float flip_ = 0, flipSide_ = 1;  // ... and as he looks behind: for half a turn, and which way round
+    bool flipped_ = false;           // (the camera was on its way there on the frame before,
+    float flipT_ = 0, flipFor_ = 0;  // ... with so long said for half a turn, and for so long now)
+    Vec arm_[3];         // the axes the way left is kept in: the new camera's as it began, and they swing with it
+    Vec spot_, follow_;  // ... but for what it turns on the spot, radians a second; they come after that this fast
+    float roundA_ = 0, roundB_ = 0;  // (what its last frames say of that: onSpot)
+    Vec off_;            // the glide: the old picture's place from the new camera, in those axes, as it began
     Vec side_;           // ... and its going that is carried on, times the time that takes
     float t_ = 0, T_ = 0, m_ = 0;  // how long it has gone, how long it takes, how it sets off,
     float sideT_ = 1;    // ... and how long what is carried on takes to come to nothing

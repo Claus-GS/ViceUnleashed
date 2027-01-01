@@ -30,6 +30,14 @@
   what you drove. On the way into first person the camera moves in to your head first and then switches, so you never see
   yourself without one. **Camera, Smooth switching** sets how long it takes. 0 is a cut, as before. Every view looks as it
   did once the glide is over.
+- **The look behind is smooth.** R3 swung the drift camera half a turn round the car in half a second, with all its force
+  from the first frame. It takes about a second now, sets off softly and comes in softly, and the view when backing up
+  does the same. It starts back the moment you let go and goes all the way, also with your thumb still on the stick: that
+  held the view behind you, or at an angle to one side. On the way back a look of yours is a push well over for a quarter
+  of a second, and a thumb that only rests on the stick doesn't take hold of the view at any time. In first person, on the
+  hood and the bumper and behind an aircraft the game cut to its view behind and back; the picture turns round to it now,
+  over the right shoulder, and back the same way. **Smooth switching** sets its pace too. The log says how the picture
+  turned each time ("R3 held", "R3 let go of").
 - **The cameras keep out of the world.** The drift camera, the bike and boat cameras, the drag wheelie camera and the
   aircraft camera no longer go through walls, roofs or the ground. With a wall behind you the camera slides forward at
   its own height and ends over the roof, never inside the car. Under a low ceiling it comes down. A wall right beside
@@ -103,7 +111,8 @@
   getting in could hold the picture back and then let it jump, by up to 58 degrees in one frame, and flicking fast through
   the views could make it hop. Now the picture goes on as fast as it goes and turns on as it turns, through any number of
   changes in a row, and between two views from opposite sides it goes round the car. On the way out of the in-car view
-  the turned head, the hood's place and a bike's level horizon stay until the game itself has left first person. A
+  the turned head, the hood's place and a bike's level horizon stay until the game itself has left first person. And
+  where the game's camera pans as you get off something at speed, the picture's place doesn't swing along. A
   change that wasn't even is in the log from now on, frame by frame ("a change of view wasn't even").
 - **From the game's own camera into first person in an aircraft is one move.** The air camera came up for three frames on
   the way there, so the picture hopped back 5 m before it went in. It stays out of it now, and the picture sets off for

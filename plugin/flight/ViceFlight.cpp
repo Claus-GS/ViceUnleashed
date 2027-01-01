@@ -510,6 +510,15 @@ std::atomic<ULONGLONG> g_glideLive{0};    // the frames are looked at until then
 std::atomic<bool> g_glideOn{false};       // a glide is under way: the frames are looked at until it is over
 std::atomic<ULONGLONG> g_glideAllow{0};   // a cut is glided over until then ...
 std::atomic<int> g_glideShape{0};         // ... in this shape (glidefx::Shape)
+// He looks behind with R3, and it is the game that turns the view (viceGlideR3): its cut, a frame or a few after the button,
+// is glided over as a turn round, and so is the one back. Claus, Jan 1: "too aggressive of a switch. It needs to be smoother."
+constexpr ULONGLONG kFlipMs = 400;
+constexpr float kFlipTimes = 1.75f, kFlipBack = 0.85f;  // half a turn in so many of a glide's seconds; back in this much of it
+std::atomic<ULONGLONG> g_flipUntil{0};
+std::atomic<bool> g_flipAhead{false};     // it is the way back
+std::atomic<float> g_flipSaid[2];         // seconds, as the mod says: behind, and ahead again (0: the above)
+std::atomic<uint32_t> g_r3Edges{0};       // how often R3 went down or up; odd: it is down
+std::atomic<int> g_r3Whose{0};            // whose look behind it is: 0 the drift camera's, 1 a view from inside, 2 an aircraft's, 3 the game's
 std::atomic<ULONGLONG> g_glideSeen{0};    // when the camera's thread last had a frame for it
 std::atomic<bool> g_leadAsk{false};       // the camera's thread's word on the way in: ask the game now
 std::atomic<uint32_t> g_glideFrames{0}, g_glideWrote{0}, g_glideBegun{0}, g_glideLed{0};  // for the log
@@ -612,6 +621,20 @@ std::atomic<uint32_t> g_arrivals{0}, g_shows{0};  // for the log: how often it c
 std::atomic<float> g_joltMost{0.f}, g_twistMost{0.f};
 constexpr float kJolt = 15, kTwist = 100;
 
+inline float degreesBetween(Vec a, Vec b) {
+    return std::acos(std::clamp(airfx::dot(a, b), -1.f, 1.f)) * 57.29578f;
+}
+// How the picture turned after R3 was let go of (0) or went down (1), for the log: degrees from where it looked then, at
+// each tenth of a second. Filled by the camera's thread while STATE is 1, said by the script's thread when it is 2.
+struct Turned {
+    std::atomic<int> state{0};
+    int whose = 0, n = 0;
+    Vec from;
+    float time = 0, spin = 0, twist = 0, after[12] = {};
+    void done() { state.store(2, std::memory_order_release); }
+};
+Turned g_turned[2];
+
 struct Glider {  // the game's camera thread's own (g_busy)
     glidefx::Glide glide;
     Packed was{};
@@ -632,15 +655,33 @@ struct Glider {  // the game's camera thread's own (g_busy)
     Pose in{};
     TraceRow lead[kTraceLead];
     int leads = 0;
+    uint32_t edges = 0;  // R3's, as far as they are seen (g_turned)
+    void turned(float dt, Vec now, float twist) {  // the picture looks NOW this way; its turning changed by TWIST (degrees a second)
+        if (const uint32_t n = g_r3Edges.load(std::memory_order_acquire); n != edges) {
+            edges = n;
+            for (Turned& t : g_turned)
+                if (t.state.load(std::memory_order_relaxed) == 1) t.done();  // (let go of before it was all the way round)
+            Turned& t = g_turned[n & 1];
+            if (t.state.load(std::memory_order_acquire) == 0) {
+                t.whose = g_r3Whose.load(std::memory_order_relaxed), t.n = 0, t.time = t.spin = t.twist = 0;
+                t.from = out.forward.vec();
+                t.state.store(1, std::memory_order_relaxed);
+            }
+        }
+        for (Turned& t : g_turned) {
+            if (t.state.load(std::memory_order_relaxed) != 1) continue;
+            t.time += dt, t.twist = std::max(t.twist, twist);
+            t.spin = std::max(t.spin, degreesBetween(out.forward.vec(), now) / dt);
+            for (; t.n < 12 && t.time >= 0.1f * float(t.n + 1) - 0.005f; t.n++) t.after[t.n] = degreesBetween(t.from, now);
+            if (t.n == 12) t.done();
+        }
+    }
     void stop() {
         glide.reset(), live = false, show = mine = beganWas = false, outHas = 0, leads = 0;
         if (tracing) tracing = false, g_trace.end = g_trace.end ? g_trace.end : 5, g_trace.state.store(2, std::memory_order_release);
         g_glideOn.store(false, std::memory_order_relaxed), g_glideHad.store(0, std::memory_order_relaxed);
     }
 } g_glider;
-inline float degreesBetween(Vec a, Vec b) {
-    return std::acos(std::clamp(airfx::dot(a, b), -1.f, 1.f)) * 57.29578f;
-}
 // How a picture turned from WAS to IS in DT seconds: radians a second, about the world's axes.
 inline Vec turning(const Pose& was, const Pose& is, float dt) {
     return (airfx::cross(was.right.vec(), is.right.vec()) + airfx::cross(was.forward.vec(), is.forward.vec()) +
@@ -746,12 +787,17 @@ void glideFrame(uint8_t* frame, uintptr_t from, ULONGLONG now) {
         if (float(passed) > f.dt * 1500.f + 1.5f) f.dt = float(passed) * 0.001f;
         f.step = toGlide(between(k.was, game.at));
     }
-    if (f.fresh) k.since = ms, k.outHas = 0, k.leads = 0, k.mine = false;
+    if (f.fresh) k.since = ms, k.outHas = 0, k.leads = 0, k.mine = false, k.edges = g_r3Edges.load(std::memory_order_relaxed);
     k.ms = ms, k.live = true;
     g_glideHad.store(ms - k.since, std::memory_order_relaxed);
     if (f.fresh || passed) k.was = game.at;
     f.seconds = g_glideSeconds.load(std::memory_order_relaxed);
     if (now < g_glideAllow.load(std::memory_order_relaxed)) f.allow = g_glideShape.load(std::memory_order_relaxed);
+    if (now < g_flipUntil.load(std::memory_order_acquire)) {
+        const bool ahead = g_flipAhead.load(std::memory_order_relaxed);
+        const float said = g_flipSaid[ahead].load(std::memory_order_relaxed);
+        f.flip = said > 0 ? said : f.seconds * kFlipTimes * (ahead ? kFlipBack : 1.f), f.side = ahead ? -1.f : 1.f;
+    }
     if (sure) {
         // the view changes on this very frame: glided over whatever its size; coming in, in the drift camera's own
         // time, and from the picture's going so far to the vehicle's
@@ -804,6 +850,7 @@ void glideFrame(uint8_t* frame, uintptr_t from, ULONGLONG now) {
             row.step = length(went), row.spin = degreesBetween(k.out.forward.vec(), out.forward.vec());
             if (f.dt > 0) {
                 const Vec goes = went * (1 / f.dt), turns = turning(k.out, out, f.dt);
+                k.turned(f.dt, out.forward.vec(), k.outHas > 1 ? length(turns - k.outTurns) * 57.29578f : 0.f);
                 const Vec in = fromGlide(f.step) * (1 / f.dt), inTurns = turning(k.in, game, f.dt);
                 if (k.outHas > 1) {
                     // (what the camera did of itself is none of the glide's, unless the camera is another one)
@@ -1533,6 +1580,26 @@ void traceTick(ULONGLONG now) {
     g_trace.state.store(0, std::memory_order_release);
 }
 
+// The looks behind, for the log: how the picture turned, there and back.
+void turnedTick(ULONGLONG now) {
+    static int said;
+    static ULONGLONG at;
+    static const char* const kWhose[] = {"the drift camera", "the view from inside", "an aircraft's camera", "the game's own camera"};
+    for (Turned& t : g_turned) {
+        if (t.state.load(std::memory_order_acquire) != 2) continue;
+        if (t.n && (said < 24 || now - at > 600000)) {
+            said++, at = now;
+            char all[96];
+            size_t a = 0;
+            for (int i = 0; i < t.n; i++) a += static_cast<size_t>(snprintf(all + a, sizeof(all) - a, "%s%.0f", i ? " " : "", double(t.after[i])));
+            log("R3 %s, %s: the picture turned %s degrees, by each tenth of a second after; %.0f degrees a second at the "
+                "most, and that changed by no more than %.0f from one frame to the next", &t == g_turned ? "let go of" : "held",
+                kWhose[std::clamp(t.whose, 0, 3)], all, double(t.spin), double(t.twist));
+        }
+        t.state.store(0, std::memory_order_release);
+    }
+}
+
 // One look at things; how long to wait for the next. The pause menu and the map hold the game's scripts, this one and the
 // mod's: after a gap the mod gets a second to speak again before the flight counts as over, or the picture would jump to
 // the game's and back each time.
@@ -1542,7 +1609,7 @@ DWORD scriptTick(ULONGLONG now) {
     if (g_flight.on && now - was > 400) g_stateAt.store(now, std::memory_order_relaxed);
     was = now;
     glideTick(now);
-    traceTick(now);
+    traceTick(now), turnedTick(now);
     if (g_kind.load() && now - g_stateAt.load(std::memory_order_relaxed) < 1000) {
         if (!listening) {
             listening = true;
@@ -1653,6 +1720,19 @@ unsigned viceGlideSeen() {
 }
 void viceChaseShow(bool on) { g_showOn.store(on, std::memory_order_relaxed); }
 void viceGlideAllow(int shape, unsigned ms) { glideAllow(shape, GetTickCount64(), ms); }
+void viceGlideR3(bool down, bool kept, bool inside) {
+    const bool flying = g_craft.load(std::memory_order_relaxed) != nullptr;
+    if (down) g_r3Whose.store(kept ? 0 : inside ? 1 : flying ? 2 : 3, std::memory_order_relaxed);
+    const uint32_t n = g_r3Edges.load(std::memory_order_relaxed);
+    g_r3Edges.store(down ? (n + 1) | 1 : (n | 1) + 1, std::memory_order_release);
+    if (kept || !(inside || flying)) return;
+    g_flipAhead.store(!down, std::memory_order_relaxed);
+    g_flipUntil.store(GetTickCount64() + kFlipMs, std::memory_order_release);
+}
+void viceGlideFlips(float behind, float ahead) {
+    const auto held = [](float s) { return std::isfinite(s) && s > 0 ? std::clamp(s, 0.1f, 4.f) : 0.f; };
+    g_flipSaid[0].store(held(behind), std::memory_order_relaxed), g_flipSaid[1].store(held(ahead), std::memory_order_relaxed);
+}
 bool viceGlideLead(void* vehicle) { return pInit && leadIn(static_cast<uint8_t*>(vehicle), GetTickCount64()); }
 bool viceGlideAsks(unsigned long long since) { return leadAsks(GetTickCount64(), since); }
 void viceGlideAsked(unsigned ms) { leadAsked(GetTickCount64(), ms); }

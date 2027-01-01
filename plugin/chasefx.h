@@ -44,17 +44,25 @@ inline float wrap(float a) { return std::remainder(a, kTurn); }
 // swung round to on every drawn frame and back again, by a spring that is critically damped and solved exactly: it
 // starts and ends softly, a long frame can't make it overshoot, and a look let go of half way turns back from where
 // it has got to.
+//
+// The look behind takes hold bit by bit besides (SOFT). That spring pulls with all it has from its first frame: half a
+// turn in half a second was at 600 degrees a second a tenth of a second in. His word, Jan 1, 2:41 PM: "the reverse
+// camera is too aggressive of a switch. It needs to be smoother." So there the pull itself comes up, and turns about when
+// he lets go, as evenly as the turning does (the same pole three times where the spring has it twice). And "once you're
+// done holding R3, it should instantly come back": let go of on the way there, it is on its way back within a fifth of a
+// second, for the less there is to go the less time it takes (by the square root of it, kSoftLeast at the least).
+constexpr float kSoftLeast = 0.75f;
 class Look {
 public:
     float at() const { return at_; }
     float rate() const { return v_; }  // radians a second
-    void set(float to) { at_ = std::isfinite(to) ? wrap(to) : 0.f, v_ = 0; }
+    void set(float to) { at_ = std::isfinite(to) ? wrap(to) : 0.f, v_ = a_ = share_ = 0; }
     // ... and swinging already, at RATE radians a second (the picture it takes over from turned)
     void set(float to, float rate) { set(to), v_ = std::isfinite(rate) ? rate : 0.f; }
     // TO: the look asked for. SECONDS: about how long the swing takes (to within a twentieth of it; 0: at once, a
     // cut). DT: the frame's length. LEAN: which way round to go when the look is straight across from where the
     // view is and nothing else says (its sign; 0 or more: counter-clockwise).
-    float step(float to, float seconds, float dt, float lean = 0) {
+    float step(float to, float seconds, float dt, float lean = 0, bool soft = false) {
         if (!std::isfinite(to)) to = 0;
         if (!(seconds >= 0.02f)) return set(to), at_;
         if (!(dt > 0) || !(dt < 1)) return at_;
@@ -65,10 +73,14 @@ public:
             const float way = std::fabs(at_) > 0.05f ? -at_ : (std::fabs(v_) > 0.01f ? v_ : lean);
             if ((way >= 0) != (d >= 0)) d += way >= 0 ? kTurn : -kTurn;
         }
-        const float k = 4.744f / seconds, x = -d, decay = std::exp(-k * dt), c = v_ + k * x;
-        const float left = (x + c * dt) * decay;
-        v_ = (v_ - k * c * dt) * decay;
-        if (std::fabs(left) < 2e-4f && std::fabs(v_) < 2e-3f) at_ += d, v_ = 0;  // there
+        if (!soft) share_ = 0;
+        else if (!(share_ > 0) || std::fabs(wrap(to - to_)) > 0.02f)  // (another look asked for)
+            share_ = std::clamp(std::sqrt(std::fabs(d) / kPi), kSoftLeast, 1.f), to_ = to;
+        const float k = soft ? 6.296f / (seconds * share_) : 4.744f / seconds, x = -d, decay = std::exp(-k * dt);
+        const float b = v_ + k * x, c = soft ? a_ + 2 * k * v_ + k * k * x : 0.f;
+        const float left = (x + (b + c * dt / 2) * dt) * decay, goes = (b + c * dt) * decay;
+        v_ = goes - k * left, a_ = c * decay - 2 * k * goes + k * k * left;
+        if (std::fabs(left) < 2e-4f && std::fabs(v_) < 2e-3f) at_ += d, v_ = a_ = 0;  // there
         else at_ += d + left;
         if (at_ > kPi + 1e-3f) at_ -= kTurn;
         else if (at_ < -kPi - 1e-3f) at_ += kTurn;
@@ -76,7 +88,8 @@ public:
     }
 
 private:
-    float at_ = 0, v_ = 0;
+    float at_ = 0, v_ = 0, a_ = 0;  // (and how its turning changes, radians a second, squared)
+    float to_ = 0, share_ = 0;      // soft: the look it swings to, and its share of the time half a turn takes
 };
 
 // A distance or a height on its way to another (the wheelie camera's place, from the drift camera's and back): the same

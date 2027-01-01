@@ -1107,6 +1107,165 @@ int main() {
             g_testNow += 61000, scriptTick(g_testNow);
             CHECK(g_logged.empty(), "and nothing when there was nothing");
         }
+        // ---- he looks behind with R3, and it is the game that turns the view, in one frame. Claus, Jan 1: "the reverse camera
+        // is too aggressive of a switch. It needs to be smoother. And then once you're done holding R3, it should instantly
+        // come back and recenter smoothly."
+        {
+            const auto mode_ = [](int32_t m) { memcpy(g_view + kViewMode, &m, 4); };
+            const float seconds = g_glideSeconds.load();
+            viceGlideSet(0.55f);
+            Pose was{}, is{};
+            Vec turns{};
+            float spin = 0, twist = 0, first = 0, least = 0, aside = 0;  // degrees a second, and from one frame to the next
+            bool fresh = true;
+            double fps = 50;
+            const auto level = [&] { spin = twist = first = aside = 0, least = 1e9f; };
+            const auto see = [&] {
+                memcpy(&is, g_frame, sizeof(is));
+                const Vec by = turning(was, is, float(1 / fps));
+                if (!fresh) {
+                    spin = std::max(spin, airfx::length(by) * 57.3f), twist = std::max(twist, airfx::length(by - turns) * 57.3f);
+                    if (!(first > 0)) first = degreesBetween(was.forward.vec(), is.forward.vec());
+                }
+                was = is, turns = by, fresh = false;
+            };
+            const auto logs = [&] { g_testNow += 20, scriptTick(g_testNow); };
+
+            // (1) from the seat, at 30 m/s: the camera turns about where it is
+            for (const int late : {1, 3, 8}) {
+                third(), s.pitch = -3 * kDeg, s.yaw = 0, fresh = true;
+                const auto run = [&](int n) { for (int i = 0; i < n; i++) s.x += 30 / fps, s.frame(1 / fps), see(); };
+                run(60), logs(), g_logged.clear();
+                const uint32_t begun = g_glideBegun.load();
+                level(), viceGlideR3(true, false, true);
+                run(late), s.yaw = 180 * kDeg, run(1);
+                const float off = degreesBetween(s.game.forward.vec(), is.forward.vec()), hop = first;
+                int there = 1;
+                bool right = false;
+                while (!s.untouched() && there < 200) {
+                    run(1), there++;
+                    right = right || is.forward.y < -0.9f;  // (heading along x: to his right is -y)
+                }
+                CHECK(g_glideBegun.load() == begun + 1 && off > 165 && hop < 3 && right && there >= 45 && there <= 56 && spin < 330 && twist < 45 &&
+                          std::fabs(s.off()) < 1e-3f,
+                      "R3 held in the seat, the game's cut %d frames after it: the picture turns round over the right shoulder in %.2f s, "
+                      "%.0f degrees a second at the most, %.1f on its first frame, and that changes by %.0f a frame", late, there / fps, double(spin), double(hop), double(twist));
+                run(70);
+                CHECK(s.untouched(), "and then it is the game's own view behind, for as long as he holds it");
+                level(), viceGlideR3(false, false, true);
+                run(late), s.yaw = 0;
+                int back = 0;
+                right = false;
+                do run(1), back++, right = right || is.forward.y < -0.9f; while (!s.untouched() && back < 200);
+                CHECK(g_glideBegun.load() == begun + 2 && right && back >= 38 && back <= 48 && spin < 390 && twist < 55,
+                      "let go of: back the way it came, from that very frame on, in %.2f s (%.0f degrees a second at the most, changing by %.0f a frame)",
+                      back / fps, double(spin), double(twist));
+                run(70), logs();
+                CHECK(has(g_logged, "R3 held, the view from inside: the picture turned ") && has(g_logged, "R3 let go of, the view from inside: the picture turned ") &&
+                          !has(g_logged, "wasn't even"),
+                      "and the log has both, and nothing against them");
+            }
+            // (2) let go of before it is round: it slows, and turns back
+            {
+                const auto run = [&](int n) { for (int i = 0; i < n; i++) s.x += 30 / fps, s.frame(1 / fps), see(); };
+                for (const int held : {3, 12, 25, 40}) {
+                    s.yaw = 0, fresh = true, run(80), level();
+                    viceGlideR3(true, false, true), run(1), s.yaw = 180 * kDeg, run(held);
+                    viceGlideR3(false, false, true), run(1), s.yaw = 0;
+                    const Pose at = is;
+                    float most = 0;
+                    int n = 0;
+                    do run(1), n++, most = std::max(most, degreesBetween(at.forward.vec(), is.forward.vec())); while (!s.untouched() && n < 200);
+                    printf("     let go of %.2f s after R3: home in %.2f s, %.0f degrees a second at the most, changing by %.0f a frame\n",
+                           held / fps, n / fps, double(spin), double(twist));
+                    CHECK(n < 56 && spin < 420 && twist < 70 && s.untouched(), "held for %d frames only: it turns back smoothly", held);
+                }
+            }
+            // (3) the press that is kept from the game (the drift camera turns by itself), and the game's own camera: a cut stays one
+            for (const int whose : {0, 3}) {
+                s.yaw = 0, fresh = true;
+                for (int i = 0; i < 60; i++) s.frame();
+                const uint32_t begun = g_glideBegun.load();
+                viceGlideR3(true, whose == 0, whose == 0);
+                s.frame(), s.yaw = 180 * kDeg, s.frame();
+                CHECK(s.untouched() && g_glideBegun.load() == begun, whose ? "the game's own camera: its look behind is its own" : "a press the mod keeps for the drift camera says nothing about the game's cuts");
+                for (int i = 0; i < 90; i++) s.frame();
+                viceGlideR3(false, whose == 0, whose == 0);
+                s.frame(), s.yaw = 0, s.frame();
+                CHECK(s.untouched() && g_glideBegun.load() == begun, "let go of: the same");
+                for (int i = 0; i < 30; i++) s.frame();
+            }
+            // (4) R3, and the game doesn't look behind (a scene, a gun out): nothing is glided, now or later
+            {
+                const uint32_t begun = g_glideBegun.load();
+                viceGlideR3(true, false, true);
+                for (int i = 0; i < 40; i++) s.frame();
+                s.yaw = 180 * kDeg, s.frame();
+                CHECK(s.untouched() && g_glideBegun.load() == begun, "a cut that comes two thirds of a second after the button is none of R3's");
+                viceGlideR3(false, false, true);
+                for (int i = 0; i < 40; i++) s.frame();
+                s.yaw = 0, s.frame();
+                CHECK(s.untouched() && g_glideBegun.load() == begun, "nor after it is let go of");
+            }
+            // (5) as long as the mod says it takes
+            for (const float says : {0.f, 1.5f, 0.5f, 99.f, std::nanf("")}) {
+                viceGlideFlips(says, says);
+                s.yaw = 0, fresh = true;
+                for (int i = 0; i < 60; i++) s.frame(1 / fps);
+                viceGlideR3(true, false, true), s.yaw = 180 * kDeg;
+                int n = 0;
+                do s.frame(1 / fps), n++; while (!s.untouched() && n < 400);
+                const double own = 0.55 * 1.75, want = says > 0 ? std::min(double(says), 4.0) : own;  // (not a number: as if it had said nothing)
+                CHECK(std::fabs(n / fps - want) < 0.06, "the mod says %.1f s: it takes %.2f", double(says), n / fps);
+                viceGlideR3(false, false, true), s.yaw = 0;
+                n = 0;
+                do s.frame(1 / fps), n++; while (!s.untouched() && n < 400);
+                CHECK(std::fabs(n / fps - (says > 0 ? want : own * 0.85)) < 0.06, "and back in %.2f", n / fps);
+            }
+            viceGlideFlips(0, 0);
+
+            // (6) round an aircraft, with the air camera up: 10 m off and 17
+            g_fed = false, g_flies = true;
+            for (const float off : {10.f, 17.f}) for (const double speed : {0.0, 28.0, 80.0}) {
+                mode_(0), c.camDist = off, c.camPitch = -4 * kDeg, c.camYaw = 0, c.kind = 1, c.extra.clear(), c.ms = s.ms = std::max(c.ms, s.ms) + 5000;
+                c.looking = false, c.say(), fresh = true;
+                const auto run = [&](int n) {
+                    for (int i = 0; i < n; i++) {
+                        viceGlideLive(2000), c.frame(speed, 0, 1 / fps), see();
+                        const airfx::Picture p = c.shows();
+                        least = std::min(least, p.dist);
+                        aside = std::max(aside, std::acos(std::clamp(airfx::dot(is.forward.vec(), between(is.at, reinterpret_cast<const Pose*>(g_vehicle + kBody)->at) *
+                                                                                    (1 / std::max(p.dist, 0.1f))), -1.f, 1.f)) * 57.3f);
+                    }
+                };
+                run(200);
+                CHECK(g_share.load() > 0.95f && !c.untouched(), "(the air camera up, %.0f m behind at %.0f m/s)", double(off), speed);
+                logs(), g_logged.clear(), level(), run(1);
+                const float rests = least, looks = aside;
+                const uint32_t begun = g_glideBegun.load();
+                level(), viceGlideR3(true, false, false), c.looking = true;
+                run(1), c.camYaw = 180 * kDeg, c.say(), run(1);
+                const float away = degreesBetween(c.game.forward.vec(), is.forward.vec()), hop = first;
+                run(70);
+                const float left = degreesBetween(c.game.forward.vec(), is.forward.vec());  // (the air camera looks down a little less)
+                CHECK(g_glideBegun.load() == begun + 1 && away > 150 && hop < 4 && spin < 340 && twist < 50 && least > 0.9f * std::min(rests, off) && aside < looks + 8 && left < 8,
+                      "R3 held: the picture goes round the aircraft, never nearer than %.1f m, the aircraft within %.0f degrees of its middle (%.0f before); "
+                      "%.0f degrees a second at the most, changing by %.0f a frame", double(least), double(aside), double(looks), double(spin), double(twist));
+                level(), viceGlideR3(false, false, false);
+                run(1), c.camYaw = 0, c.looking = false, run(1), c.say();
+                run(60);
+                const float round = spin, jerk = twist, near0 = least, aside0 = aside;
+                run(200);
+                CHECK(g_glideBegun.load() == begun + 2 && round < 400 && jerk < 60 && spin < 400 && twist < 60 && near0 > 0.9f * std::min(rests, off) && aside0 < looks + 8 && g_share.load() > 0.95f,
+                      "let go of: round and behind it again (%.0f degrees a second, changing by %.0f a frame), and the air camera takes over", double(round), double(jerk));
+                logs();
+                CHECK(has(g_logged, "R3 held, an aircraft's camera: the picture turned ") && has(g_logged, "R3 let go of, an aircraft's camera: "), "both in the log");
+            }
+            viceGlideSet(seconds);
+            c.kind = 0, c.looking = false, c.camYaw = 0, c.say(), g_testNow += 1200, scriptTick(g_testNow);
+            c.camDist = 10, s.ms = std::max(c.ms, s.ms) + 100, s.yaw = s.pitch = 0;
+        }
+
         // ---- the drift camera as it comes in (ViceFlight.h): whole, on one frame, and that frame glided over here;
         // and for a moment the finished frame is put right, where the game shows something else than that camera.
         // His word, Dec 31, 5:06 PM, on getting into a car from the foot camera: "the foot to drift isnt smooth

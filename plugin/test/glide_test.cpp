@@ -36,6 +36,7 @@ struct Run {
     bool changed = false;
     bool same = false;  // the plugin knows that it is the camera of the frame before
     float seconds = kSeconds;
+    float flip = 0, side = 1;  // he looks behind just now: seconds half a turn takes, and which way round
     // EYES: first person is about to be asked for, and that is where its camera will be. SURE: the plugin knows that
     // the view changes on this very frame.
     // GOES: ... and how the camera it changes to goes, metres a second.
@@ -44,6 +45,7 @@ struct Run {
         f.right = c.right(), f.forward = c.forward(), f.up = c.up(), f.lens = c.lens;
         f.fresh = first, f.dt = first ? 0 : dt, f.step = first ? Vec{} : c.at - was.at;
         f.allow = allow, f.seconds = seconds, f.cut = sure, f.same = same;
+        f.flip = flip, f.side = side;
         if (goes) f.known = true, f.goes = *goes;
         if (eyes) f.lead = true, f.to = *eyes - c.at;
         const Out o = g.step(f);
@@ -999,6 +1001,120 @@ int main() {
         CHECK(aside < 0.01f, "43 degrees apart: straight across, as before");
     }
 
+    // ---- the camera turns on the spot with the picture still a long way off (his log, Jan 1, 2:17 PM: he got off a quad
+    // at 14 m/s, and the game's camera on the other side of him panned 0.8, 2.2 and 2.2 degrees from its third frame on):
+    // the picture's place doesn't swing along. Its going changed by 30 m/s from one frame to the next.
+    {
+        Run r;
+        Even e;
+        Vec him{0, 0, 1};
+        float pan = 0, off = 0;
+        const auto there = [&] {
+            Cam c = behind(him, 6.5f, 1, 3.1f);
+            c.yaw += pan;
+            return c;
+        };
+        for (int i = 0; i < 30; i++) him.x += 14 * dt, r.frame(behind(him, 11, 1.5f, 0), dt, NONE), e.see(r, dt);
+        int frames = 0;
+        do {
+            him.x += 14 * dt;
+            pan += frames == 2 ? 0.014f : frames == 3 || frames == 4 ? 0.038f : 0;
+            r.frame(there(), dt, frames < 18 ? EVEN : NONE), e.see(r, dt);
+            const Vec to = him - r.out;
+            off = std::max(off, degrees(r.forward, to * (1 / length(to))));
+        } while (r.changed && frames++ < 600);
+        CHECK(e.jolt < 6 && off < 15 && frames < 100 && r.g.begun() == 1 && length(r.out - there().at) == 0,
+              "half round him as he goes at 14 m/s, and the new camera pans 5 degrees on the spot: one even move (%.1f m/s a frame at the most), he is %.0f degrees off its middle at the most",
+              double(e.jolt), double(off));
+    }
+    // (a pan that is over as suddenly as it came, and fast enough to be a change of its own: the place doesn't swing on)
+    for (const int lasts : {1, 2, 4, 9}) {
+        Run r;
+        Even e;
+        const Vec him{0, 0, 1};
+        float off = 0;
+        Cam c = behind(him, 4.6f, 1, 3);
+        for (int i = 0; i < 30; i++) r.frame(behind(him, 10, 1.5f, 0), dt, NONE), e.see(r, dt);
+        int frames = 0;
+        do {
+            if (frames >= 2 && frames < 2 + lasts) c.yaw += 0.044f;
+            r.frame(c, dt, frames < 18 ? EVEN : NONE), e.see(r, dt);
+            const Vec to = him - r.out;
+            off = std::max(off, degrees(r.forward, to * (1 / length(to))));
+        } while (r.changed && frames++ < 600);
+        CHECK(e.jolt < 6 && off < 2.5f * float(lasts) + 16 && length(r.out - c.at) == 0,
+              "it pans 2.5 degrees a frame for %d: %.1f m/s a frame at the most, and he is %.0f degrees off the middle at the most (%.0f off that camera's)",
+              lasts, double(e.jolt), double(off), 2.52 * lasts);
+    }
+    // (and one that pans, and then much faster from one frame to the next, which is a change of its own: no more does it)
+    for (const float first : {1.f, 2.f}) for (const float then : {4.f, 7.f}) for (const int lasts : {3, 8}) {
+        Run r;
+        Even e;
+        Cam c = behind(Vec{0, 0, 1}, 4.6f, 1, 3);
+        for (int i = 0; i < 30; i++) r.frame(behind(Vec{0, 0, 1}, 10, 1.5f, 0), dt, NONE), e.see(r, dt);
+        int frames = 0;
+        do {
+            c.yaw += (frames >= 2 && frames < 9 ? first : frames >= 9 && frames < 9 + lasts ? then : 0) * dt;
+            r.frame(c, dt, frames < 30 ? EVEN : NONE), e.see(r, dt);
+        } while (r.changed && frames++ < 600);
+        CHECK(e.jolt < 6 && length(r.out - c.at) == 0, "it pans at %.0f radians a second, and then at %.0f for %d frames: %.1f m/s a frame at the most",
+              double(first), double(then), lasts, double(e.jolt));
+    }
+    // (and one that shakes doesn't shake the picture 10 m from it)
+    {
+        Run r;
+        Even e;
+        const Vec him{0, 0, 1};
+        for (int i = 0; i < 30; i++) r.frame(behind(him, 6, 1.5f, 0), dt, NONE), e.see(r, dt);
+        int frames = 0;
+        do {
+            Cam c = behind(him, 5, 1, 2.6f);
+            c.yaw += 0.012f * std::sin(float(frames) * 1.3f), c.pitch += 0.012f * std::cos(float(frames) * 1.7f);
+            r.frame(c, dt, frames < 18 ? EVEN : NONE), e.see(r, dt);
+        } while (r.changed && frames++ < 600);
+        CHECK(e.jolt < 4, "the new camera shakes by 0.7 degrees: the picture's going changes by %.1f m/s a frame at the most", double(e.jolt));
+    }
+    // ---- but where the new camera goes round him as it turns (he looks round with the stick), the picture goes round him
+    // as well: he stays in its middle
+    for (const float back : {2.5f, 6.f}) {
+        Run r;
+        Vec him{0, 0, 1};
+        float round = 3, rate = 0, off = 0, went = 0;
+        for (int i = 0; i < 30; i++) him.x += 10 * dt, r.frame(behind(him, 9, 1.5f, 0), dt, NONE);
+        int frames = 0;
+        do {
+            rate += ((frames >= 3 && frames < 20 ? 2.5f : 0) - rate) * share(dt, 0.06f);  // (as the game's stick does)
+            him.x += 10 * dt, round += rate * dt, went += rate * dt;
+            r.frame(behind(him, back, 1, round), dt, frames < 18 ? EVEN : NONE);
+            const Vec to = him - r.out;
+            off = std::max(off, degrees(r.forward, to * (1 / length(to))));
+        } while (r.changed && frames++ < 600);
+        CHECK(off < 22 && went > 0.5f, "the stick turns the new camera round him, %.1f m off, by %.0f degrees: he is %.0f degrees off the picture's middle at the most",
+              double(back), double(went * 57.3f), double(off));
+    }
+
+    // ---- he looks round with the stick from the seat, and 0.4 s into that view the chase camera is back, which goes round
+    // him with the same stick: what the seat's camera turned on the spot says nothing of it, and he stays in the middle
+    {
+        Run r;
+        const Vec him{0, 0, 1};
+        float yaw = 0, rate = 0, off = 0;
+        int n = 0;
+        const auto go = [&] { rate += ((n++ > 33 ? 3.f : 0) - rate) * share(dt, 0.06f), yaw += rate * dt; };
+        for (int i = 0; i < 31; i++) go(), r.frame(behind(him, 7, 1, yaw), dt, NONE);
+        for (int i = 0; i < 24; i++) {
+            Cam seat;
+            go(), seat.yaw = yaw, seat.at = him, r.frame(seat, dt, EVEN, nullptr, i == 0);
+        }
+        int frames = 0;
+        do {
+            go(), r.frame(behind(him, 7, 1, yaw), dt, EVEN, nullptr, frames == 0);
+            const Vec to = him - r.out;
+            if (length(to) > 2) off = std::max(off, degrees(r.forward, to * (1 / length(to))));
+        } while (r.changed && frames++ < 600);
+        CHECK(off < 12, "from the seat back to the chase camera, both turning with the stick: he is %.0f degrees off the picture's middle at the most", double(off));
+    }
+
     // ---- first person is picked while the glide before is still under way: it goes on, and the way in on top of it
     {
         Run r;
@@ -1045,6 +1161,155 @@ int main() {
             jolt = std::max(jolt, std::fabs(now - pace)), pace = now, was = r.lens;
         }
         CHECK(jolt < 16 && r.lens == 60 && !r.changed, "the lens as well: it goes at 60 degrees a second and never changes by more than %.1f a frame", double(jolt));
+    }
+
+    // ---- he looks behind, where the game itself cuts there and back (the views from inside, an aircraft). His word, Jan 1,
+    // 2:41 PM: "the reverse camera is too aggressive of a switch. It needs to be smoother. And then once you're done holding
+    // R3, it should instantly come back and recenter smoothly."
+    {
+        constexpr float out = 0.96f, back = 0.82f;
+        struct Said {
+            float spin = 0, pace = 0, whole = 0, half = 0, right = 0, off = 0, hop = 0, first = 0, tilt = 0;
+            bool sound = true;
+        };
+        // LATE frames after the button the game's view changes; he holds it for HOLDS seconds. ROUND: it is an aircraft's
+        // camera, this far off; 0: his eyes, looking DOWN radians down. It goes 40 m/s and turns at TURN radians a second.
+        const auto look = [&](float holds, float round, float down, float turn, int late, float fps, Said* let, float hopped = 0) {
+            const float d = 1 / fps;
+            Run r;
+            Even e;
+            Said n;
+            r.seconds = 0.55f;
+            float heading = 0.4f;
+            Vec place;
+            const auto cam = [&](bool behind_) {
+                if (round > 0) return behind(place, round, 0.25f * round, heading + (behind_ ? kPi : 0.f));
+                Cam c;
+                c.at = place + Vec{0, 0, 1.2f}, c.yaw = heading + (behind_ ? kPi : 0.f), c.pitch = -down;
+                return c;
+            };
+            const auto go = [&] { heading += turn * d, place = place + Vec{std::cos(heading), std::sin(heading), 0} * (40 * d); };
+            const int pressed = 40, released = pressed + int(holds * fps), all = released + int(3 * fps);
+            bool was = false, done = false;
+            float since = 0, from = 0;
+            for (int i = 0; i < all; i++) {
+                go();
+                const bool held = i >= pressed && i < released, is = i >= pressed + late && i < released + late;
+                const float ago = float(i < released ? i - pressed : i - released) * d;
+                r.flip = i >= pressed && ago < 0.4f ? (held ? out : back) : 0.f, r.side = held ? 1.f : -1.f;
+                Cam c = cam(is);
+                if (is != was && hopped != 0) c.yaw += hopped;
+                const Vec f0 = r.forward, r0 = r.out;
+                r.frame(c, d, NONE);
+                n.sound = n.sound && r.sound();
+                if (i > 2) e.see(r, d);
+                if (is != was) from = degrees(f0, c.forward()), since = 0, done = false, n.first = degrees(f0, r.forward), n.hop = length(r.out - r0 - Vec{std::cos(heading), std::sin(heading), 0} * (40 * d));
+                was = is, since += d;
+                Said& to = i >= released && let ? *let : n;
+                const float off = degrees(r.forward, c.forward());
+                if (i >= pressed && !done && off < 0.05f * from) done = true, to.whole = since;
+                if (i >= pressed) {
+                    to.spin = std::max(to.spin, degrees(f0, r.forward) / d);
+                    to.right = std::max(to.right, -dot(r.forward, cam(false).right() * -1.f));
+                    if (round > 0) to.off = std::max(to.off, std::fabs(length(r.out - place) - length(c.at - place))), to.tilt = std::max(to.tilt, degrees(r.forward, place - r.out));
+                }
+            }
+            n.pace = e.twist * 57.29578f, n.half = e.jolt;
+            n.sound = n.sound && !r.changed && length(r.out - cam(false).at) == 0;
+            return n;
+        };
+        for (const float down : {0.f, 0.15f, -0.2f}) {
+            Said let;
+            const Said n = look(2, 0, down, 0, 1, 60, &let);
+            CHECK(n.sound && n.whole > 0.6f && n.whole < 1 && n.spin < 320 && n.first < 1.5f && n.pace < 40,
+                  "from his seat, looking %.0f degrees down: the picture turns round in %.2f s, %.0f degrees a second at the most, %.1f degrees on its first frame, its pace never changes by more than %.0f a frame", double(down * 57.3f), double(n.whole), double(n.spin), double(n.first), double(n.pace));
+            CHECK(let.whole < n.whole && let.spin < 380, "let go of: ahead again in %.2f s, %.0f degrees a second at the most", double(let.whole), double(let.spin));
+            CHECK(n.right > 0.95f && let.right > 0.95f, "there over the right shoulder (%.2f), and back the same way (%.2f)", double(n.right), double(let.right));
+        }
+        for (const float off : {6.f, 14.f, 24.f, 38.f}) {
+            Said let;
+            const Said n = look(2, off, 0, 0, 1, 50, &let);
+            CHECK(n.sound && std::max(n.off, let.off) < 0.02f * off && std::max(n.tilt, let.tilt) < 2 && std::max(n.spin, let.spin) < 380 && n.whole > 0.6f && let.whole < n.whole,
+                  "round an aircraft, %.0f m off: in %.2f and back in %.2f s, never more than %.2f m further or nearer, nor looking %.1f degrees past it", double(off), double(n.whole), double(let.whole), double(std::max(n.off, let.off)), double(std::max(n.tilt, let.tilt)));
+        }
+        // in a turn, with the game's view late or its first frame off, at any frame rate, let go of at any moment
+        float spin = 0, pace = 0, tilt = 0, slow = 0;
+        int bad = 0, n = 0;
+        for (const float round : {0.f, 14.f})
+            for (const float fps : {30.f, 60.f, 144.f})
+                for (const float turn : {-0.9f, 0.f, 0.9f})
+                    for (const int late : {0, 2, 5})
+                        for (const float holds : {0.15f, 0.3f, 0.5f, 0.8f, 1.5f}) {
+                            Said let;
+                            const Said s = look(holds, round, 0.1f, turn, late, fps, &let, round > 0 ? 0.f : n % 2 ? 0.1f : -0.1f);
+                            spin = std::max({spin, s.spin, let.spin}), pace = std::max(pace, s.pace * fps / 60), tilt = std::max({tilt, s.tilt, let.tilt});
+                            slow = std::max({slow, s.whole, let.whole});
+                            if (!s.sound || s.pace * fps > 60 * 60) bad++;
+                            n++;
+                        }
+        CHECK(!bad && spin < 480 && slow < 1.2f && tilt < 8, "%d looks behind, held for 0.15 to 1.5 s in turns both ways at 30 to 144 frames a second: %.0f degrees a second at the most, its pace changes by %.0f a frame, %.2f s at the longest, %.1f degrees past the aircraft", n, double(spin), double(pace), double(slow), double(tilt));
+        // (its first frame looks 6 degrees elsewhere than its second: still the one turn, over the same shoulder)
+        for (const float elsewhere : {0.1f, -0.1f}) {
+            Said let;
+            const Said n = look(2, 0, 0.05f, 0, 1, 50, &let, elsewhere);
+            CHECK(n.sound && n.right > 0.95f && let.right > 0.95f && n.whole < 1 && let.whole < 0.9f && n.spin < 340 && n.pace < 60,
+                  "its first frame is 6 degrees off: over the right shoulder in %.2f s all the same, and back in %.2f (%.0f degrees a second at the most)",
+                  double(n.whole), double(let.whole), double(std::max(n.spin, let.spin)));
+        }
+        // Should the game swing there by itself: in a tenth of a second or a few frames it is a cut like any other; in more it
+        // is the game's own look behind, and stays as the game has it, to the last bit.
+        for (const float round : {0.f, 14.f})
+            for (const float fps : {30.f, 47.f, 60.f, 120.f}) {
+                float pace = 0, jolt = 0, tilt = 0;
+                int touched = 0;
+                for (const float takes : {2.f, 3.f, 0.07f, 0.2f, 0.3f, 0.5f, 1.f})  // (over 1: frames)
+                    for (const float way : {1.f, -1.f}) {
+                        const float d = 1 / fps, lasts = takes > 1 ? takes * d : takes;
+                        const bool own = takes <= 1 && takes >= 0.2f;
+                        if (takes == 0.2f && fps < 40) continue;  // (six frames: some of both)
+                        Run r;
+                        Even e;
+                        const Vec him{0, 0, 1};
+                        for (int i = 0; i < int(5 * fps); i++) {
+                            // (from a second in on he looks behind, for two seconds)
+                            const float t = float(i + 1) * d - 1, u = std::clamp((t < 2 ? t : t - 2) / lasts, 0.f, 1.f);
+                            const float s = takes > 1 ? std::round(u * takes) / takes : u * u * (3 - 2 * u);
+                            const float yaw = way * kPi * (t < 2 ? s : 1 - s);
+                            Cam c;
+                            if (round > 0) c = behind(him, round, 2, yaw);
+                            else c.yaw = yaw, c.pitch = -0.05f, c.at = him;
+                            const float ago = t < 2 ? t : t - 2;
+                            r.flip = t >= 0 && ago < 0.4f ? (t < 2 ? out : back) : 0.f, r.side = t < 2 ? 1.f : -1.f, r.seconds = 0.55f;
+                            r.frame(c, d, NONE);
+                            if (own) touched += r.changed;
+                            else e.see(r, d);
+                            if (round > 0 && !own) tilt = std::max(tilt, degrees(r.forward, him - r.out));
+                        }
+                        pace = std::max(pace, e.twist * 57.3f * fps / 60), jolt = std::max(jolt, e.jolt * fps / 60);
+                    }
+                CHECK(touched == 0 && pace < 80 && jolt < 12 && tilt < 3,
+                      "the game swings there by itself at %.0f frames a second, %s: slowly, and it is left alone; in a tenth of a second or less, and it is glided (%.0f degrees a second a frame, %.0f m/s)",
+                      double(fps), round > 0 ? "round an aircraft" : "from the seat", double(pace), double(jolt));
+            }
+        // without the plugin's word it is a scene's, and there at once
+        {
+            Run r;
+            Cam a, b;
+            b.yaw = kPi;
+            for (int i = 0; i < 30; i++) r.frame(a, dt, NONE);
+            r.frame(b, dt, EVEN);
+            CHECK(!r.changed && degrees(r.forward, b.forward()) < 0.1f, "the other way all of a sudden, and nobody said he looks behind: there at once");
+        }
+        // a view he looks behind to that is no view of the same thing, and far off: a cut
+        {
+            Run r;
+            Cam a, b;
+            r.flip = out;
+            b.yaw = kPi, b.at = {0, 70, 0};
+            for (int i = 0; i < 30; i++) r.frame(a, dt, NONE);
+            r.frame(b, dt, EVEN);
+            CHECK(!r.changed, "70 m aside as he looks behind: a cut");
+        }
     }
 
     printf("%s: %d passed, %d failed\n", g_failed ? "FAIL" : "PASS", g_passed, g_failed);
