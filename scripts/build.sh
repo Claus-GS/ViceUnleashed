@@ -39,7 +39,12 @@ if [ "$LINT" = 1 ]; then
   luacheck . --no-color --quiet
 fi
 echo "== Lua tests"
-"$LUA" tools/test.lua | tail -n 1  # pipefail: a failed test stops the build
+mkdir -p build
+# (each file by itself, as many at once as there are cores; a failed test stops the build)
+ls tests/test_*.lua | xargs -P "$(nproc)" -I{} sh -c 'out=$(mktemp); "$1" tools/test.lua "$2" > "$out" 2>&1 && s=0 || s=1
+  [ $s = 0 ] && tail -n 1 "$out" || { echo "$2"; grep -A4 "^FAIL" "$out" || cat "$out"; }; rm -f "$out"; exit $s' _ "$LUA" {} > build/lua-tests.txt ||
+  { cat build/lua-tests.txt; exit 1; }
+awk '{n += $2} END {print "PASS: " n " passed, 0 failed"}' build/lua-tests.txt
 echo "== plugin hook test"
 mkdir -p build
 g++ -std=c++17 -O2 -Wall -Wextra -Wno-unused-function -I plugin/test plugin/test/hook_test.cpp -o build/hook_test

@@ -2685,6 +2685,8 @@ void aimTick(ULONGLONG now) {
         if (active > 0x10000 && peek(a.atCam, reinterpret_cast<void*>(active), &table, 8)) a.other = table;
         return;
     }
+    // (only against a look of this very moment: an old one would say how far he has turned since)
+    if (now - g_outAt.load(std::memory_order_relaxed) > 50) return;
     Pose shown;
     if (!peek(a.atFrame, reinterpret_cast<uint8_t*>(director) + kDirectorFrame, &shown, sizeof(shown)) || !sound(shown)) return;
     const float yaw = g_outYaw.load(std::memory_order_relaxed), up = g_outUp.load(std::memory_order_relaxed);
