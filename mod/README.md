@@ -5,8 +5,8 @@ camera and the in-car view of Vice Shift, the wheelies, the bunny hop and the ki
 championship and the pace notes of Vice Rally, and the air camera of Vice Flight. One menu, one plugin, and no part gets
 in another's way.
 
-This is version 1.7.0. It passes its offline tests; its motorboats have not been run in the game yet. The better airboat has only been driven in the game a few times, and what
-is new in 1.6.1, the triggers' speed in an automatic wheelie, has not been ridden yet.
+This is version 1.7.0. It passes its offline tests, and its cameras, motorboats, airboat, automatic wheelies and helicopter
+stunts have been driven in the game.
 
 ## What you need
 

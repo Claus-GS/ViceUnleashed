@@ -39,6 +39,10 @@
 #ifndef VF_EVENTS
 #define VF_EVENTS "viceflight:"
 #endif
+// (and what the log calls it: a mod without an air camera has this file for the glide between its views)
+#ifndef VF_WHAT
+#define VF_WHAT "the air camera"
+#endif
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -953,7 +957,7 @@ const char* hookFrame() {
         return g_hookWhy = "ViceHook is too old for the air camera";
     char said[128];
     if (!knownBuild(said, sizeof(said))) {
-        log("the air camera is known in game build 1.0.2.1 only; ViceHook says this one is %s", said);
+        log(VF_WHAT " is known in game build 1.0.2.1 only; ViceHook says this one is %s", said);
         return g_hookWhy = "this game build isn't 1.0.2.1, the one the air camera is known in";
     }
     auto* base = static_cast<uint8_t*>(pGameBase());
@@ -963,14 +967,14 @@ const char* hookFrame() {
         !pMemRead(base + kManagerCall - 8, lead, sizeof(lead)))
         return g_hookWhy = "the game's camera can't be read";
     if (memcmp(lead, kManagerLead, 8) != 0 || lead[8] != 0xE8) {
-        log("the air camera can't be used: the camera manager isn't as game build 1.0.2.1 has it (%02X %02X .. %02X)",
+        log(VF_WHAT " can't be used: the camera manager isn't as game build 1.0.2.1 has it (%02X %02X .. %02X)",
             lead[0], lead[1], lead[8]);
         return g_hookWhy = "the game's camera manager isn't as build 1.0.2.1 has it";
     }
     for (const uintptr_t rva : {kViewState, kGuidToVehicle}) {
         uint8_t b = 0;
         if (!pMemRead(base + rva, &b, 1) || b == 0xCC || b == 0x00) {
-            log("the air camera can't be used: no function at +0x%llX", static_cast<unsigned long long>(rva));
+            log(VF_WHAT " can't be used: no function at +0x%llX", static_cast<unsigned long long>(rva));
             return g_hookWhy = "a function the air camera needs isn't where build 1.0.2.1 has it";
         }
     }
@@ -983,26 +987,26 @@ const char* hookFrame() {
     // this same call led through itself. Ours goes before it and passes the frame on, so both work.
     const bool led = toRva >= kImageSize, jump = head[0] == 0xE9 || (head[0] == 0xFF && head[1] == 0x25);
     if (!led && toRva != kHandOff) {
-        log("the air camera can't be used: the camera manager's call goes to +0x%llX, not to the hand-off",
+        log(VF_WHAT " can't be used: the camera manager's call goes to +0x%llX, not to the hand-off",
             static_cast<unsigned long long>(toRva));
         return g_hookWhy = "the game's camera manager isn't as build 1.0.2.1 has it";
     }
     if (!jump && memcmp(head, kHandOffHead, sizeof(head)) != 0) {
-        log("the air camera can't be used: the game's hand-off isn't as build 1.0.2.1 has it (%02X %02X %02X %02X %02X)",
+        log(VF_WHAT " can't be used: the game's hand-off isn't as build 1.0.2.1 has it (%02X %02X %02X %02X %02X)",
             head[0], head[1], head[2], head[3], head[4]);
         return g_hookWhy = "the game's camera hand-off isn't as build 1.0.2.1 has it";
     }
     if (!g_thunk) {
         uint8_t* const pages = pagesNear(call);
         if (!pages) {
-            log("the air camera can't be used: no free memory within 2 GB of the game's camera manager");
+            log(VF_WHAT " can't be used: no free memory within 2 GB of the game's camera manager");
             return g_hookWhy = "no memory near the game for the air camera";
         }
         frameThunk(pages);
         DWORD was;
         if (!VirtualProtect(pages, kCellAt, PAGE_EXECUTE_READ, &was)) {
             VirtualFree(pages, 0, MEM_RELEASE);
-            log("the air camera can't be used: Windows won't let its code run");
+            log(VF_WHAT " can't be used: Windows won't let its code run");
             return g_hookWhy = "Windows won't let the air camera's code run";
         }
         FlushInstructionCache(GetCurrentProcess(), pages, kCellAt);
@@ -1014,11 +1018,11 @@ const char* hookFrame() {
     rel = static_cast<int32_t>(g_thunk - (call + 5));
     memcpy(g_callNow + 1, &rel, 4);
     if (!swapCall(call, g_callWas, g_callNow)) {
-        log("the air camera can't be used: the camera manager's call can't be changed");
+        log(VF_WHAT " can't be used: the camera manager's call can't be changed");
         return g_hookWhy = "the game's code can't be changed";
     }
     g_hookIn = true;
-    log("the air camera is ready (%s)%s", said,
+    log(VF_WHAT " is ready (%s)%s", said,
         led || jump ? "; another mod's hook on the game's camera goes on after it" : "");
     return nullptr;
 }
@@ -1560,7 +1564,7 @@ void scriptMain() {
     pSubscribe(g_module, VF_EVENTS "hello", onHello, nullptr);
     if (pUnloadHandlerRegister) pUnloadHandlerRegister(g_module, onUnload);
     const uint32_t hv = pHookVersion ? pHookVersion() : 0;
-    log("the air camera is loaded (%s, under ViceHook %u.%u.%u)", MG_VERSION_STR, static_cast<unsigned>((hv >> 16) & 0xFF),
+    log(VF_WHAT " is loaded (%s, under ViceHook %u.%u.%u)", MG_VERSION_STR, static_cast<unsigned>((hv >> 16) & 0xFF),
         static_cast<unsigned>((hv >> 8) & 0xFF), static_cast<unsigned>(hv & 0xFF));
     sayHello();
     for (;;) pWait(scriptTick(GetTickCount64()));

@@ -372,14 +372,14 @@ the mod's buttons from the game, and places the drift camera and the in-car view
 - **Story mode only.**
 - **The engine sound is still the game's**, and so are its own gear changes underneath. The engine note doesn't follow
   your gear.
-- **The drift camera and the in-car view are for cars**, and work in game build 1.0.2.1 only. You can't aim from the car
-  while the drift camera is on.
+- **The drift camera and the in-car view are for cars**, and work in game build 1.0.2.1 only. With **Clutch** on,
+  L1 is the clutch and a gun is put away as you drive; with it off you can aim in every view.
 - **Avoid walls looks along the line to the camera**, and along the line to where the camera will be an eighth of a
   second on. The camera stays out of walls, roofs, the ground and big things between you and it, and off a wall right
   beside it. Lamp posts, signs and people pass through the picture on purpose, so the camera doesn't jump at each one.
-  A view that glides into the next isn't checked on its way. Needs ViceHook 0.32 or newer. It has not been seen in the
-  game yet. If it comes in for bushes, stays too close to a wall, comes in too early or moves too slowly,
-  `cam_walls_tune` in `config.lua` changes that while the game runs.
+  A view that glides into the next isn't checked on its way. Needs ViceHook 0.32 or newer. If it comes in for
+  bushes, stays too close to a wall, comes in too early or moves too slowly, `cam_walls_tune` in `config.lua` changes
+  that while the game runs.
 - **Drag wheelies suit rear-wheel drive cars.** With the front up, front wheels pull nothing. They rest in a rally stage.
 - **The kickstart asks every time you get on**, also on a bike you left running a moment ago.
 - **Don't run it beside** Vice Shift or Vice Wheelie.
