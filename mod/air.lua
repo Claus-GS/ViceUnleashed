@@ -35,6 +35,20 @@ local A = flight.start({
   kept = kept, keep = keep,
   note = C.note, seat = C.seat,
   aside = C.phoneOpen,  -- (with the phone out every camera is the game's own, as in a car)
+  -- a weapon in the hand, and is it fired? (The aircraft's own guns are none: there has to be a thing in the hand, or
+  -- the game's word that it isn't put away.)
+  gun = function()
+    if not (C.aimMay and C.aimMay()) then return nil end
+    local me = C.seat()
+    if not me then return nil end
+    local out, _, _, holstered, thing = C.weapon(me)
+    if not (out and (thing or holstered == false)) then return nil end
+    return true, C.try("PED::IS_PED_SHOOTING", me) == true or nil
+  end,
+  aim = function(mode, sx, sy, top, air, high)
+    if C.aimSay then C.aimSay(mode, sx, mode and cfg.cam_look_invert and -sy or sy, top, air, high) end
+  end,
+  topOf = function(car) return C.topOf and C.topOf(car) end,
   stunting = function() return C.stunting ~= nil and C.stunting() end,  -- (stunts.lua's)
 })
 

@@ -298,3 +298,30 @@ test("1.5.0 begins a plane's picture anew, once, with the camera on; the rest th
   fake.reload() P.at = 1
   P.fly("lazer") eq(P.set[2].look, 2, "set after that: kept")
 end)
+
+test("a weapon out behind an aircraft: the air camera lets go, and the right stick is the plugin's to aim with", function()
+  local P = world()
+  fake.event("viceunleashed:plugin", (C.PLUGIN:gsub("}$", ',"orbit":true,"aim":true}')))
+  local held, thing = 0xAAAA, false
+  fake.natives["WEAPON::_GET_DEFAULT_UNARMED_WEAPON_HASH"] = function() return 0xAAAA end
+  fake.natives["WEAPON::_GET_PED_CURRENT_HELD_WEAPON"] = function() return held end
+  fake.natives["WEAPON::_IS_PED_CURRENT_WEAPON_HOLSTERED"] = function() return true end
+  fake.natives["WEAPON::GET_CURRENT_PED_WEAPON_ENTITY_INDEX"] = function() return thing and 7 or 0 end
+  local function aim()
+    for i = #fake.emitted, 1, -1 do
+      if fake.emitted[i].name == "viceunleashed:aim" then return fake.mod_vh.json.decode(fake.emitted[i].json) end
+    end
+  end
+  P.fly("maverick")
+  eq(P.state.on, 1) eq(aim(), nil)
+  held = 0x1234
+  P.w.step(30, 0)
+  eq(P.state.on, 1, "the aircraft's own gun is no weapon in the hand") eq(aim(), nil)
+  thing = true
+  fake.pad_state.rx = 0.5
+  P.w.step(30, 0)
+  eq(P.state.on, 0, "the air camera lets go") eq(aim().orb, 2) eq(aim().sx, 0.5) eq(aim().air, 1) eq(aim().high, 120)
+  held, thing = 0xAAAA, false
+  P.w.step(30, 0)
+  eq(P.state.on, 1) eq(aim().orb, 0)
+end)

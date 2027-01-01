@@ -725,6 +725,84 @@ static void inCarTests() {
         run(1, 14, 0, 0);
     }
 
+    // a weapon out in the views from inside (aimInside)
+    {
+        const auto looksUp = [] { return std::asin(double(camPose().forward.z)) * 57.29578; };
+        const auto from = [] {  // the camera from the car: ahead, to the right, up
+            const Pose c = camPose(), b = carPose();
+            const neckfx::Vec v{c.at.x - b.at.x + 32.f * (c.at.sx - b.at.sx), c.at.y - b.at.y + 32.f * (c.at.sy - b.at.sy), c.at.z - b.at.z};
+            return neckfx::Vec{neckfx::dot(v, b.forward.vec()), neckfx::dot(v, b.right.vec()), v.z};
+        };
+        for (int which = 0; which < 5; which++) {  // (4: the rider's, on a bike)
+            const int view = which % 4;
+            char json[160], what[160];
+            snprintf(json, sizeof json, "{\"in\":1,\"look\":1,\"view\":%d,\"slide\":0.6,\"inertia\":1,\"bow\":3,\"rider\":%d}", view, which == 4);
+            neck(json), d.off = 0;
+            put(kGameMs, d.ms);
+            run(2, 14, 0, 0);
+            const Pose seat = camPose();
+            const neckfx::Vec rest = from();
+            double jolt = 0, hop = 0;
+            // (the game's own view goes round under the same stick, as far as it lets it, and comes back by itself later)
+            const auto aim = [&](const char* more, double secs, double v, double turn, double stick = 0) {
+                for (double t = 0; t < secs; t += 1 / 60.0) {
+                    const Pose was = camPose();
+                    const neckfx::Vec at = from();
+                    d.off = std::clamp(d.off + stick * 2, -120.0, 120.0);
+                    if (stick != 0) g_cam[kLookedAt + 4] = 1;
+                    else g_cam[kLookedAt + 4] = 0, d.off -= std::clamp(d.off, -1.5, 1.5);
+                    if (more) {
+                        char word[128];
+                        snprintf(word, sizeof word, "{\"top\":0.75%s}", more);
+                        onAim("viceunleashed:aim", word, nullptr);
+                    }
+                    d.frame(v, 0, turn), finalize();
+                    jolt = std::max(jolt, std::acos(std::min(1.0, double(neckfx::dot(was.forward.vec(), camPose().forward.vec())))) * 57.29578);
+                    const neckfx::Vec m = from() + at * -1.f;
+                    hop = std::max(hop, double(std::sqrt(neckfx::dot(m, m))));
+                }
+            };
+            const auto check = [&](bool good, const char* says) { snprintf(what, sizeof what, "a weapon out, view %d: %s", which, says); CHECK(good, what); };
+            aim(",\"orb\":2", 1, 14, 0);
+            check(std::fabs(turned()) < 0.1, "the stick alone: on the nose still");
+            aim(",\"orb\":2,\"sx\":1", 1.5, 14, 0, 1);
+            check(turned() > 60, "the stick to the right: it turns right");
+            aim(",\"orb\":2,\"sx\":1", 1.2, 0, 0, 1);
+            check(std::fabs(turned()) > 150 || turned() < 0, "and all the way round");
+            for (int i = 0; i < 300 && std::fabs(turned()) < 165; i++) aim(",\"orb\":2,\"sx\":1", 1 / 60.0, 0, 0, 1);
+            const neckfx::Vec back = from();
+            if (view) check(back.z > 0.9f && std::fabs(back.x) < 1.2f, "looking back: from over the roof");
+            else check(std::fabs(back.x - rest.x) < 0.1f && std::fabs(back.z - rest.z) < 0.1f, "looking back: the eyes stay where they are");
+            aim(",\"orb\":2,\"sy\":1", 2, 0, 0);
+            check(std::fabs(looksUp() - 35) < 0.3, "up to its end");
+            aim(",\"orb\":3", 0.3, 14, 60);
+            const Pose held = camPose();
+            aim(",\"orb\":3", 2, 14, 60);
+            check(neckfx::dot(held.forward.vec(), camPose().forward.vec()) > 0.99999f, "firing while the car turns: the aim stands still");
+            onAim("viceunleashed:aim", "{\"orb\":0}", nullptr);
+            aim(nullptr, 6, view & 1 ? 0 : 14, 0);
+            check(std::fabs(turned()) < 0.1 && std::fabs(looksUp()) < 0.1 && !g_inAim.in, "away: the view as it was");
+            const neckfx::Vec now = from() + rest * -1.f;
+            check(std::sqrt(neckfx::dot(now, now)) < 0.01f && g_inAim.nose == 0, "and where it was");
+            check(jolt < 4.5 && hop < (view > 1 ? 0.2 : 0.12), "no frame jumps on the way");
+            printf("     view %d: the most in one frame %.2f degrees, %.3f m\n", which, jolt, hop);
+            (void)seat;
+        }
+        // he looks round as he takes it out, and the seat's view begins there
+        neck("{\"in\":1,\"look\":1,\"view\":0}");
+        run(1, 14, 0, 0);
+        g_cam[kLookedAt + 4] = 1, d.off = 70;
+        run(1, 14, 0, 0);
+        for (int i = 0; i < 60; i++) onAim("viceunleashed:aim", "{\"orb\":2}", nullptr), d.frame(14, 0, 0), finalize();
+        CHECK(std::fabs(turned() - 70) < 1, "taken out while he looks aside: the view stays there");
+        g_cam[kLookedAt + 4] = 0, d.off = 0;
+        onAim("viceunleashed:aim", "{\"orb\":0}", nullptr);
+        run(5, 14, 0, 0);
+        neck("{\"in\":1,\"look\":1}");
+        run(1, 14, 0, 0);
+        before = camPose();
+    }
+
     // the head by inertia (neckfx.h): what the mod says reaches it
     {
         const auto bend = [&](const char* json) { return neck(json), run(8, 18, 0, 25), turned(); };  // (0.436 rad/s to the right)
@@ -2410,6 +2488,48 @@ static void chaseTests() {
             rule(0, 0, ",\"orb\":9,\"sx\":7,\"oyaw\":1e9,\"ozoom\":0,\"owait\":2");
             CHECK(g_chaseView.orbit == orbitfx::AIM && g_chaseView.sx == 1 && g_chaseView.orb.yaw == 500 && g_chaseView.orb.zoom == 0.4f &&
                   g_chaseView.orb.wait == 2 && g_chaseView.orb.pitch == orbitfx::Tune().pitch, "its words are held to what makes sense");
+            settle(0);
+        }
+        {   // a weapon out behind an aircraft (aimAir): the game's own follow camera, turned
+            constexpr double kPi = 3.14159265358979323846;
+            g_chaser = Chaser(), chase("{\"on\":0}"), g_chaseCar.store(nullptr), d.ms += 2000;
+            const auto looks = [&] { const Pose p = followPose(); return std::atan2(double(p.forward.y), double(p.forward.x)); };
+            double jolt = 0;
+            const auto fly = [&](const char* more, int n, double v, double turn = 0, double high = 100) {
+                for (int i = 0; i < n; i++) {
+                    const Pose was = followPose();
+                    char word[200];
+                    snprintf(word, sizeof word, "{\"air\":1,\"top\":1.5,\"high\":%g%s}", high, more ? more : ",\"orb\":0");
+                    if (more || i == 0) onAim("viceunleashed:aim", word, nullptr);
+                    d.frame(v, 0, turn), gameFollow(d);
+                    g_testNow += 16, chaseTick(car, true, g_testNow), airAimTick(car, true, g_testNow), aimTick(g_testNow);
+                    finalizeAt(kFollowCallA);
+                    jolt = std::max(jolt, std::acos(std::min(1.0, double(neckfx::dot(was.forward.vec(), followPose().forward.vec())))) * kRad);
+                }
+            };
+            fly(nullptr, 5, 40);
+            Pose own = followPose();
+            gameFollow(d);
+            CHECK(same(own, followPose()), "flying, no weapon: the game's camera to the last bit");
+            jolt = 0;
+            fly(",\"orb\":2", 120, 40);
+            CHECK(std::fabs(std::remainder(looks() - noseYaw(d), 2 * kPi)) < 0.01 && fromCar().z > 2, "a weapon out: over the aircraft, along its nose");
+            fly(",\"orb\":2,\"sx\":1", 120, 40);
+            CHECK(std::remainder(looks() - noseYaw(d), 2 * kPi) < -1.5 || std::remainder(looks() - noseYaw(d), 2 * kPi) > 0, "the stick: round it");
+            fly(",\"orb\":3", 20, 40, 30);
+            const double aimed = looks();
+            fly(",\"orb\":3", 120, 40, 30);
+            CHECK(std::fabs(std::remainder(looks() - aimed, 2 * kPi)) * kRad < 0.1, "firing in a turn: the aim stands still");
+            fly(",\"orb\":2,\"sy\":1", 200, 0, 0, 2);
+            CHECK(fromCar().z > -0.81f, "low over the ground: the camera stays over it");
+            fly(nullptr, 300, 0);
+            own = followPose();
+            gameFollow(d);
+            CHECK(same(own, followPose()) && !g_airAim.in, "away: the game's own again to the last bit");
+            CHECK(jolt < 5, "no frame jumps");
+            printf("     behind an aircraft: the most in one frame %.2f degrees\n", jolt);
+            onAim("viceunleashed:aim", "{\"orb\":0}", nullptr), g_airCar.store(nullptr);
+            g_chaser = Chaser();
             settle(0);
         }
         // the game paused: its clock stands, the view stays

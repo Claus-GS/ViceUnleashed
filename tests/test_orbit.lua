@@ -177,3 +177,66 @@ test("a number without an end in cam_orbit_tune is passed over", function()
   local w = start({drift_cam = true, cam_orbit_tune = "{yaw = 1/0}"})
   ok(w.camOn()) eq(w.st.chaseWhole.oyaw, 170)
 end)
+
+-- ---- the views from inside, and aircraft ("make this change to all the other cameras for every other vehicle")
+
+local AIM = NEW:gsub("}$", ',"aim":true,"inside":true,"bow":true}')
+local function aims()  -- the words for a view from inside, or an aircraft, since the test began
+  local t = {}
+  for _, e in ipairs(fake.emitted) do
+    if e.name == "viceunleashed:aim" then t[#t + 1] = fake.mod_vh.json.decode(e.json) end
+  end
+  return t
+end
+local function inside(w, n)
+  for i = 1, n do
+    if i % 12 == 1 then fake.event("viceunleashed:view", '{"ok":true,"first":true}') end
+    w.step(1, 0.6)
+  end
+end
+
+test("a weapon out on the hood, at the bumper and in the seat: the right stick aims there", function()
+  for view = 1, 3 do
+    fake.reset()
+    local w, gun = start({cam_inside = true, drift_cam = false, neck_view = view, clutch = false}, AIM)
+    inside(w, 60)
+    eq(#aims(), 0, "no weapon: nothing is said")
+    gun.held = 0x1234
+    fake.pad_state.rx, fake.pad_state.ry = -0.5, 0.25
+    inside(w, 30)
+    local a = aims()[#aims()]
+    eq(a.orb, 2) eq(a.sx, -0.5) eq(a.sy, 0.25) eq(a.air, nil) eq(a.ogunyaw, 75)
+    eq(gun.sets, 0, "not put away")
+    fake.pad_state.rb = true
+    inside(w, 5)
+    eq(aims()[#aims()].orb, 3, "he fires")
+    fake.pad_state.rb = false
+    gun.held = gun.bare
+    inside(w, 30)
+    local n = #aims()
+    eq(aims()[n].orb, 0, "away")
+    inside(w, 30)
+    eq(#aims(), n, "said once")
+  end
+end)
+
+test("first person on a bike, in a boat's seat and on its bow too; not with L1 the clutch, nor with an older plugin", function()
+  local function out(config, plugin, bike)
+    fake.reset()
+    local w, gun = start(config, plugin, nil, bike)
+    gun.held = 0x1234
+    inside(w, 60)
+    return #aims() > 0 and aims()[#aims()].orb
+  end
+  eq(out({bike_view = 3, clutch = false}, AIM, true), 2)
+  eq(out({cam_inside = true, drift_cam = false, clutch = true}, AIM), false)
+  eq(out({cam_inside = true, drift_cam = false, clutch = false}, NEW), false)
+end)
+
+test("from the hood back to the drift camera with the weapon out: the drift camera has it", function()
+  local w, gun = start({cam_inside = true, drift_cam = false, neck_view = 3, clutch = false, key_view = '"F9"'}, AIM)
+  gun.held = 0x1234
+  inside(w, 60)
+  for _ = 1, 2 do fake.press("F9") w.step(60, 1) end  -- (the bumper's view, the game's own, the drift camera)
+  eq(aims()[#aims()].orb, 0) ok(w.camOn()) eq(sent(w).orb, 2)
+end)

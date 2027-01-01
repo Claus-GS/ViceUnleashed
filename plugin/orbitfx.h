@@ -44,6 +44,7 @@ struct In {
     float yaw = 0, pitch = 0;     // where the view looks without the player's look
     float sx = 0, sy = 0;         // the right stick, -1 to 1: right, up
     Mode mode = OFF;
+    bool over = false;            // the stick isn't his for this view any more: back at once, moving or not
     float speed = 0;              // the vehicle's, metres a second
     float low = -0.9f, high = 0.3f;  // the pitch the player may look at
     float carry = 0;              // how much of PITCH's change since the last frame his view goes along with (radians)
@@ -117,7 +118,7 @@ public:
             // back by itself only with the vehicle under way: from a crawl up to 10 m/s it waits up to twice as long
             const float slow = std::clamp((10 - in.speed) / 7, 0.f, 1.f);
             const bool due = in.speed > 3 && idle_ > (gun ? t.gunWait : t.wait) * (1 + slow);
-            if (in.mode == OFF || due) {
+            if (in.mode == OFF || in.over || due) {
                 held_ = false, just = true, backT_ = 0;
                 off_ = wrap(yaw_ - in.yaw), offUp_ = pitch_ - in.pitch;
                 offV_ = rate_ - turns, offUpV_ = rateUp_ - nods;

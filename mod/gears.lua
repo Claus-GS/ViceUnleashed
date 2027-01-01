@@ -204,6 +204,13 @@ HAND.FIT = {TAIL = 2.3, TAIL_MIN = 2.0, TAIL_MAX = 2.5,  -- metres from a usual 
   LOOK_MIN = 1.5, LOOK_MAX = 1.75,                       -- the root of its width times its height
   MOVING = 3,                                            -- m/s: the doors are shut by then
   LEAST = 0.85, MOST = 3}                                -- how many times nearer or further at most
+-- (an aircraft's top over its middle, metres, for flight.lua; nil: the game doesn't say)
+function C.topOf(car)
+  HAND.FIT.boxes = HAND.FIT.boxes or {vh.buffer(16), vh.buffer(16)}
+  local a, b = HAND.FIT.boxes[1], HAND.FIT.boxes[2]
+  local top = call("ENTITY::VI_GET_ENTITY_BOUNDING_BOX", car, a, b) and b:f32(8)
+  return top and top > 0 and top < 25 and top or nil
+end
 function HAND.fitMeasure(car)
   S.box, S.fit = nil, nil
   if not car or not (S.class == "car" or S.class == "boat") then return end
@@ -848,7 +855,7 @@ end
 -- L1 is the game's own unless it is the clutch (or another of the mod's buttons): the weapon comes out, goes away and
 -- is picked from the wheel as the game has it, with the drift camera up all the while. While he holds L1 to pick, the
 -- stick is the wheel's (unless he fires).
-HAND.ORBIT = {WHEEL_MS = 150, LOOK_MS = 200,
+HAND.ORBIT = {WHEEL_MS = 150, LOOK_MS = 200, word = {}, made = {},
   TUNE = {"yaw", "pitch", "curve", "gunyaw", "gunpitch", "guncurve", "boost", "boostin", "dead", "up", "down", "wait",
     "gunwait", "back", "lift", "level", "zoom"},
   BUILT = {yaw = 170, pitch = 95, gunyaw = 75, gunpitch = 45, boost = 65}}
@@ -856,10 +863,14 @@ function HAND.orbitOn() return C.pluginInfo ~= nil and C.pluginInfo.orbit == tru
 -- Is the weapon the player's to keep out with the drift camera up? (Not with L1 the clutch: he couldn't put it away.
 -- Nor without a pad: the mouse doesn't turn this camera.)
 function HAND.gunMay() return HAND.orbitOn() and not HAND.ours("lb") and C.pad() ~= nil end
+-- The views from inside have it too (claus, Jan 1, 2:53 AM: "make this change to all the other cameras for every other
+-- vehicle so the gun is available to use, because it's perfect"), with a plugin that can turn those (its "aim").
+function HAND.inAim() return HAND.IN.want == true and C.pluginInfo ~= nil and C.pluginInfo.aim == true end
 -- Is a weapon out, and is it being fired or aimed? Asked of the game five times a second.
 function HAND.gunTick(me, now, pad)
   local O = HAND.ORBIT
-  if not ((HAND.driftOn() or HAND.dragCam()) and HAND.gunMay()) or S.phoneAside then
+  local inside = HAND.inAim()
+  if not ((inside or HAND.driftOn() or HAND.dragCam()) and HAND.gunMay()) or S.phoneAside and not inside then
     if O.out then O.out, S.gunOut = nil, nil end
     O.at, O.lbAt, O.free = nil, nil, nil
     return
@@ -880,8 +891,9 @@ function HAND.gunTick(me, now, pad)
     O.out, S.gunOut = out or nil, out or nil
     if (O.said or 0) < 20 then
       O.said = (O.said or 0) + 1
-      vh.log(TAG .. (out and ": a weapon is out: the drift camera stays, and the right stick aims"
-        or ": the weapon is away: the drift camera is as before"))
+      local what = inside and "the view from inside" or "the drift camera"
+      vh.log(TAG .. (out and ": a weapon is out: " .. what .. " stays, and the right stick aims"
+        or ": the weapon is away: " .. what .. " is as before"))
     end
   end
   -- (for the log, a few times: what the game itself says of its aim while he fires, and where its camera looks. The
@@ -889,7 +901,8 @@ function HAND.gunTick(me, now, pad)
   if out and (O.fires or pad and pad.rb == true) and (O.told or 0) < 8 and now - (O.toldAt or -5000) >= 3000 then
     O.told, O.toldAt = (O.told or 0) + 1, now
     local rot = try("CAM::GET_GAMEPLAY_CAM_ROT", 2)
-    vh.log(string.format("%s: firing with the drift camera up: shooting %s, free aim %s, drive-by %s, the game's " ..
+    vh.log(string.format("%s: firing with " .. (inside and "the view from inside" or "the drift camera") ..
+      " up: shooting %s, free aim %s, drive-by %s, the game's " ..
       "aim camera %s; the game's camera looks %s, the drift camera %.1f up, %.1f round", TAG, tostring(O.fires),
       tostring(O.free), tostring(try("PED::IS_PED_DOING_DRIVEBY", me)), tostring(try("CAM::IS_AIM_CAM_ACTIVE")),
       type(rot) == "table" and string.format("%.1f up, %.1f round", rot.x or 0, rot.z or 0) or tostring(rot),
@@ -912,18 +925,42 @@ function HAND.orbitSay(pad, now, behind)
 end
 -- The numbers as the menu (Look speed, Aim speed) and config.lua (cam_orbit_tune) have them, into the word M
 function HAND.orbitTune(m)
-  local O = HAND.ORBIT
+  local O = HAND.ORBIT.made[m]  -- (by the word they are in)
+  if not O then
+    O = {}
+    HAND.ORBIT.made[m] = O
+  end
   local own = type(cfg.cam_orbit_tune) == "table" and cfg.cam_orbit_tune or {}
   if O.look == cfg.cam_look_speed and O.aim == cfg.cam_aim_speed and O.own == cfg.cam_orbit_tune then return end
   O.look, O.aim, O.own = cfg.cam_look_speed, cfg.cam_aim_speed, cfg.cam_orbit_tune
-  for i = 1, #O.TUNE do
-    local k = O.TUNE[i]
+  for i = 1, #HAND.ORBIT.TUNE do
+    local k = HAND.ORBIT.TUNE[i]
     local v = own[k]
-    if type(v) ~= "number" or v ~= v or math.abs(v) >= 1e6 then v = O.BUILT[k] end
+    if type(v) ~= "number" or v ~= v or math.abs(v) >= 1e6 then v = HAND.ORBIT.BUILT[k] end
     if v and (k == "yaw" or k == "pitch") then v = v * cfg.cam_look_speed
     elseif v and (k == "gunyaw" or k == "gunpitch" or k == "boost") then v = v * cfg.cam_aim_speed end
     m["o" .. k] = v
   end
+end
+-- The plugin is told of a weapon out in a view from inside, or behind an aircraft (AIR: flight.lua's, through
+-- C.aimSay), on every frame while it is, and once as it is away: the view goes back by itself then.
+function HAND.aimSay(mode, sx, sy, top, air, high)
+  local O = HAND.ORBIT
+  if not mode and not O.saying then return end
+  O.saying = mode and true or nil
+  local m = O.word
+  m.orb, m.sx, m.sy, m.air = mode or 0, mode and sx or 0, mode and sy or 0, air and 1 or nil
+  if mode then m.top, m.high = top, high end
+  HAND.orbitTune(m)
+  vh.emit(C.EV .. "aim", m)
+end
+C.aimSay = HAND.aimSay
+function C.aimMay() return C.pluginInfo ~= nil and C.pluginInfo.aim == true end
+function HAND.insideAim(me, now, pad)
+  HAND.gunTick(me, now, pad)
+  local mode, sx, sy
+  if HAND.ORBIT.out then sx, sy, mode = HAND.orbitSay(pad, now, false) end
+  HAND.aimSay(mode, sx, sy, HAND.camTop())
 end
 
 -- ---- the one camera ---------------------------------------------------------------------------------------------
@@ -3746,8 +3783,12 @@ local function tick(now, dt)
   elseif HAND.inside(now) then
     if S.one then camOff() end
     S.insideWas = true
+    HAND.insideAim(me, now, pad)
   else
-    if S.insideWas then S.insideWas, S.camWait = nil, nil end  -- the drift camera: straight back
+    if S.insideWas then  -- the drift camera: straight back
+      S.insideWas, S.camWait = nil, nil
+      HAND.aimSay(nil)
+    end
     if S.class ~= "boat" then rideTick() end
     HAND.gun(me, now, pad)
     if not S.gunHold or S.one then camTick(pos, fv, S.camDt or dt, pad, now) end

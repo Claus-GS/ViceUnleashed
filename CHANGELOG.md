@@ -22,6 +22,9 @@
   the wheel, and the drift camera stays. The view moves up over the roof, the right stick turns slower, and while you fire
   it stays where you aim. With the clutch on L1 is the clutch, and a gun left out is put away as before. **Camera, Swing and
   field of view** has **Look speed** and **Aim speed**.
+- **Guns in every other view too.** The same aim from the driver's seat, the hood, the bumper, first person on a bike, a
+  boat's seat and its bow, and behind an aircraft. The hood, bumper and bow cameras stay fixed to the nose until you push
+  the stick, and go up over the roof as you turn to aim behind you. Put the gun away and you have the view you had.
 - **Smooth switching.** From one view to the next the picture glides instead of cutting: between the game's own camera, the
   drift camera and the in-car views, the bike and boat cameras with the bow, the aircraft camera, and when you get out of
   what you drove. On the way into first person the camera moves in to your head first and then switches, so you never see
