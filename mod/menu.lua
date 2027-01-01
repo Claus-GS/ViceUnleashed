@@ -50,7 +50,8 @@ local UNIT = {shift_time = " s", cam_distance = " m", cam_height = " m", cam_fov
   bike_cam_distance = " m", bike_cam_height = " m", boat_cam_distance = " m", boat_cam_height = " m",
   boat_cam_steady = " %", boat_bow_height = " m", boat_bow_forward = " m",
   neck_bumper_height = " m", neck_bumper_forward = " m", hop_height = " m", hop_height_bicycle = " m",
-  hop_height_quad = " m", stunt_height = " m", stunt_momentum = " %", stunt_gforce = " %", balance_point = "\u{B0}", balance_point_bicycle = "\u{B0}",
+  hop_height_quad = " m", stunt_height = " m",
+  stunt_momentum = " %", stunt_gforce = " %", balance_point = "\u{B0}", balance_point_bicycle = "\u{B0}",
   balance_point_quad = "\u{B0}", drag_angle = "\u{B0}", drag_cam_angle = "\u{B0}", drag_cam_distance = " m",
   drag_cam_height = " m", airboat_land = " %", airboat_spin_cost = " %",
   boat_power = " %", boat_steering = " %"}
