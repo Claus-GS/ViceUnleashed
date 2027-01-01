@@ -378,7 +378,7 @@ return {
   block_buttons = true,      -- keep the shift buttons (and the clutch's) from the game while in manual (needs
                              -- ViceUnleashed.asi, and SDL3 for a PlayStation controller under VODKA: see the README)
   limiter_buzz = true,       -- the pad rumbles, held, from the shift point until you shift up
-  buzz_strength = 3.0,       -- how strong ("Shift rumble" in the menu, where 0 is off): 0.25 to 3, and 3 is the
+  buzz_strength = 3.0,       -- how strong ("Rumble" in the menu, for every rumble): 0.25 to 3, and 3 is the
                              -- whole of buzz_peak
   buzz_peak = 180,           -- the game's rumble number at full strength, 1 to 255: 180 is the heavy motor in the
                              -- pad's left grip (255 lands on the light one)
@@ -461,7 +461,7 @@ return {
   stunt_height = 60,         -- metres above the ground, 10 to 500. A helicopter loses 30 to 60 m in a flip or a roll
   stunt_momentum = 50,       -- percent. A helicopter's flips and rolls cost it speed, and height while it is upside
                              -- down; the faster it goes in, the less it sinks. 0: they cost nothing of the mod's
-  stunt_gforce = 70,         -- percent. The pad rumbles as a helicopter pulls hard in a stunt or out of one. 0: off
+  stunt_gforce = 70,         -- percent. Of the Rumble slider, as a helicopter pulls hard in a stunt. 0: off
   key_stunt = "X",           -- the same on the keyboard, "" for none
   stunt_turn = {             -- (only here, not in the menu)
     -- helicopter_flip = 100, helicopter_roll = 90, plane_loop = 75, plane_roll = 130,  -- degrees a second at most

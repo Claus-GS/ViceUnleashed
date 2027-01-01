@@ -40,7 +40,7 @@ local STEP = {gears = 1, bike_gears = 1, spacing = 0.05, top_speed_scale = 0.05,
   bike_cam_distance = 0.2, bike_cam_height = 0.1, boat_cam_distance = 0.5, boat_cam_height = 0.1,
   boat_cam_steady = 10, boat_bow_height = 0.1, boat_bow_forward = 0.25,
   neck_bumper_forward = 0.05, wheelie_difficulty = 1, hop_height = 0.1, hop_height_bicycle = 0.1,
-  hop_height_quad = 0.1, stunt_height = 10, stunt_momentum = 10, stunt_gforce = 10,
+  hop_height_quad = 0.1, stunt_height = 10, stunt_momentum = 10,
   balance_point = 1, balance_point_bicycle = 1, balance_point_quad = 1,
   drag_angle = 1, drag_difficulty = 1, drag_cam_angle = 5, drag_cam_distance = 0.25, drag_cam_height = 0.1,
   airboat_push = 0.5, airboat_land = 5, airboat_steering = 5, airboat_grip = 0.25, airboat_spin_speed = 5,
@@ -52,7 +52,7 @@ local UNIT = {shift_time = " s", cam_distance = " m", cam_height = " m", cam_fov
   boat_cam_steady = " %", boat_bow_height = " m", boat_bow_forward = " m",
   neck_bumper_height = " m", neck_bumper_forward = " m", hop_height = " m", hop_height_bicycle = " m",
   hop_height_quad = " m", stunt_height = " m",
-  stunt_momentum = " %", stunt_gforce = " %", balance_point = "\u{B0}", balance_point_bicycle = "\u{B0}",
+  stunt_momentum = " %", balance_point = "\u{B0}", balance_point_bicycle = "\u{B0}",
   balance_point_quad = "\u{B0}", drag_angle = "\u{B0}", drag_cam_angle = "\u{B0}", drag_cam_distance = " m",
   drag_cam_height = " m", airboat_land = " %", airboat_spin_cost = " %",
   boat_power = " %", boat_steering = " %"}
@@ -102,6 +102,21 @@ function row.slide(text, v, low, high, step, tip, unit)
   end
   r.value, r.part = number(v) .. (unit or ""), (v - low) / (high - low)
   return v, way ~= 0
+end
+-- A slider whose left end is something else than a number (WORD: "Off"): a switch and its slider on one row. V: nil or
+-- false for that end, else from LOW to HIGH in steps. The new one (nil: that end), and whether it was moved.
+function row.zero(text, v, low, high, step, tip, unit, word)
+  local r = {kind = "slider", text = text, tip = tip}
+  local _, way = panel.row(r)
+  local last = math.floor((high - low) / step + 0.5) + 1
+  local at = v and clamp(math.floor((v - low) / step + 0.5) + 1, 1, last) or 0
+  local to = clamp(at + way, 0, last)
+  if to ~= at then
+    v = to > 0 and low + (to - 1) * step or nil
+    if v and math.type(step) ~= "integer" then v = tonumber(string.format("%.4f", v)) + 0.0 end
+  end
+  r.value, r.part = v and number(v) .. (unit or "") or word or "Off", to / last
+  return v or nil, to ~= at
 end
 -- A setting's, over its whole range. A value is only kept when the player moved it, never because the menu was opened.
 function row.slider(key, text, tip)
@@ -249,9 +264,12 @@ PAGES.gearing = {title = "Gears", up = "cars", draw = function()
   else
     gearLine(false)
   end
-  if row.switch("car_gears", "Each car's own gear count", "As many gears as the car has in the game") then regear() end
-  if not cfg.car_gears then
-    if row.slider("gears", "Number of gears", "How many gears every car gets") then regear() end
+  local count, moved = row.zero("Number of gears", not cfg.car_gears and cfg.gears, 2, 10, 1,
+    "All the way left: as many as each car has", nil, "Each car's own")
+  if moved then
+    SET.keep("car_gears", count == nil)
+    if count then SET.keep("gears", count) end
+    regear()
   end
   if row.slider("top_speed_scale", "Gear length", "Higher: every gear runs to a higher speed") then regear() end
   if row.slider("spacing", "Gear spread", "Lower: shorter, punchier low gears") then regear() end
@@ -269,9 +287,12 @@ PAGES.clutch = {title = "Clutch and stalling", up = "gearing", draw = function()
   end
   if cfg.clutch then row.slider("clutch_kick", "Clutch kick", "How hard the car kicks as the clutch comes up") end
   row.switch("rev_match", "Rev-match downshifts", "Downshifts blip the throttle: no jolt")
-  row.switch("lug", "Bog in too high a gear", "Too high a gear pulls weakly, like a real car")
-  if cfg.lug then
-    row.switch("stall", "Stall in too high a gear", "Far too high a gear at a crawl kills the engine")
+  local heavy = not cfg.lug and 1 or cfg.stall and 3 or 2
+  local new = row.pick("Too high a gear", {"No effect", "Bogs", "Bogs and stalls"}, heavy,
+    "Pulls weakly, and at a crawl the engine can stall")
+  if new then
+    SET.keep("lug", new > 1)
+    if new > 1 then SET.keep("stall", new == 3) end
   end
 end}
 
@@ -305,12 +326,14 @@ end, draw = function()
     row.page("wheelie", "Wheelie settings", cfg.wheelie_auto and "The angle it holds, steering" or
       "Difficulty, angle, steering")
   end
-  row.switch("hop", "Bunny hop", W and W.S.keys and "Hold its key for a higher hop, let go to jump" or
-    "Flick the left stick from bottom to top")
-  if cfg.hop then
-    local kind = W and W.S.kind and W.S.kind.name
-    row.slider(kind == "bicycle" and "hop_height_bicycle" or kind == "quad" and "hop_height_quad" or "hop_height",
-      "Hop height", "How high a full hop goes")
+  local kind = W and W.S.kind and W.S.kind.name
+  local key = kind == "bicycle" and "hop_height_bicycle" or kind == "quad" and "hop_height_quad" or "hop_height"
+  local range = SET.RANGES[key]
+  local high, moved = row.zero("Bunny hop", cfg.hop and cfg[key], range[1], range[2], STEP[key], W and W.S.keys and
+    "How high. Hold its key longer, let go to jump" or "How high. Flick the left stick from bottom to top", " m")
+  if moved then
+    SET.keep("hop", high ~= nil)
+    if high then SET.keep(key, high) end
   end
   shifts("manual_bikes", "Who shifts: you, or the game")
   gearLine(true)
@@ -453,6 +476,16 @@ local function insideRows()
   local view = row.pick("View", views, H.VIEWS[cfg.neck_view] and cfg.neck_view or 1,
     "Where the camera sits: seat, hood or bumper")
   if view then SET.keep("neck_view", view) end
+  -- (the hood and the bumper are fixed to the car: where they sit is all there is to set)
+  if cfg.neck_view == 2 then
+    row.slider("neck_hood_height", "Height", "Higher or lower")
+    row.slider("neck_hood_forward", "Forward", "Forward or back")
+    return
+  elseif cfg.neck_view == 3 then
+    row.slider("neck_bumper_height", "Height", "Higher or lower")
+    row.slider("neck_bumper_forward", "Forward", "Forward or back")
+    return
+  end
   -- ready-made settings, the calmest first; each keeps what the player changed in it ("yours")
   local names, tip = {}, ""
   for i, p in ipairs(H.PRESETS) do names[i] = p[1] .. (H.PRE.own[p[1]] and " (yours)" or "") end
@@ -489,7 +522,6 @@ PAGES.carcam = {title = "Car camera", up = "camera", status = camStatus, draw = 
 end}
 
 PAGES.following = {title = "Following", up = "carcam", draw = function()
-  if cfg.neck_view ~= 1 then row.label("The seat's: hood and bumper are fixed") end
   row.switch("neck_slide", "Slide following", "The head turns to where the car slides")
   if cfg.neck_slide then
     row.percent("neck_slide_amount", "Slide amount", "How far the head turns in a slide")
@@ -508,23 +540,13 @@ PAGES.following = {title = "Following", up = "carcam", draw = function()
 end}
 
 PAGES.head = {title = "Head and position", up = "carcam", draw = function()
-  if cfg.neck_view == 2 then
-    row.label("The hood view: fixed to the car")
-    row.slider("neck_hood_height", "Hood view height", "Higher or lower")
-    row.slider("neck_hood_forward", "Hood view forward", "Forward or back")
-  elseif cfg.neck_view == 3 then
-    row.label("The bumper view: fixed to the car")
-    row.slider("neck_bumper_height", "Bumper view height", "Higher or lower")
-    row.slider("neck_bumper_forward", "Bumper view forward", "Forward or back")
-  else
-    row.percent("neck_inertia", "Inertia", "How far the car's swing throws the head. 0: NeckFX's own")
-    row.percent("neck_lean", "Lean in corners", "How far the head is pushed sideways in a corner")
-    row.percent("neck_tilt", "Head tilt", "How much the view tilts with that lean")
-    row.percent("neck_push", "Braking and power", "How far the head goes forward and back")
-    row.percent("neck_bumps", "Bumps", "How much the head moves over bumps")
-    row.slider("neck_seat_height", "Seat height", "The head higher or lower")
-    row.slider("neck_seat_forward", "Seat forward", "The head forward or back")
-  end
+  row.percent("neck_inertia", "Inertia", "How far the car's swing throws the head. 0: NeckFX's own")
+  row.percent("neck_lean", "Lean in corners", "How far the head is pushed sideways in a corner")
+  row.percent("neck_tilt", "Head tilt", "How much the view tilts with that lean")
+  row.percent("neck_push", "Braking and power", "How far the head goes forward and back")
+  row.percent("neck_bumps", "Bumps", "How much the head moves over bumps")
+  row.slider("neck_seat_height", "Seat height", "The head higher or lower")
+  row.slider("neck_seat_forward", "Seat forward", "The head forward or back")
 end}
 
 -- Two rows (claus, Jan 1: "I want the dial, and then I want score, and then that score turns to score for all the
@@ -540,7 +562,7 @@ PAGES.screen = {title = "Screen", draw = function()
     if style > 0 then SET.keep("panel_style", style) end
   end
   local was = cfg.drift_score and cfg.wheelie_length  -- (one of them off in config.lua: a press is both on)
-  local on = row.check("Score", was, "Drift points, and a wheelie's metres and your best")
+  local on = row.check("Score", was, "Drift points, wheelie metres, stunts in the air")
   if on ~= was then
     SET.keep("drift_score", on)
     SET.keep("wheelie_length", on)
@@ -557,13 +579,12 @@ PAGES.options = {title = "Options", status = function() if not cfg.mod_on then r
   local units = row.pick("Speed in", {"km/h", "mph"}, cfg.units == "mph" and 2 or 1,
     "Everywhere the mod shows a speed")
   if units then SET.keep("units", units == 2 and "mph" or "kmh") end
-  -- the pad's rumble on one row: how strong, 0 = off
-  local buzz = cfg.limiter_buzz and clamp(math.floor(cfg.buzz_strength / 0.25 + 0.5) * 0.25, 0.25, 3) or 0.0
-  local got, moved = row.slide("Shift rumble", buzz, 0.0, 3.0, 0.25,
-    "The pad buzzes when it is time to shift. 0 is off")
+  -- every rumble of the mod's on one row: how strong (settings.lua, rumble)
+  local buzz, moved = row.zero("Rumble", cfg.limiter_buzz and cfg.buzz_strength, 0.25, 3.0, 0.25,
+    "How hard the pad shakes: shifts, stalls, stunts")
   if moved then
-    SET.keep("limiter_buzz", got > 0)
-    if got > 0 then SET.keep("buzz_strength", got) end
+    SET.keep("limiter_buzz", buzz ~= nil)
+    if buzz then SET.keep("buzz_strength", buzz) end
   end
   row.page("buttons", "Buttons", "Change the pad's buttons and the keyboard's keys")
   if row.sure("all", "Reset all settings", "Every setting back to the config file's value",

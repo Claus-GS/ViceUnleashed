@@ -117,7 +117,7 @@ helicopters have separate settings, and there are four presets if you don't want
 
 You can do **stunts** too (new): hold X (A on an Xbox pad) and move the left stick. Back is a backflip or a loop, forward a
 frontflip, left and right a roll. Let go and you're flying normally again. If you don't want them to start near the ground,
-turn on **Starting height limit** and set the height. Go up to 150 m or more for the first ones.
+set **Lowest start** to the height you want. Go up to 150 m or more for the first ones.
 
 ## The airboat (new)
 

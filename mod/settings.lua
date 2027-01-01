@@ -168,7 +168,7 @@ for k in ([[mod_on units ignition starter_sound ignition_off
   gear_panel panel_style balance_dial wheelie_length
   pad_up pad_down pad_clutch pad_menu pad_view pad_toggle key_up key_down key_clutch key_menu key_view key_toggle
   key_ignition key_lean_back key_lean_forward key_hop key_stunt
-  stunts stunt_limit stunt_height stunt_momentum stunt_gforce
+  stunts stunt_limit stunt_height stunt_momentum
   airboat airboat_speed airboat_push airboat_land airboat_steering airboat_grip airboat_spins airboat_spin_speed
   airboat_spin_cost
   boat boat_power boat_steering
@@ -179,6 +179,10 @@ for k in ([[mod_on units ignition starter_sound ignition_off
   rally_time_attack rally_time_rally rally_road_attack rally_road_rally]]):gmatch("%S+") do
   M.MENU_KEYS[k] = true
 end
+
+-- The one rumble slider (claus, Jan 1: "just make the rumble slider act as the rumble for all the mods from now on"):
+-- 0 to 1. Every rumble of the mod's, new ones too, is asked for through this, and none when it is 0.
+function M.rumble() return M.cfg.limiter_buzz and math.min(M.cfg.buzz_strength / 3, 1) or 0 end
 
 -- the buttons vh.pad() reads (Options and Share aren't among them), and the numbers the plugin knows them by
 M.PAD_READ = {a = true, b = true, x = true, y = true, lb = true, rb = true, ls = true, rs = true, up = true,

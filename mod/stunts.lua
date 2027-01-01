@@ -55,7 +55,9 @@ local P = require("stuntfly").start({
   busy = menuUp,
   least = function() return cfg.stunt_limit and cfg.stunt_height or nil end,
   momentum = function() return cfg.stunt_momentum / 100 end,
-  feels = function() return cfg.stunt_gforce > 0 end,
+  feels = function() return SET.rumble() > 0 and cfg.stunt_gforce > 0 end,
+  -- (the stunt's name, time and height lost, as it ends: the score in the air, on the one Score switch with the rest)
+  score = function() return cfg.drift_score or cfg.wheelie_length end,
 })
 
 -- G-force: the harder it pulls, the harder the pad rumbles. (The air camera shook with it as well at first; claus had
@@ -65,9 +67,10 @@ local RUMBLE_MS, RUMBLE_LEAST, RUMBLE_MOST = 120, 50, 180
 local dead
 local function rumble()
   local much = P.load() * cfg.stunt_gforce / 100
-  if dead or much < 0.05 or menuUp() then return end
+  local share = SET.rumble()  -- (the one Rumble slider, under Options)
+  if dead or share == 0 or much < 0.05 or menuUp() then return end
   local good, why = pcall(vh.native, "PAD::SET_CONTROL_SHAKE", 0, RUMBLE_MS,
-    math.floor(RUMBLE_LEAST + (RUMBLE_MOST - RUMBLE_LEAST) * much + 0.5))
+    math.max(1, math.floor((RUMBLE_LEAST + (RUMBLE_MOST - RUMBLE_LEAST) * much) * share + 0.5)))
   if not good then
     dead = true
     vh.log(C.TAG .. ", stunts: no rumble: " .. tostring(why))
@@ -95,9 +98,14 @@ function M.rows()
   end
   if not cfg.stunts then return end
   row.slider("stunt_momentum", "Momentum", "Helicopter flips cost speed and height. 0: free")
-  row.slider("stunt_gforce", "G-force", "The pad rumbles in hard pulls. 0: off")
-  row.switch("stunt_limit", "Starting height limit", "Off: stunts at any height, once you are in the air")
-  if cfg.stunt_limit then row.slider("stunt_height", "Lowest start", "No stunt begins lower than this") end
+  -- (all the way left: at any height)
+  local r = SET.RANGES.stunt_height
+  local low, moved = row.zero("Lowest start", cfg.stunt_limit and cfg.stunt_height, r[1], r[2], 10,
+    "No stunt begins lower than this", " m", "Any height")
+  if moved then
+    SET.keep("stunt_limit", low ~= nil)
+    if low then SET.keep("stunt_height", low) end
+  end
 end
 
 return M

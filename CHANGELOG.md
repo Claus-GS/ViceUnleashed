@@ -52,7 +52,14 @@
   in, the less you sink, so a flip from a hover needs room under it and a second one right after needs more. They turn as
   quickly as before, and close to the ground nothing extra is taken. **Aircraft, Momentum** sets how much. 0 is as it was.
 - **G-force.** As a helicopter pulls hard in a stunt, or catches itself after one, the pad rumbles,
-  more the harder it pulls. **Aircraft, G-force** sets how much. 0 is off.
+  more the harder it pulls. How strong is the **Rumble** slider's, under **Options**.
+- **One Rumble slider for every rumble of the mod.** Shifts, downshifts, stalls, the key and helicopter stunts all go by
+  **Rumble** under **Options** (it was Shift rumble). All the way left is off.
+- **Score covers stunts too.** With **Score** under **Screen** off, no line comes up at the end of a stunt any more.
+- **Fewer rows in the menu.** A switch and the slider under it are one row now, and all the way left is off: **Bunny hop**,
+  **Lowest start** for stunts, and **Number of gears**, where all the way left is each car's own. Bogging and stalling in
+  too high a gear are one choice, **Too high a gear**. With the hood or bumper camera on, the car camera's page shows only
+  what does something there: its height and how far forward it sits. Your saved settings stay as they are.
 - **The in-car view moves by inertia.** A new preset, **Inertia**, and the one the mod comes with now. Your head is a
   weight on your neck: it comes round after the car, further behind the harder the car is swung, leans out of a corner,
   goes forward under braking and back under power, and dips over bumps. In a slide the view swings to where the car

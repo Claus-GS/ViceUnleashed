@@ -457,7 +457,7 @@ end)
 test("the Screen page is two rows: the dial, and the score of whatever he drives", function()
   local w = open()
   ok(w.go("Screen >"), "the page")
-  for _, s in ipairs({"Balance dial", "Drift score", "Wheelie length", "Speed in", "Shift rumble"}) do
+  for _, s in ipairs({"Balance dial", "Drift score", "Wheelie length", "Speed in", "Rumble"}) do
     ok(not label(s), "no row for " .. s)
   end
   w.key("LEFT")
@@ -470,5 +470,44 @@ test("the Screen page is two rows: the dial, and the score of whatever he drives
   ok(w.store():find('"drift_score":false', 1, true) and w.store():find('"wheelie_length":false', 1, true), w.store())
   ok(w.click("Score"), "and on")
   ok(w.store():find('"drift_score":true', 1, true) and w.store():find('"wheelie_length":true', 1, true), w.store())
-  ok(w.go("Options >") and label("Speed in") and label("Shift rumble"), "the other two are under Options")
+  ok(w.go("Options >") and label("Speed in") and label("Rumble"), "the other two are under Options")
+end)
+
+-- claus, Jan 1: "Let's just try and simplify the menu as much as we can": a switch and its slider are one row
+test("one row each for the rumble, the gears, the hop and too high a gear; all the way left is off", function()
+  local w = open()
+  local function to(name)
+    for _ = 1, 12 do if (w.hot() or ""):find("^" .. name) then return end w.key("DOWN") end
+    error("no row " .. name .. ": " .. table.concat(w.rows(), "|"))
+  end
+  local function kept(s) ok(w.store():find(s, 1, true), s .. " in " .. w.store()) end
+  ok(w.go("Options >"), "options") to("Rumble")
+  w.key("LEFT", 14) eq(w.hot(), "Rumble: Off") kept('"limiter_buzz":false')
+  w.key("RIGHT", 2) eq(w.hot(), "Rumble: 0.5") kept('"limiter_buzz":true') kept('"buzz_strength":0.5')
+  ok(w.go("Cars >", "Gear settings >"), "gears") to("Number of gears")
+  w.key("LEFT", 10) eq(w.hot(), "Number of gears: Each car's own") kept('"car_gears":true')
+  w.key("RIGHT", 3) eq(w.hot(), "Number of gears: 4") kept('"car_gears":false') kept('"gears":4')
+  ok(w.go("Cars >", "Gear settings >", "Clutch and stalling >"), "the clutch's page") to("Too high a gear")
+  for _ = 1, 3 do if not w.hot():find("No effect", 1, true) then w.key("RIGHT") end end
+  kept('"lug":false')
+  w.key("RIGHT") eq(w.hot(), "Too high a gear: Bogs") kept('"lug":true') kept('"stall":false')
+  w.key("RIGHT") eq(w.hot(), "Too high a gear: Bogs and stalls") kept('"stall":true')
+  ok(w.go("Bikes >"), "bikes") to("Bunny hop")
+  w.key("LEFT", 40) eq(w.hot(), "Bunny hop: Off") kept('"hop":false')
+  w.key("RIGHT") kept('"hop":true') ok(w.hot() ~= "Bunny hop: Off", w.hot())
+end)
+
+test("claus's own store: every page opens, nothing of it is changed by looking, and the score in the air is off", function()
+  local h = io.open("mod/config.lua", "rb") local real = h:read("a") h:close()
+  local own = '{"menu":{"drift_score":false,"wheelie_length":false,"stunt_limit":false,"stunt_height":30,' ..
+    '"hop":true,"car_gears":true,"stunt_gforce":40,"neck_view":3,"_version":"1.7.0/2"}}'
+  local w = C.sim({config = real, store = own})
+  fake.enter(w.car) w.step(30, 1) fake.press("F12") w.step(3, 1)
+  for _, way in ipairs({{"Options >"}, {"Aircraft >"}, {"Bikes >"}, {"Cars >", "Gear settings >"}, {"Screen >"}}) do
+    ok(w.go(table.unpack(way)), way[#way]) w.step(2, 1)
+  end
+  w.go("Options >") ok(w.label("Rumble: 3"), table.concat(w.rows(), "|"))
+  for _, s in ipairs({'"drift_score":false', '"stunt_height":30', '"stunt_limit":false', '"car_gears":true'}) do
+    ok(w.store():find(s, 1, true), s .. ": " .. w.store())
+  end
 end)

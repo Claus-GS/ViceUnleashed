@@ -12,6 +12,7 @@
 --   host.note(text)            shows a notice
 --   host.first(kind)           he has just taken the controls
 --   host.momentum()            (may be left out) what a helicopter's stunts cost it in speed and height, 0 to 1
+--   host.score()               (may be left out) false: the notice at the end of a stunt isn't wanted
 --   host.feels()               (may be left out) false: nobody wants to know how hard it pulls
 --   part.frame(now, pad)       on every frame. pad: C.pad()'s answer, asked for only while part.flying() isn't nil
 --   part.flying()              "helicopter", "plane" or nil
@@ -272,7 +273,7 @@ local function finished(why)
     S.name or "?", why,
     s.turned.p / RAD, s.turned.r / RAD, secs, s.most.p / RAD, s.most.r / RAD, lost,
     S.spin and "turning speed set" or "pushes", s.lifted, s.spent, s.hardest))
-  if n > 0 then
+  if n > 0 and not (host.score and not host.score()) then
     host.note(string.format("%s%s, %.1f s, %.0f m lost", name, n > 1 and " x" .. n or "", secs, math.max(lost, 0)))
   end
 end

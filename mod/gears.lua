@@ -1528,7 +1528,7 @@ local function shiftDown(now, quick)
   S.cutUntil, S.shiftSpeed = (quick or match) and now or now + cfg.shift_time * 1000, S.speed
   if match then
     S.blipUntil = now + BLIP_MS
-    if cfg.limiter_buzz then try("PAD::SET_CONTROL_SHAKE", 0, 40, 110) end
+    HAND.pulse(40, 110)
   elseif not quick and not S.reversing and not S.stalled and cfg.engine_braking > 0 then
     local gap = clamp(S.speed / S.tops[g], 0, 1) - S.rpm
     if gap > 0.05 then S.shock = {from = S.cutUntil, till = S.cutUntil + SHOCK_MS, dv = SHOCK * gap} end
@@ -2756,7 +2756,7 @@ function HAND.keyTick(now, dt, car, pad, busy, speed, throttle, catches)
         S.stalled, S.keyOff, S.keyHoldUntil, S.starterUntil = false, false, nil, nil
         HAND.engine(car, true)
         HAND.keySay("the key turned: %s: nothing is started, and the engine is the game's from here", dead)
-        if cfg.limiter_buzz then try("PAD::SET_CONTROL_SHAKE", 0, 150, 160) end
+        HAND.pulse(150, 160)
       elseif catches then
         S.stalled, S.keyOff, S.keyStartedAt = false, false, now
         if cfg.starter_sound then
@@ -2772,7 +2772,7 @@ function HAND.keyTick(now, dt, car, pad, busy, speed, throttle, catches)
       else
         S.keyNoCatch = now  -- turned over, didn't catch: in gear, the clutch out
         HAND.keySay("the key turned: no start in gear %d with the clutch out (first or second starts it)", S.gear)
-        if cfg.limiter_buzz then try("PAD::SET_CONTROL_SHAKE", 0, 150, 160) end
+        HAND.pulse(150, 160)
       end
     end
   elseif S.keyWait then
@@ -3087,7 +3087,7 @@ local function gearbox(now, dt, car, pad, speed)
       S.stalled, S.stallSince, S.kickUntil, S.shock, S.keyWait = true, nil, 0, nil, nil
       -- (a bike is kicked over again; with the kickstart off it cranks by itself, as below)
       if S.bike and C.kickAgain(car, now) then S.stalled, S.kicking = false, true end
-      if cfg.limiter_buzz then try("PAD::SET_CONTROL_SHAKE", 0, 220, 200) end
+      HAND.pulse(220, 200)
       if keyed then HAND.engine(car, false) end
       HAND.keySay("stalled in gear %d at %.0f km/h (throttle %.0f %%)%s", g, speed * 3.6, throttle * 100,
         S.keyStartedAt and now - S.keyStartedAt < 5000 and
@@ -3122,7 +3122,7 @@ local function gearbox(now, dt, car, pad, speed)
       S.launchSince = S.launchSince or now
       if now - S.launchSince >= LAUNCH_ARM_MS then
         S.launchArmed, launch = true, true
-        if cfg.limiter_buzz then try("PAD::SET_CONTROL_SHAKE", 0, 80, 180) end
+        HAND.pulse(80, 180)
       end
     else
       S.launchSince = nil
@@ -3280,13 +3280,18 @@ end
 -- shakes the pad itself all the time (the road, the engine) and each of its shakes takes the place of the mod's:
 -- one long shake was gone within a frame or two (barely felt), and one every 100 ms came through as pulses. So the
 -- mod asks again on every frame, each time for a short while, and the pad never gets to stop in between. The
--- number is buzz_peak at the top of the "Shift rumble" slider (buzz_strength 3) and less below: 180 is the heavy
+-- number is buzz_peak at the top of the "Rumble" slider (buzz_strength 3) and less below: 180 is the heavy
 -- motor in the pad's left grip, and 255 landed on the light one.
 -- With the slider at the top both sides shake: the game takes one number at a time and each number is one motor, so
 -- the two are asked for in turn, one a tick, and neither has time to stop. His word (Dec 21, 2:26 AM): "I personally
 -- don't think the rumble is strong enough. Maybe if everything was vibrating at the same time". HAND.BUZZ_LIGHT = nil
 -- is the heavy motor alone again.
 HAND.BUZZ_LIGHT = 255
+-- One short rumble (a stall, the key, a downshift), N at the top of the slider
+function HAND.pulse(ms, n)
+  local share = SET.rumble()
+  if share > 0 then try("PAD::SET_CONTROL_SHAKE", 0, ms, math.max(1, math.floor(n * share + 0.5))) end
+end
 function HAND.buzz()
   S.buzzTurn = not S.buzzTurn
   if HAND.BUZZ_LIGHT and cfg.buzz_strength >= 3 and S.buzzTurn then return HAND.BUZZ_LIGHT end

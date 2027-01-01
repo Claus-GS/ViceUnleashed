@@ -91,7 +91,10 @@ test("what the menu changed before a pause shut it is kept", function()
   w.step(10)
   fake.press("F12")
   w.step(3)
-  ok(w.go("Bikes >") and w.click("Bunny hop"), "the hop's switch")
+  ok(w.go("Bikes >"), "the bikes' page")
+  for _ = 1, 9 do if not (w.hot() or ""):find("^Bunny hop") then w.key("DOWN") end end
+  for _ = 1, 40 do if not w.label("Bunny hop: Off") then w.key("LEFT") end end
+  ok(w.label("Bunny hop: Off"), "all the way left: " .. tostring(w.hot()))
   paused(30)
   ok(w.store():find('"hop":false', 1, true), "kept in store.json: " .. w.store())
   w.step(10)

@@ -230,15 +230,20 @@ test("the menu: a switch, the limit, and its height only once that is on; X and 
     end
     w.key("RETURN") a.secs(0.1)
   end
-  press("Starting height limit")
-  if not w.label("Lowest start: 60 m") then w.key("DOWN") end
-  ok(w.label("Lowest start: 60 m"), table.concat(w.rows(), "|"))
+  ok(w.label("Lowest start: Any height") and not w.label("Starting height limit"), "one row for both")
+  for _ = 1, 9 do if (w.hot() or ""):find("^Lowest start") then break end w.key("DOWN") end
+  w.key("RIGHT", 2)
+  ok(w.label("Lowest start: 20 m"), table.concat(w.rows(), "|"))
+  ok(fake.files["store.json"]:find('"stunt_limit":true', 1, true) and fake.files["store.json"]:find('"stunt_height":20', 1, true), fake.files["store.json"])
+  w.key("LEFT", 2)
+  ok(w.label("Lowest start: Any height") and fake.files["store.json"]:find('"stunt_limit":false', 1, true), fake.files["store.json"])
+  ok(not w.label("G-force"), "its rumble is the Rumble slider's")
   press("Stunts")
-  ok(not w.label("Starting height limit") and w.label("Stunts"), "off: nothing under it")
+  ok(not w.label("Lowest start") and w.label("Stunts"), "off: nothing under it")
   local foot = w.foot()
   ok(foot:find("Hold X", 1, true) and not foot:find("Cross", 1, true), foot)
   local kept = fake.files["store.json"]
-  ok(kept:find('"stunt_limit":true', 1, true) and kept:find('"stunts":false', 1, true), kept)
+  ok(kept:find('"stunt_limit":false', 1, true) and kept:find('"stunts":false', 1, true), kept)
 end)
 
 test("the air camera is told of a stunt, from its first move to its last", function()
@@ -314,4 +319,16 @@ test("G-force: rumble in hard pulls, and for a moment after the stunt", function
   ok(all.n > 20, all.n) ok(some.n > 0 and some.most < all.most, some.n .. " " .. some.most .. " " .. all.most)
   eq(none.n, 0, "off")
   eq(fly(100, "plane").n, 0, "a plane")
+  -- claus, Jan 1: "just make the rumble slider act as the rumble for all the mods"
+  local top, low = fly("70, buzz_strength = 3.0"), fly("70, buzz_strength = 1.0")
+  ok(low.n > 0 and low.most < top.most, "the Rumble slider: " .. low.most .. " " .. top.most)
+  eq(fly("100, limiter_buzz = false").n, 0, "the Rumble slider at Off")
+end)
+
+-- claus, Jan 1: the Score switch turns the score in the air off as well
+test("the Score switch off: a stunt ends without its line, and is still logged", function()
+  local a = H.start({config = "drift_score = false, wheelie_length = false"})
+  flip(a)
+  ok(not notes():find("Backflip", 1, true), notes()) upright(a)
+  ok(log():find("stunt 1 in a supervolito, done", 1, true), log())
 end)
