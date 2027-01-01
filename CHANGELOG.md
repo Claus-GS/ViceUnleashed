@@ -1,5 +1,13 @@
 # Changelog
 
+## Next
+
+- **The back bumper touches the road in a drag wheelie.** It used to go through it when the nose got too high. The mod
+  now measures the back of the car you are in while you hold both pedals, and the nose stops where that car's bumper
+  meets the road, on a slope too. A low car's dial is turned down to fit, so the green stays clear of the road and the
+  end of the red scrapes. Hit it hard or lean on it and the car loses body health. **Cars, Drag racing, Back bumper** has the switch, the
+  damage and the height it stops at. With the flip switched on a car going over still passes through.
+
 ## 1.7.0
 
 - **Motorboats that handle like boats.** Off until you switch it on under **Boats, Motorboats**. The bow comes up as you pull

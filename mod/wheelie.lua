@@ -29,6 +29,7 @@
 local C = require("core")
 local SET = require("settings")
 local keys = require("keys")
+local BUMPER = require("bumper")  -- (the drag wheelie's alone)
 local cfg, HAS, try = SET.cfg, C.HAS, C.try
 local TAG = C.TAG
 
@@ -152,6 +153,12 @@ end
 
 -- How far the bike turned about its own axes between two readings (radians): for a small turn about the right axis
 -- the nose moves up by as much as the top moves back, and so on for the other two.
+-- where the car is and its axes, in one table
+local function axes(car)
+  local pos, F, R, U = orient(car)
+  return pos and {pos = pos, F = F, R = R, U = U}
+end
+
 local function turned(F0, R0, U0, F, R, U)
   return {
     p = math.asin(clamp((dot(F, U0) - dot(U, F0)) / 2, -1, 1)),
@@ -219,6 +226,8 @@ local function pitchRamp(car, goal, rate, dt, with)
     pc = {i = 0, target = S.pitch}
     S.pc = pc
   end
+  local tail = S.kind == KIND.car and not S.loopOut  -- (a car's tail stays out of the road, but for one going over)
+  if tail then goal = BUMPER.limit(goal) end
   local step = rate * dt
   pc.target = pc.target + clamp(goal - pc.target, -step, step)
   -- (a bike steeper than asked, as when the game's own wheelie runs on up, is brought back harder than one is lifted)
@@ -244,6 +253,7 @@ local function pitchRamp(car, goal, rate, dt, with)
   S.restFor = math.max(0, (S.restFor or 0) - dt)
   if S.restFor > 0 then return end
   local u = clamp(alpha * dt / (S.kind.gain or GROUND_GAIN), -GROUND_MOST, GROUND_MOST)
+  if tail then u = clamp(BUMPER.ease(u, S.kind.gain, S.pitch, S.w.p, dt), -GROUND_MOST, GROUND_MOST) end
   local hard = math.abs(pc.last or 0) > 0.1
   local wrong = hard and (math.abs(S.w.r) > 1.5 or (e * S.w.p < 0 and math.abs(S.w.p) > 1.5 and math.abs(e) > 10 * RAD))
   pc.bad = wrong and (pc.bad or 0) + dt or math.max(0, (pc.bad or 0) - dt * 0.5)
@@ -641,7 +651,10 @@ local function stickY(pad)
   return ly  -- > 0: pulled back
 end
 
-local function balancePoint() return cfg[S.kind.bpKey] * RAD end
+local function balancePoint()
+  local mid = cfg[S.kind.bpKey] * RAD
+  return S.kind == KIND.car and BUMPER.middle(mid, meterSpan) or mid
+end
 
 local function wobble(t, seed)
   return 0.55 * math.sin(t * 1.7 + seed) + 0.3 * math.sin(t * 3.1 + seed * 2.3) + 0.15 * math.sin(t * 5.3 + seed * 0.7)
@@ -1642,6 +1655,7 @@ end
 
 local function setUp(car, me)
   SAVE.now()
+  BUMPER.reset()
   local v = C.vehicle(car, me)
   local kind, name = KIND[v.kind], v.name
   S.name, S.kind = name, kind
@@ -1868,6 +1882,7 @@ function DRAG.tick(now, car)
     if not DRAG.launched(now, car, throttle, brake) then
       C.dragSet = S.drag ~= nil
       if S.unsaved and S.drag then SAVE.now() end  -- (standing on both pedals: a write isn't felt)
+      if S.drag and cfg.drag_bumper then BUMPER.measure(car, axes(car), S.name) end
       return
     end
     S.drag = {goAt = now}
@@ -1877,12 +1892,18 @@ function DRAG.tick(now, car)
   end
   local d = S.drag
   if d.afterAt then
+    BUMPER.finish()
     if now - d.afterAt >= DRAG.AFTER_MS then S.drag = nil else C.drag = "after" end
     return
   end
   local dt = frameDt(now)
   if not motion(car, now, dt) then return end
   C.drag = "run"
+  BUMPER.look(now, dt, car, S.prevO, S.pitch, S.w.p)
+  local knock = BUMPER.knocked()
+  if knock and SET.rumble() > 0 then  -- (the one Rumble slider, under Options)
+    try("PAD::SET_CONTROL_SHAKE", 0, 120, math.floor(180 * SET.rumble() * clamp(knock, 0.3, 1)))
+  end
   KEYS.tick(now, dt, pad, throttle, brake)
   S.pcUsed = false
   -- (up, the wheelie has it in the same frame: a frame without a push would forget what holds the front)
@@ -2045,6 +2066,7 @@ function M.state()
     hop = S.hop and S.hop.charge, hopGain = S.hopGain, groundGain = GROUND_GAIN,
     shown = sh and {metres = sh.m, lost = sh.lost, best = sh.best == true},
     best = WH.bests(),
+    bumper = BUMPER.stop, bumperGap = BUMPER.gap, scraping = BUMPER.touching,
     drag = C.drag or S.drag and S.drag.armed and "armed" or nil,
     kick = S.kick and {need = S.kick.need, done = S.kick.done, started = S.kick.startedAt ~= nil,
       shown = (S.kick.showUntil or 0) > vh.ticks(), word = KICK.says(S.kick, vh.ticks()), lever = S.kick.y},
