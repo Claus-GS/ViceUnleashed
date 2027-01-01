@@ -302,6 +302,12 @@ function HAND.camTop()
   if S.class == "boat" then return S.box and HAND.boatTop() or 0 end
   return S.box and clamp(S.box.top, 0.3, 12) or 0
 end
+-- How far its roof goes ahead of its middle and behind it, metres: a car's is its cabin's, a truck's nearly all of it
+function HAND.roofHalf()
+  if S.class == "bike" then return 0.4 end
+  local b = S.box
+  return b and b.long * (b.top + (S.ride or RIDE) > 2 and 0.45 or 0.25) or 1.1
+end
 local function aimAt()
   if S.class == "boat" then return {x = 0, y = 0, z = HAND.BOAT.AIM} end
   return {x = 0, y = 0, z = HAND.fitUp(0.7 + RIDE) - (S.ride or RIDE)}
@@ -830,8 +836,8 @@ end
 
 -- ---- the player's own look, and his aim ----
 -- claus (Jan 1, 2:17 AM): "when clutch is disabled, we can use L1 to pick a gun and use the drift camera, but still
--- have controls over our view and slowly aim ... rework the left and right, so it's not just a switch to the left and right.
--- You have to be able to rotate the whole camera around with the drift cam." And: "it just has to be the game's
+-- have controls over our view and slowly aim ... rework the left and right, so it's not just a switch to the left and
+-- right. You have to be able to rotate the whole camera around with the drift cam." And: "it just has to be the game's
 -- built-in gun stuff. We have to accommodate for it."
 -- So the right stick turns the drift camera all the way round, up and down (plugin/orbitfx.h has the rule; it runs on
 -- every frame drawn). This side says what the stick does and what it is for:
@@ -841,25 +847,25 @@ end
 --   3  he fires or aims it: the view stays put in the world for as long as he does
 -- L1 is the game's own unless it is the clutch (or another of the mod's buttons): the weapon comes out, goes away and
 -- is picked from the wheel as the game has it, with the drift camera up all the while. While he holds L1 to pick, the
--- stick is the wheel's. With a weapon that was out already, L1 held may also be the game's aim: then the stick turns
--- the view.
+-- stick is the wheel's (unless he fires).
 HAND.ORBIT = {WHEEL_MS = 150, LOOK_MS = 200,
   TUNE = {"yaw", "pitch", "curve", "gunyaw", "gunpitch", "guncurve", "boost", "boostin", "dead", "up", "down", "wait",
     "gunwait", "back", "lift", "level", "zoom"},
   BUILT = {yaw = 170, pitch = 95, gunyaw = 75, gunpitch = 45, boost = 65}}
 function HAND.orbitOn() return C.pluginInfo ~= nil and C.pluginInfo.orbit == true end
--- Is the weapon the player's to keep out with the drift camera up? (Not with L1 the clutch: he couldn't put it away.)
-function HAND.gunMay() return HAND.orbitOn() and not HAND.ours("lb") end
+-- Is the weapon the player's to keep out with the drift camera up? (Not with L1 the clutch: he couldn't put it away.
+-- Nor without a pad: the mouse doesn't turn this camera.)
+function HAND.gunMay() return HAND.orbitOn() and not HAND.ours("lb") and C.pad() ~= nil end
 -- Is a weapon out, and is it being fired or aimed? Asked of the game five times a second.
 function HAND.gunTick(me, now, pad)
   local O = HAND.ORBIT
-  if not (HAND.driftOn() and HAND.gunMay()) or S.phoneAside then
+  if not ((HAND.driftOn() or HAND.dragCam()) and HAND.gunMay()) or S.phoneAside then
     if O.out then O.out, S.gunOut = nil, nil end
     O.at, O.lbAt, O.free = nil, nil, nil
     return
   end
   if not (pad and pad.lb == true) then O.lbAt = nil
-  elseif not O.lbAt then O.lbAt, O.had = now, O.out == true end
+  elseif not O.lbAt then O.lbAt = now end
   if O.at and now - O.at < O.LOOK_MS and O.car == S.car then return end
   O.at, O.car = now, S.car
   local out = C.weapon(me) ~= nil
@@ -896,10 +902,10 @@ function HAND.orbitSay(pad, now, behind)
   if behind then return 0, 0, 0 end
   local mode = 1
   if O.out then
-    mode = (pad and pad.rb == true or O.fires or O.lbAt and O.had and O.free) and 3 or 2
+    mode = (pad and pad.rb == true or O.fires) and 3 or 2
   end
   -- (an arrow held, or L1 held to pick a weapon: the stick is the game's. The view stays as he left it)
-  local wheel = O.lbAt and now - O.lbAt >= O.WHEEL_MS and not (O.had and O.free)
+  local wheel = O.lbAt and now - O.lbAt >= O.WHEEL_MS and mode ~= 3
   if not pad or C.navLook or wheel then return 0, 0, mode end
   local sx, sy = tonumber(pad.rx) or 0, tonumber(pad.ry) or 0
   return sx, cfg.cam_look_invert and -sy or sy, mode
@@ -913,7 +919,7 @@ function HAND.orbitTune(m)
   for i = 1, #O.TUNE do
     local k = O.TUNE[i]
     local v = own[k]
-    if type(v) ~= "number" or v ~= v then v = O.BUILT[k] end
+    if type(v) ~= "number" or v ~= v or math.abs(v) >= 1e6 then v = O.BUILT[k] end
     if v and (k == "yaw" or k == "pitch") then v = v * cfg.cam_look_speed
     elseif v and (k == "gunyaw" or k == "gunpitch" or k == "boost") then v = v * cfg.cam_aim_speed end
     m["o" .. k] = v
@@ -946,7 +952,7 @@ end
 HAND.ONE = {WAIT = 2000, GAP = 400,
   -- what of the word to the plugin stays as it is from frame to frame
   STAY = {"looks", "glide", "dist", "height", "aim", "fov", "swing", "lag", "ease", "far", "dead", "din", "still",
-    "quiet", "turn", "dslide", "straight", "doff", "heave", "walls", "top"}}
+    "quiet", "turn", "dslide", "straight", "doff", "heave", "walls", "top", "half"}}
 for _, k in ipairs(HAND.ORBIT.TUNE) do HAND.ONE.STAY[#HAND.ONE.STAY + 1] = "o" .. k end
 function HAND.oneOk() return C.pluginInfo ~= nil and C.pluginInfo.rule == true end
 -- Why the drift camera isn't placed: in a few words for the menu, and in full for the log. Nothing when it is
@@ -965,9 +971,9 @@ end
 function HAND.camLag() return S.class == "boat" and math.max(cfg.cam_lag * HAND.BOAT.LAG, 1) or cfg.cam_lag end
 -- On a bike or a boat a weapon being aimed has the game's own camera, which goes with the aim. (In a car the weapon is
 -- put away: HAND.gun.) With a pad it is aimed only with L1 or R1 held; asked ten times a second.
--- (With a plugin that lets the player turn the drift camera himself (HAND.orbitOn) he aims with that one.)
+-- (Where the weapon is his to keep out with the drift camera up (HAND.gunMay) he aims with that one.)
 function HAND.aiming(pad, now)
-  if HAND.orbitOn() then return false end
+  if HAND.gunMay() then return false end
   if S.class == "car" or (pad and not (pad.lb or pad.rb)) then S.aimAt, S.aims = nil, nil return false end
   if not S.aimAt or now - S.aimAt >= 100 then
     S.aimAt = now
@@ -1016,6 +1022,7 @@ function HAND.one(now, sw, snap, sx, sy, orb)
   -- (the camera keeps out of the world, claus, Dec 30: "implement something so the camera doesn't clip with the
   -- objects around the world": the plugin's to do, with the game's own rays. Its arm begins over the vehicle's top)
   m.walls, m.top = cfg.cam_walls and 1 or 0, HAND.camTop()
+  m.half = HAND.roofHalf()
   m.aim, m.fov = aimAt().z, cfg.cam_fov
   m.gx, m.gy, m.tvx, m.tvy = G and G.x or 0, G and G.y or 0, S.tvx or 0, S.tvy or 0
   -- the rule's numbers, as they are now (chasefx.h has the same ones as built)
@@ -3365,8 +3372,9 @@ function HAND.gunKeys()
 end
 function HAND.gun(me, now, pad)
   HAND.gunTick(me, now, pad)
+  if C.plugin == nil then return end  -- (whether the camera can is not known yet: a moment after a load)
   if HAND.gunMay() then  -- (the weapon is his to keep out: L1 takes it out and puts it away, as the game has it)
-    S.gunAt, S.gunHold, S.gunHeldAt, S.gunTap = nil, nil, nil, nil
+    S.gunAt, S.gunHold, S.gunHeldAt, S.gunTap, S.gunTries = nil, nil, nil, nil, 0
     return
   end
   if not (cfg.put_gun_away and cfg.drift_cam and S.class == "car") or S.phoneAside then
@@ -4025,6 +4033,7 @@ function HAND.quickFree(V, pad, name)
   if C.shy or not V.can() then return false end
   if HAND.spawnOn() and pad.lb == true and (name == "up" or name == "down") then return false end
   if name == "lb" and HAND.armed() then return false end
+  if name == "rs" and HAND.ORBIT.out then return false end  -- (R1 fires, and R3 is under the thumb that aims)
   return not C.elsewhere()
 end
 function HAND.quickSay(V, text, ...)

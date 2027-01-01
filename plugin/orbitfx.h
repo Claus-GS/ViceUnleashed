@@ -58,6 +58,16 @@ public:
     float pitch() const { return pitch_; }
     float mix() const { return mix_; }  // how much of the view is his (0 to 1, softly)
 
+    // The view's way round handed to another look (behind, with R3): how far round from the rest of the view it is, and
+    // how it turns from there. From here on only what is up or down of it is still on its way back.
+    bool give(float* round, float* turning) {
+        if (!held_ && off_ == 0 && offV_ == 0) return false;
+        *round = wrap(yaw_ - was_), *turning = held_ ? rate_ - turns_ : offV_;
+        if (held_) offUp_ = pitch_ - wasUp_, offUpV_ = rateUp_, backS_ = 0.5f, backT_ = 0;
+        held_ = false, off_ = offV_ = 0;
+        return true;
+    }
+
     void step(const In& in, float dt, const Tune& t) {
         if (!(dt > 0) || !(dt < 1)) {  // (the same frame again, or the game is paused)
             if (!held_) yaw_ = wrap(in.yaw + off_), pitch_ = in.pitch + offUp_;
@@ -67,6 +77,7 @@ public:
         const float turns = known_ ? std::clamp(wrap(in.yaw - was_) / dt, -6.f, 6.f) : 0.f;
         const float nods = known_ ? std::clamp((in.pitch - wasUp_) / dt, -3.f, 3.f) : 0.f;
         if (!known_) yaw_ = wrap(in.yaw), pitch_ = in.pitch;
+        turns_ = turns;
         known_ = true, was_ = in.yaw, wasUp_ = in.pitch;
 
         const bool gun = in.mode >= GUN;
@@ -77,7 +88,7 @@ public:
         const float more = gun ? t.boost * std::clamp((ends_ - t.boostIn) / 0.3f, 0.f, 1.f) : 0.f;
         const float share = push > 0 ? std::pow(push, gun ? t.gunCurve : t.curve) / std::hypot(sx, sy) : 0.f;
         const float toYaw = -sx * share * ((gun ? t.gunYaw : t.yaw) + more) * kDeg;  // (the stick right: the view turns right)
-        const float toUp = sy * share * ((gun ? t.gunPitch : t.pitch) + more / 2) * kDeg;
+        float toUp = sy * share * ((gun ? t.gunPitch : t.pitch) + more / 2) * kDeg;
 
         if (in.mode != OFF && !held_ && (push > 0 || in.mode == AIM)) {  // his from where it was on the frame before, turning as it turned
             rate_ = turns + offV_, rateUp_ = nods + offUpV_;
@@ -90,18 +101,10 @@ public:
                 const float s = std::fabs(to) >= std::fabs(r) && to * r >= 0 ? t.up : t.down;
                 r += (to - r) * (1 - std::exp(-dt / std::max(s, 0.005f)));
             };
+            // (up and down it slows as it nears an end, and a view past one, the weapon just put away, is drawn back)
+            toUp = std::clamp(toUp, std::min((in.low - pitch_) * 8, 0.6f), std::max((in.high - pitch_) * 8, -0.6f));
             follow(rate_, toYaw), follow(rateUp_, toUp);
-            yaw_ = wrap(yaw_ + rate_ * dt);
-            // (a view that is past an end already, the weapon just put away, isn't thrown back: it is drawn back)
-            const float was = pitch_;
-            pitch_ += rateUp_ * dt;
-            const auto stop = [&](float end, float sign) {
-                if (sign * (pitch_ - end) <= 0) return;
-                if (sign * (was - end) > 0) pitch_ = end + (was - end) * std::exp(-dt * 6);
-                else pitch_ = end;
-                rateUp_ = 0;
-            };
-            stop(in.high, 1), stop(in.low, -1);
+            yaw_ = wrap(yaw_ + rate_ * dt), pitch_ = std::clamp(pitch_ + rateUp_ * dt, -1.4f, 1.4f);
             idle_ = push > 0 || in.mode == AIM ? 0 : idle_ + dt;
             // back by itself only with the vehicle under way: from a crawl up to 10 m/s it waits up to twice as long
             const float slow = std::clamp((10 - in.speed) / 7, 0.f, 1.f);
@@ -134,7 +137,7 @@ private:
     bool held_ = false, known_ = false;
     float yaw_ = 0, pitch_ = 0, rate_ = 0, rateUp_ = 0;   // his view in the world, and how it turns
     float off_ = 0, offUp_ = 0, offV_ = 0, offUpV_ = 0;   // on its way back: how far it is from the rule's
-    float was_ = 0, wasUp_ = 0, idle_ = 0, ends_ = 0, backS_ = 0.9f, backT_ = 1, mix_ = 0;
+    float turns_ = 0, was_ = 0, wasUp_ = 0, idle_ = 0, ends_ = 0, backS_ = 0.9f, backT_ = 1, mix_ = 0;
 };
 
 // Where the camera is for a view that looks along YAW and PITCH through PIVOT (metres from the vehicle's middle), ARM

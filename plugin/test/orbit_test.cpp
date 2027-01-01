@@ -99,8 +99,13 @@ int main() {
         Orbit o;
         In in;
         in.mode = GUN, in.low = -0.7f, in.high = 0.6f, in.sy = 1;
-        for (int i = 0; i < 300; i++) o.step(in, dt, t);
-        CHECK(o.pitch() == 0.6f, "up to the end and no further");
+        float most = 0, was = 0, v = 0, jerk = 0;
+        for (int i = 0; i < 300; i++) {
+            o.step(in, dt, t);
+            jerk = std::max(jerk, std::fabs(o.pitch() - was - v)), v = o.pitch() - was, was = o.pitch(), most = std::max(most, was);
+        }
+        CHECK(most < 0.6f + 1.5f * kDeg && deg(jerk) < 0.3f, "and it slows down as it gets there, past it by no more than a hair");
+        CHECK(std::fabs(o.pitch() - 0.6f) < 1e-3f, "up to the end and no further");
         in.mode = LOOK, in.high = 0.2f, in.sy = 0;
         o.step(in, dt, t);
         const float a = o.pitch();
@@ -108,7 +113,7 @@ int main() {
         CHECK(a > 0.5f && o.pitch() < 0.21f, "the weapon away: eased back under the lower end");
         in.sy = -1;
         for (int i = 0; i < 300; i++) o.step(in, dt, t);
-        CHECK(o.pitch() == -0.7f, "and down");
+        CHECK(std::fabs(o.pitch() + 0.7f) < 1e-3f, "and down");
     }
     {   // not the player's any more (R3): back at once, in about half a second
         Orbit o;

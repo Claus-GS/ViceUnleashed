@@ -1654,14 +1654,15 @@ static void chaseTests() {
     {
         int anew = 1;
         double modYaw = 0;  // the mod's own swing, from the nose (radians): where the rule begins
+        double grade = 0;
         const auto rule = [&](double look = 0, double v = 0, const char* more = "") {
             const double nose = noseYaw(d);
             char json[640];
-            snprintf(json, sizeof(json), "{\"on\":1,\"yaw\":%.9g,\"dist\":5.5,\"height\":1.6,\"aim\":0.7,\"gx\":0,\"gy\":0,"
+            snprintf(json, sizeof(json), "{\"on\":1,\"yaw\":%.9g,\"dist\":5.5,\"height\":1.6,\"aim\":0.7,\"gx\":%g,\"gy\":0,"
                      "\"fov\":62,\"rule\":1,\"swing\":0.9,\"lag\":5,\"ease\":8,\"dead\":0.13962634,\"din\":0.8,\"still\":0.7,"
                      "\"quiet\":0.04363323,\"turn\":0.13962634,\"dslide\":0.10471976,\"straight\":0.01745329,"
                      "\"doff\":0.01745329,\"far\":2.0943951,\"look\":%.9g,\"tvx\":%.9g,\"tvy\":%.9g,\"anew\":%d%s}",
-                     nose + modYaw + look, look, v * std::cos(nose), v * std::sin(nose), anew, more);
+                     nose + modYaw + look, grade, look, v * std::cos(nose), v * std::sin(nose), anew, more);
             chase(json);
         };
         // where the view looks along, in the mod's measure, and how far that is round from behind the nose (degrees,
@@ -2370,6 +2371,24 @@ static void chaseTests() {
             const double let = looks();
             for (int i = 0; i < 6; i++) frame();
             CHECK(std::fabs(std::remainder(looks() - let, 2 * kPi)) * kRad < 3, "the mod silent: the stick counts as let go");
+            settle(0);
+            {   // on a steep hill, all the way round and up and down: never in the road, never in the car
+                bool road = true, clear = true;
+                grade = 0.6;
+                for (const char* aim : {"1", "2"})
+                    for (int i = 0; i < 700; i++) {
+                        char more[128];
+                        snprintf(more, sizeof more, ",\"orb\":%s,\"top\":0.75,\"half\":1,\"sx\":1,\"sy\":%d", aim, i < 350 ? 1 : -1);
+                        drive(more, 1);
+                        const neckfx::Vec c = fromCar();
+                        road = road && c.z - 0.6f * c.x > 0.05f;
+                        clear = clear && (std::hypot(c.x, c.y) > 2.4f || c.z > 0.75f);
+                    }
+                CHECK(road, "on a hill, turned all the way round: over the road");
+                CHECK(clear, "and not in the car");
+                grade = 0;
+            }
+            settle(0);
             rule(0, 0, ",\"orb\":9,\"sx\":7,\"oyaw\":1e9,\"ozoom\":0,\"owait\":2");
             CHECK(g_chaseView.orbit == orbitfx::AIM && g_chaseView.sx == 1 && g_chaseView.orb.yaw == 500 && g_chaseView.orb.zoom == 0.4f &&
                   g_chaseView.orb.wait == 2 && g_chaseView.orb.pitch == orbitfx::Tune().pitch, "its words are held to what makes sense");

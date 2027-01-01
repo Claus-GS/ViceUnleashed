@@ -1649,7 +1649,7 @@ struct ChaseView {  // the mod's word
     // The camera keeps out of the world (roomfx.h): wanted, and how high the vehicle's top is over its middle (0: not
     // said; for the arm, which begins over the roof)
     bool walls = false;
-    float top = 0;
+    float top = 0, half = 0;  // (and how far its roof goes ahead of its middle and behind, for a view that aims over it)
     int anew = 0;
     // The player's own look (orbitfx.h): the right stick (right, up), what he may do with it now, and its numbers
     float sx = 0, sy = 0;
@@ -1706,6 +1706,7 @@ struct Chaser {  // (the thread the game works its camera out on)
     int anew = -1;
     float nose = 0;
     orbitfx::Orbit orbit;  // the player's own look, over the rule's and the looks' (orbitfx.h)
+    float lookWas = 0;     // the look asked for on the frame before
     chasefx::Place gun;    // how much of the view is the one for a weapon out (0 to 1)
     roomfx::Fit fit;  // the camera brought in for what is in its way
     uint32_t rigs = 0;
@@ -1888,6 +1889,7 @@ float lookHere(Chaser& k, const ChaseView& v, const Pose& game, float rule, floa
 // his own car. The game takes a shot's way from this very camera (ViceHook mods that looked found it so), which is why
 // it is turned here, before the game finishes it, and not on the finished frame.
 constexpr float kOrbitLow = -50, kOrbitHigh = 12, kGunLow = -40, kGunHigh = 35;  // degrees the view may look up
+constexpr float kOrbitSteep = 48;         // and the most it looks up on a hill, from the level
 constexpr float kOrbitFloor = 0.1f, kOrbitFloorBoat = 0.8f;  // metres over the vehicle's middle: the camera is no lower
 constexpr float kGunIn = 0.6f;            // seconds the view takes to the one for a weapon out, and back
 constexpr uint32_t kStickFreshMs = 150;   // the stick as the mod said it longer ago than this is a stick let go of
@@ -1905,22 +1907,39 @@ float orbitHere(Chaser& k, const ChaseView& v, bool wanted, bool begins, uint32_
     g = std::clamp(g, 0.f, 1.f);
     const neckfx::Vec arm = aim + off * -1.f;
     const float length = std::sqrt(neckfx::dot(arm, arm));
+    const auto rise = [&v](float yaw) {  // the road's, for each metre along YAW
+        return std::clamp(v.gx * std::cos(yaw) + v.gy * std::sin(yaw), -kChaseGrade, kChaseGrade);
+    };
     orbitfx::In in;
     in.yaw = std::atan2(f.y, f.x), in.pitch = std::asin(std::clamp(f.z, -1.f, 1.f));
-    in.pitch += (v.orb.level * orbitfx::kDeg - in.pitch) * g;
+    in.pitch += (v.orb.level * orbitfx::kDeg + std::atan(rise(in.yaw)) - in.pitch) * g;
     if (ms - v.ms <= kStickFreshMs) in.sx = v.sx, in.sy = v.sy;
     in.mode = mode, in.speed = std::hypot(v.tvx, v.tvy);
     const bool gun = mode >= orbitfx::GUN;
-    in.low = (gun ? kGunLow : kOrbitLow) * orbitfx::kDeg, in.high = (gun ? kGunHigh : kOrbitHigh) * orbitfx::kDeg;
+    // (up and down is meant from the road he is on)
+    const float hill = std::atan(rise(k.orbit.active() ? k.orbit.yaw() : in.yaw));
+    in.low = (gun ? kGunLow : kOrbitLow) * orbitfx::kDeg + hill;
+    // (steeper up than that the camera, low behind him, would come into the vehicle)
+    in.high = std::min((gun ? kGunHigh : kOrbitHigh) * orbitfx::kDeg + hill, kOrbitSteep * orbitfx::kDeg);
+    const float roof = v.top > 0 ? v.top : v.aim + kRoofGuess, over = std::max(aim.z, roof + v.orb.lift);
+    const float pivot = aim.z + (over - aim.z) * g, overRoof = std::max(off.z, roof + kOverRoof);
+    if (k.fit.mast() < 0.999f) {  // (under a low roof the view isn't taken from higher than there is room)
+        const float root = std::max(aim.z, kRootLeast), room = root + (overRoof - root) * k.fit.mast();
+        in.low = std::max(in.low, std::min(-std::asin(std::clamp((room - pivot) / length, -0.2f, 1.f)), in.pitch));
+    }
     k.orbit.step(in, dt, v.orb);
     g_outHeld.store(k.orbit.held(), std::memory_order_relaxed);
     if (!k.orbit.active() && !(g > 0)) return 0;
-    const float over = std::max(aim.z, (v.top > 0 ? v.top : v.aim + kRoofGuess) + v.orb.lift);
-    const neckfx::Vec about = aim * (1 - g) + neckfx::Vec{0, 0, over} * g;
     const float yaw = k.orbit.active() ? k.orbit.yaw() : in.yaw, up = k.orbit.active() ? k.orbit.pitch() : in.pitch;
-    const float slope = std::clamp(-length * (v.gx * std::cos(yaw) + v.gy * std::sin(yaw)), -kChaseGrade * length,
-                                   kChaseGrade * length);
-    const float floor = std::min((v.heave > 0 ? kOrbitFloorBoat : kOrbitFloor) + slope, off.z);
+    // (aiming up or down over a long roof, the view turns about a point higher over it: the shot clears both its ends)
+    const float steep = std::fabs(std::tan(up - std::atan(rise(yaw)))) * v.half - v.orb.lift;
+    const float high = std::max(aim.z, over + std::clamp(steep, 0.f, 4.f));
+    const neckfx::Vec about = aim * (1 - g) + neckfx::Vec{0, 0, high} * g;
+    // No lower than a little over the road, wherever round the car it is; and while it is brought in for something in
+    // its way, higher by that: its arm begins over the roof and mustn't come down through the car
+    const float flat = off.z + std::hypot(off.x, off.y) * rise(std::atan2(f.y, f.x));
+    float floor = std::min(v.heave > 0 ? kOrbitFloorBoat : kOrbitFloor, flat) - length * std::cos(up) * rise(yaw);
+    if (!k.fit.whole()) floor += std::max(overRoof - floor, 0.f) * (1 - k.fit.arm());
     const orbitfx::Spot s = orbitfx::spot(yaw, up, about.x, about.y, about.z, length, floor);
     aim = about, off = {s.x, s.y, s.z}, f = {s.fx, s.fy, s.fz};
     return std::max(k.orbit.mix(), g);
@@ -2012,6 +2031,13 @@ void placeCamera(uint8_t* cam) {
     float yaw = v.yaw + v.rate * age, took = 0;
     if (v.rule) {
         yaw = ruleHere(k, v, p, ms, step, &took);
+        // (a look behind takes the view over from wherever the stick has turned it, and goes on from there the short
+        // way; so does any other look that comes while the view is on its way back from the stick's)
+        float round, turning;
+        if (!begins && wanted && (v.orbit == orbitfx::OFF || (!k.orbit.held() && v.look != k.lookWas)) &&
+            k.orbit.give(&round, &turning))
+            k.look.set(k.look.at() + round, k.look.rate() + turning);
+        k.lookWas = v.look;
         yaw += lookHere(k, v, pic, yaw, took, wanted, begins, turns);
     } else {
         k.rule.reset(), k.look.set(0), k.swing.set(0), k.arrive = 0;
@@ -2056,6 +2082,11 @@ void placeCamera(uint8_t* cam) {
         if (!k.fit.whole()) {
             const roomfx::Vec c = k.fit.place(g);
             off = {c.x, c.y, c.z};
+            if (own > 0) {  // (pushed down by a low ceiling as he looks down from over the roof: not into the roof)
+                const float out = std::hypot(off.x, off.y) - std::max(v.half, 1.f);
+                const float over = std::clamp(1 - out / 1.5f, 0.f, 1.f) * own;
+                off.z += std::max((v.top > 0 ? v.top : aimUp + kRoofGuess) + 0.12f - off.z, 0.f) * over;
+            }
             // (the view looks on past the car's middle: it doesn't turn straight down as the camera comes over the roof)
             // (the player's own view looks where he turned it, whatever is in the camera's way)
             const neckfx::Vec past = neckfx::unit(aim + neckfx::Vec{0, 0, heave} + off * -1.f + f * kLookPast);
@@ -2085,7 +2116,7 @@ void placeCamera(uint8_t* cam) {
         over = between(fromAt, ours);
     }
     float e = k.w * k.w * (3 - 2 * k.w);
-    if (neckfx::dot(from, f) < -0.5f) e = 1, k.w = 1;
+    if (neckfx::dot(from, f) < -0.5f && (begins || e > 0.98f || !k.orbit.held())) e = 1, k.w = 1;
     if (e < 1) f = neckfx::unit(from * (1 - e) + f * e);
     const neckfx::Vec right = neckfx::unit(neckfx::cross(f, neckfx::Vec{0, 0, 1}));
     Pose out = game;
@@ -2682,6 +2713,7 @@ void onChase(const char*, const char* json, void*) {
     v.lens = number("fov", 0, 0.f, 120.f);
     v.heave = number("heave", 0, 0.f, 8.f);
     v.walls = field(json, "walls", 0) > 0, v.top = number("top", 0, 0.f, 25.f);
+    v.half = number("half", 1, 0.f, 15.f);
     // the rule worked out here: its numbers as main.lua has them (each held to what makes sense)
     v.rule = field(json, "rule", 0) > 0;
     const chasefx::Settings built;
@@ -2709,7 +2741,8 @@ void onChase(const char*, const char* json, void*) {
         v.yaw = was.yaw, v.rate = 0, v.dist = was.dist, v.height = was.height, v.aim = was.aim;
         v.gx = was.gx, v.gy = was.gy, v.lens = was.lens;
         v.rule = was.rule, v.set = was.set, v.look = was.look, v.looks = was.looks, v.glide = was.glide;
-        v.tvx = was.tvx, v.tvy = was.tvy, v.anew = was.anew, v.orb = was.orb;
+        v.tvx = was.tvx, v.tvy = was.tvy, v.anew = was.anew;
+        v.orb = was.orb, v.top = was.top, v.half = was.half;
     }
     g_chaseView = v;
     g_chaseLock.clear(std::memory_order_release);

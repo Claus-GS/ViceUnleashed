@@ -5,8 +5,8 @@ local H = dofile("tests/support/carsim.lua")
 local NEW = H.PLUGIN:gsub("}$", ',"orbit":true}')
 local L1 = 1 << 9
 
-local function start(config, plugin, out)
-  local w = H.sim({config = H.with(config), pluginJson = plugin or NEW})
+local function start(config, plugin, out, bike, noPad)
+  local w = H.sim({bike = bike, noPad = noPad, config = H.with(config), pluginJson = plugin or NEW})
   local gun = {held = out and 0x1234 or 0xAAAA, bare = 0xAAAA, shooting = false, aiming = false, sets = 0}
   fake.natives["WEAPON::_GET_DEFAULT_UNARMED_WEAPON_HASH"] = function() return gun.bare end
   fake.natives["WEAPON::_GET_PED_CURRENT_HELD_WEAPON"] = function() return gun.held end
@@ -104,7 +104,10 @@ test("L1 held for the game's wheel: the camera stays, the stick is the wheel's",
   eq(sent(w).sx, 1, "L1 let go: he aims")
   fake.pad_state.lb = true
   w.step(30, 1)
-  eq(sent(w).sx, 1, "L1 held with the weapon out and aimed: the stick aims") eq(sent(w).orb, 3)
+  eq(sent(w).sx, 0, "held again to change it: the wheel's again") eq(sent(w).orb, 2)
+  fake.pad_state.rb = true
+  w.step(3, 1)
+  eq(sent(w).sx, 1, "but he fires: he aims") eq(sent(w).orb, 3)
 end)
 
 test("L1 isn't kept from the game with the clutch off", function()
@@ -139,4 +142,38 @@ test("Look speed, Aim speed and cam_orbit_tune reach the plugin", function()
     cam_orbit_tune = "{lift = 0.8, gunyaw = 60}"})
   eq(w.st.chaseWhole.oyaw, 340) eq(w.st.chaseWhole.ogunyaw, 30) eq(w.st.chaseWhole.olift, 0.8)
   eq(w.st.chaseWhole.ogunpitch, 22.5) eq(w.st.chaseWhole.owait, nil, "what isn't named is the plugin's own")
+end)
+
+test("the same on a bike; with L1 the clutch there, he aims with the game's own camera as before", function()
+  for _, clutch in ipairs({false, true}) do
+    fake.reset()
+    local w, gun = start({drift_cam = false, bike_view = 2, clutch = clutch, manual_bikes = true}, nil, true, true)
+    gun.aiming, fake.pad_state.rb = true, true
+    w.step(60, 1)
+    eq(gun.sets, 0)
+    eq(w.camOn(), not clutch, "clutch " .. tostring(clutch))
+  end
+end)
+
+test("without a pad the weapon is put away as before: the mouse doesn't turn this camera", function()
+  local w, gun = start({drift_cam = true, clutch = false}, nil, nil, nil, true)
+  gun.held = 0x1234
+  w.step(60 * 2, 1)
+  eq(gun.sets, 1)
+end)
+
+test("R1 + R3 with a weapon out is no change of camera", function()
+  local w = start({drift_cam = true, clutch = false}, nil, true)
+  fake.pad_state.rb = true
+  w.step(5, 1)
+  fake.pad_state.rs = true
+  w.step(5, 1)
+  fake.pad_state.rs, fake.pad_state.rb = false, false
+  w.step(30, 1)
+  ok(w.camOn(), "the drift camera still")
+end)
+
+test("a number without an end in cam_orbit_tune is passed over", function()
+  local w = start({drift_cam = true, cam_orbit_tune = "{yaw = 1/0}"})
+  ok(w.camOn()) eq(w.st.chaseWhole.oyaw, 170)
 end)
