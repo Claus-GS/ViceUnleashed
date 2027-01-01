@@ -2312,6 +2312,69 @@ static void chaseTests() {
             chase("{\"on\":1,\"yaw\":0,\"rule\":1,\"heave\":99}");
             CHECK(g_chaseView.heave == 8, "a smoothing of 99 seconds is held to 8");
         }
+        {   // the player's own look, and his aim (orbitfx.h; orbit_test.cpp has the rule itself)
+            constexpr double kPi = 3.14159265358979323846;
+            const auto looksUp = [&] { return std::asin(double(followPose().forward.z)) * kRad; };
+            const auto looks = [&] { const Pose p = followPose(); return std::atan2(double(p.forward.y), double(p.forward.x)); };
+            const auto hop = [&](const Pose& was) {  // from one frame to the next, metres against the car
+                const neckfx::Vec m = between(was.at, followPose().at);
+                return double(std::sqrt(neckfx::dot(m, m)));
+            };
+            const auto drive = [&](const char* more, int n, double v = 0, double turn = 0) {
+                double most = 0, mostTurn = 0;
+                for (int i = 0; i < n; i++) {
+                    const Pose was = followPose(), car = carPose();
+                    const double at = looks(), up = looksUp();
+                    rule(0, v, more), frame(v, 0, turn);
+                    const neckfx::Vec m = between(car.at, carPose().at);
+                    most = std::max(most, std::fabs(hop(was) - std::sqrt(neckfx::dot(m, m))));
+                    mostTurn = std::max({mostTurn, std::fabs(std::remainder(looks() - at, 2 * kPi)) * kRad, std::fabs(looksUp() - up)});
+                }
+                return std::max(most / 0.35, mostTurn / 4);  // (over 1: too much for one frame)
+            };
+            settle(0);
+            const Pose plain = followPose();
+            drive(",\"orb\":1", 30);
+            CHECK(same(plain, followPose()), "the stick at rest: the camera is the rule's to the last bit");
+            CHECK(drive(",\"orb\":1,\"sx\":1", 60) < 1, "the stick to the right: round the car, no frame jumps");
+            CHECK(std::remainder(looks() - noseYaw(d), 2 * kPi) < -1.5 && looksAtCar(), "past a quarter turn, still looking at the car");
+            const double stays = looks();
+            drive(",\"orb\":1", 200);
+            CHECK(std::fabs(std::remainder(looks() - stays, 2 * kPi)) * kRad < 12, "let go, standing: it stays there");
+            drive(",\"orb\":1,\"sy\":1", 200);
+            CHECK(std::fabs(looksUp() - 12) < 0.1 && fromCar().z >= 0.099, "up: to its end, and the camera not in the road");
+            drive(",\"orb\":1,\"sy\":-1", 200);
+            CHECK(std::fabs(looksUp() + 50) < 0.1 && looksAtCar(), "down: from high over the car");
+            CHECK(drive(",\"orb\":1", 400, 20) < 1 && ours(noseYaw(d)), "driving off: back behind the car, softly, exactly where the rule has it");
+            CHECK(drive(",\"orb\":2,\"top\":1", 90, 20) < 1, "a weapon comes out: the view goes up over the roof with no jump");
+            CHECK(std::fabs(looksUp() + 3) < 0.05 && fromCar().z > 1.7, "over the roof, nearly level");
+            CHECK(std::fabs(g_chaseLens.load() - 62 * 0.9) < 0.01, "a little closer in");
+            {   // the middle of the picture passes over the roof, whichever way he aims
+                bool clear = true;
+                for (int i = 0; i < 400; i++) {
+                    drive(i < 200 ? ",\"orb\":3,\"top\":1,\"sx\":1" : ",\"orb\":3,\"top\":1,\"sx\":1,\"sy\":0.5", 1, 20);
+                    const neckfx::Vec c = fromCar(), f = followPose().forward.vec();
+                    const float along = -(c.x * f.x + c.y * f.y) / (f.x * f.x + f.y * f.y);
+                    clear = clear && c.z + f.z * along > 1.3f;
+                }
+                CHECK(clear, "the shot's way goes over his own roof all the way round");
+            }
+            drive(",\"orb\":3,\"top\":1", 20, 20, 60);
+            const double aimed = looks();
+            CHECK(drive(",\"orb\":3,\"top\":1", 240, 20, 60) < 1 && std::fabs(std::remainder(looks() - aimed, 2 * kPi)) * kRad < 0.1,
+                  "firing while the car turns 60 degrees a second: the aim stands still in the world");
+            CHECK(drive(",\"orb\":1,\"top\":1", 500, 20) < 1 && ours(noseYaw(d)), "the weapon away: back to the rule's");
+            drive(",\"orb\":1,\"sx\":-1", 30);
+            rule(0, 0, ",\"orb\":1,\"sx\":-1"), frame();
+            for (int i = 0; i < 12; i++) frame();
+            const double let = looks();
+            for (int i = 0; i < 6; i++) frame();
+            CHECK(std::fabs(std::remainder(looks() - let, 2 * kPi)) * kRad < 3, "the mod silent: the stick counts as let go");
+            rule(0, 0, ",\"orb\":9,\"sx\":7,\"oyaw\":1e9,\"ozoom\":0,\"owait\":2");
+            CHECK(g_chaseView.orbit == orbitfx::AIM && g_chaseView.sx == 1 && g_chaseView.orb.yaw == 500 && g_chaseView.orb.zoom == 0.4f &&
+                  g_chaseView.orb.wait == 2 && g_chaseView.orb.pitch == orbitfx::Tune().pitch, "its words are held to what makes sense");
+            settle(0);
+        }
         // the game paused: its clock stands, the view stays
         for (int i = 0; i < 120; i++) rule(0, 20), frame(20, 30, 0);
         const double held = turned();

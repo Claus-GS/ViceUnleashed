@@ -57,6 +57,9 @@ build/rider_test | tail -n 1
 echo "== the glide between views' test"
 g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -I plugin plugin/test/glide_test.cpp -o build/glide_test
 build/glide_test | tail -n 1
+echo "== the player's own look and his aim, by themselves"
+g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -I plugin plugin/test/orbit_test.cpp -o build/orbit_test
+build/orbit_test | tail -n 1
 echo "== the camera and the world, by itself"
 g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -I plugin plugin/test/room_test.cpp -o build/room_test
 build/room_test | tail -n 1

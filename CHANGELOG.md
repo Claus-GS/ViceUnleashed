@@ -12,8 +12,16 @@
 - **Cameras on bikes and in boats.** R1 + R3 goes through them there too, and each kind of vehicle remembers its own. On a
   bike: the game's own, the drift camera, first person. In a boat: the game's own, a new boat camera, first person, and the
   bow. The boat camera sits behind the stern and over the roof whatever the boat's size, and the waves move it less than the
-  boat. Distance, height, wave smoothing and the bow's place are on **Camera, Bike camera** and **Boat camera**. While you
-  aim from a bike or a boat you have the game's own camera.
+  boat. Distance, height, wave smoothing and the bow's place are on **Camera, Bike camera** and **Boat camera**. You
+  can aim from a bike or a boat with it too.
+- **Turn the drift camera all the way round, and aim with it.** The right stick used to snap the view to the left or the
+  right. Now it turns the camera round the car, up and down, as far and as slowly as you push it. What you look at stays
+  put while the car slides about under it, and a moment after you let go the view comes back behind the car. R3 still
+  looks behind. Bikes and boats too.
+- **Guns with the drift camera up.** With **Clutch** off L1 is the game's own: take a gun out, put it away or hold it for
+  the wheel, and the drift camera stays. The view moves up over the roof, the right stick turns slower, and while you fire
+  it stays where you aim. With the clutch on L1 is the clutch, and a gun left out is put away as before. **Camera, Swing and
+  field of view** has **Look speed** and **Aim speed**.
 - **Smooth switching.** From one view to the next the picture glides instead of cutting: between the game's own camera, the
   drift camera and the in-car views, the bike and boat cameras with the bow, the aircraft camera, and when you get out of
   what you drove. On the way into first person the camera moves in to your head first and then switches, so you never see

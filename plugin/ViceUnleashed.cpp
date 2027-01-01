@@ -69,6 +69,7 @@
 #include "glidefx.h"
 #include "flight/ViceFlight.h"
 #include "neckfx.h"
+#include "orbitfx.h"  // the player's own look round the vehicle, and his aim
 #include "riderfx.h"
 #include "roomfx.h"
 #include "version.h"
@@ -1650,6 +1651,10 @@ struct ChaseView {  // the mod's word
     bool walls = false;
     float top = 0;
     int anew = 0;
+    // The player's own look (orbitfx.h): the right stick (right, up), what he may do with it now, and its numbers
+    float sx = 0, sy = 0;
+    orbitfx::Mode orbit = orbitfx::OFF;
+    orbitfx::Tune orb;
     uint32_t ms = 0;  // the game's time when it came
 };
 ChaseView g_chaseView;
@@ -1700,6 +1705,8 @@ struct Chaser {  // (the thread the game works its camera out on)
     Packed was{};
     int anew = -1;
     float nose = 0;
+    orbitfx::Orbit orbit;  // the player's own look, over the rule's and the looks' (orbitfx.h)
+    chasefx::Place gun;    // how much of the view is the one for a weapon out (0 to 1)
     roomfx::Fit fit;  // the camera brought in for what is in its way
     uint32_t rigs = 0;
 } g_chaser;
@@ -1875,6 +1882,50 @@ float lookHere(Chaser& k, const ChaseView& v, const Pose& game, float rule, floa
     return (dt > 0 ? k.look.step(to, v.looks, dt, lean) : k.look.at()) + k.swing.at();
 }
 
+// The player's own look, and his aim (orbitfx.h). With the stick left alone and no weapon out nothing here changes OFF
+// or F. Otherwise the camera is on an arm as long as the rule's behind the point the view turns about: the one the rule
+// looks at, or with a weapon out one over the roof, so that the middle of the picture, where the game aims, isn't on
+// his own car. The game takes a shot's way from this very camera (ViceHook mods that looked found it so), which is why
+// it is turned here, before the game finishes it, and not on the finished frame.
+constexpr float kOrbitLow = -50, kOrbitHigh = 12, kGunLow = -40, kGunHigh = 35;  // degrees the view may look up
+constexpr float kOrbitFloor = 0.1f, kOrbitFloorBoat = 0.8f;  // metres over the vehicle's middle: the camera is no lower
+constexpr float kGunIn = 0.6f;            // seconds the view takes to the one for a weapon out, and back
+constexpr uint32_t kStickFreshMs = 150;   // the stick as the mod said it longer ago than this is a stick let go of
+std::atomic<uint8_t*> g_outCam{nullptr};  // for the log (aimTick): the camera placed last, and where it looks
+std::atomic<float> g_outYaw{0.f}, g_outUp{0.f};
+std::atomic<bool> g_outHeld{false};
+// How much of it is in the view now: 0, and nothing was changed.
+float orbitHere(Chaser& k, const ChaseView& v, bool wanted, bool begins, uint32_t ms, float dt, neckfx::Vec& aim,
+                neckfx::Vec& off, neckfx::Vec& f) {
+    const orbitfx::Mode mode = wanted && v.rule ? v.orbit : orbitfx::OFF;
+    const float to = mode >= orbitfx::GUN ? 1.f : 0.f;
+    if (begins) k.orbit.reset(), k.gun.set(to);
+    float g = k.gun.step(to, kGunIn, dt);
+    if (std::fabs(g - to) < 5e-4f) k.gun.set(to), g = to;
+    g = std::clamp(g, 0.f, 1.f);
+    const neckfx::Vec arm = aim + off * -1.f;
+    const float length = std::sqrt(neckfx::dot(arm, arm));
+    orbitfx::In in;
+    in.yaw = std::atan2(f.y, f.x), in.pitch = std::asin(std::clamp(f.z, -1.f, 1.f));
+    in.pitch += (v.orb.level * orbitfx::kDeg - in.pitch) * g;
+    if (ms - v.ms <= kStickFreshMs) in.sx = v.sx, in.sy = v.sy;
+    in.mode = mode, in.speed = std::hypot(v.tvx, v.tvy);
+    const bool gun = mode >= orbitfx::GUN;
+    in.low = (gun ? kGunLow : kOrbitLow) * orbitfx::kDeg, in.high = (gun ? kGunHigh : kOrbitHigh) * orbitfx::kDeg;
+    k.orbit.step(in, dt, v.orb);
+    g_outHeld.store(k.orbit.held(), std::memory_order_relaxed);
+    if (!k.orbit.active() && !(g > 0)) return 0;
+    const float over = std::max(aim.z, (v.top > 0 ? v.top : v.aim + kRoofGuess) + v.orb.lift);
+    const neckfx::Vec about = aim * (1 - g) + neckfx::Vec{0, 0, over} * g;
+    const float yaw = k.orbit.active() ? k.orbit.yaw() : in.yaw, up = k.orbit.active() ? k.orbit.pitch() : in.pitch;
+    const float slope = std::clamp(-length * (v.gx * std::cos(yaw) + v.gy * std::sin(yaw)), -kChaseGrade * length,
+                                   kChaseGrade * length);
+    const float floor = std::min((v.heave > 0 ? kOrbitFloorBoat : kOrbitFloor) + slope, off.z);
+    const orbitfx::Spot s = orbitfx::spot(yaw, up, about.x, about.y, about.z, length, floor);
+    aim = about, off = {s.x, s.y, s.z}, f = {s.fx, s.fy, s.fz};
+    return std::max(k.orbit.mix(), g);
+}
+
 void placeCamera(uint8_t* cam) {
     auto* base = static_cast<uint8_t*>(pGameBase());
     Chaser& k = g_chaser;
@@ -1979,8 +2030,9 @@ void placeCamera(uint8_t* cam) {
     const bool steady = v.heave > 0;
     if (!steady || begins || std::fabs(k.level.at() - p.at.z) > 10.f) k.level.set(p.at.z);
     const float behind = steady ? k.level.step(p.at.z, v.heave, took) - p.at.z : 0.f;
-    const neckfx::Vec aim = steady ? neckfx::Vec{0, 0, aimUp} : p.up.vec() * aimUp;
+    neckfx::Vec aim = steady ? neckfx::Vec{0, 0, aimUp} : p.up.vec() * aimUp;
     neckfx::Vec f = neckfx::unit(aim + off * -1.f);  // at the car's middle, AIM up
+    const float own = orbitHere(k, v, wanted, begins, ms, took, aim, off, f);  // the player's own look, and his aim
     const float heave = steady ? kHeaveMost * std::tanh(behind / kHeaveMost) : 0.f;
     off.z += heave;
     // The world in the way (roomfx.h). With nothing in it, nothing below changes OFF or F.
@@ -2005,7 +2057,9 @@ void placeCamera(uint8_t* cam) {
             const roomfx::Vec c = k.fit.place(g);
             off = {c.x, c.y, c.z};
             // (the view looks on past the car's middle: it doesn't turn straight down as the camera comes over the roof)
-            f = neckfx::unit(aim + neckfx::Vec{0, 0, heave} + off * -1.f + f * kLookPast);
+            // (the player's own view looks where he turned it, whatever is in the camera's way)
+            const neckfx::Vec past = neckfx::unit(aim + neckfx::Vec{0, 0, heave} + off * -1.f + f * kLookPast);
+            f = own > 0 ? neckfx::unit(past * (1 - own) + f * own) : past;
             g_roomIn.fetch_add(1, std::memory_order_relaxed);
             if (k.fit.arm() < g_roomLeast.load(std::memory_order_relaxed))
                 g_roomLeast.store(k.fit.arm(), std::memory_order_relaxed);
@@ -2040,11 +2094,14 @@ void placeCamera(uint8_t* cam) {
     if (!sound(out)) return none();
     memcpy(cam + 0x20, &out, sizeof(Pose));  // (the camera the game is working on: alive and its own)
     k.wrote = out, k.has = true;
+    const float lens = v.lens * (1 + (std::clamp(v.orb.zoom, 0.3f, 1.f) - 1) * std::clamp(k.gun.at(), 0.f, 1.f));
+    g_outYaw.store(std::atan2(f.y, f.x), std::memory_order_relaxed), g_outUp.store(std::asin(std::clamp(f.z, -1.f, 1.f)), std::memory_order_relaxed);
+    g_outCam.store(cam, std::memory_order_relaxed);
     {
         // the finished frame's side of it (ViceFlight.h): this frame as it is, and whether the view changes on it
         ViceChaseFrame c{};
         memcpy(c.pose, &out, sizeof(Pose));
-        c.lens = v.lens >= 20 && v.lens <= 120 ? v.lens : 0.f, c.ms = ms;
+        c.lens = lens >= 20 && lens <= 120 ? lens : 0.f, c.ms = ms;
         c.whole = k.whole && wanted && e >= 1, c.arrives = begins && c.whole;
         c.watch = !begins && c.whole && k.cam && k.cam != cam;
         k.cam = cam;
@@ -2055,7 +2112,7 @@ void placeCamera(uint8_t* cam) {
         c.off = apart * 57.29578f;
         viceChaseFrame(c);
     }
-    g_chaseLens.store(v.lens, std::memory_order_relaxed), g_chaseWeight.store(e, std::memory_order_relaxed);
+    g_chaseLens.store(lens, std::memory_order_relaxed), g_chaseWeight.store(e, std::memory_order_relaxed);
     g_chaseWroteAt.store(GetTickCount64(), std::memory_order_relaxed);
     g_chaseFrames.fetch_add(1, std::memory_order_relaxed);
 }
@@ -2353,6 +2410,40 @@ void usesTick(Ent car) {
     used = car;
 }
 
+// With a weapon out: does the game go on showing the camera placed here (it might have one of its own for aiming), and
+// does what was written get to the frame it aims from? For the log, as the weapon goes away and every 15 seconds.
+void aimTick(ULONGLONG now) {
+    static struct { ULONGLONG since; uint32_t looks, others; uint64_t other; float off; Peek at, atCam, atFrame; } a;
+    const ChaseView v = chaseView();
+    const bool gun = v.on && v.orbit >= orbitfx::GUN && now - g_chaseAt.load(std::memory_order_relaxed) < 500;
+    if (a.since && (!gun || now - a.since > 15000)) {
+        if (a.looks > 10)
+            log("a weapon is out with the drift camera up: on %u of %u looks the game showed another camera%s; its "
+                "frame looked at most %.1f degrees from where the drift camera does", a.others, a.looks,
+                a.others ? a.other ? " (its table is said below)" : " (none)" : "", double(a.off));
+        if (a.looks > 10 && a.other)
+            log("  that camera's table is at the game's +0x%llX", static_cast<unsigned long long>(
+                a.other - reinterpret_cast<uint64_t>(pGameBase())));
+        a = {};
+    }
+    if (!gun || now - g_chaseWroteAt.load(std::memory_order_relaxed) > 3000) return;
+    if (!a.since) a.since = now;
+    uint64_t director = 0, active = 0, table = 0;
+    memcpy(&director, static_cast<uint8_t*>(pGameBase()) + kDirector, 8);
+    if (director < 0x10000 || !peek(a.at, reinterpret_cast<uint8_t*>(director) + kDirectorActive, &active, 8)) return;
+    a.looks++;
+    if (active != reinterpret_cast<uint64_t>(g_outCam.load(std::memory_order_relaxed))) {
+        a.others++;
+        if (active > 0x10000 && peek(a.atCam, reinterpret_cast<void*>(active), &table, 8)) a.other = table;
+        return;
+    }
+    Pose shown;
+    if (!peek(a.atFrame, reinterpret_cast<uint8_t*>(director) + kDirectorFrame, &shown, sizeof(shown)) || !sound(shown)) return;
+    const float yaw = g_outYaw.load(std::memory_order_relaxed), up = g_outUp.load(std::memory_order_relaxed);
+    const neckfx::Vec f{std::cos(yaw) * std::cos(up), std::sin(yaw) * std::cos(up), std::sin(up)};
+    a.off = std::max(a.off, std::acos(std::clamp(neckfx::dot(f, shown.forward.vec()), -1.f, 1.f)) * 57.29578f);
+}
+
 // On the script thread: is it wanted, which car, and the mod is told twice a second how it goes.
 void chaseTick(Ent car, bool driving, ULONGLONG now) {
     static ULONGLONG sentAt;
@@ -2382,6 +2473,7 @@ void chaseTick(Ent car, bool driving, ULONGLONG now) {
     if (body) g_carVouchedAt.store(now, std::memory_order_relaxed);
     g_chaseCar.store(body, std::memory_order_release);
     if (body && pRaycast) roomTick(car, body, now);
+    if (!why) aimTick(now);
     if (sentAt && now - sentAt < 500) return;
     sentAt = now;
     const uint32_t frames = g_chaseFrames.exchange(0, std::memory_order_relaxed);
@@ -2404,11 +2496,12 @@ void chaseTick(Ent car, bool driving, ULONGLONG now) {
             "%.1f, the mod's %.1f; the view is %s)", frames, calls, g_gameLens.load(), g_chaseLens.load(),
             g_chaseRule.load() ? "worked out here on every frame" : "the mod's, carried on between its frames");
     }
-    char json[200];
+    char json[250];
     if (why) snprintf(json, sizeof(json), "{\"ok\":false,\"why\":\"%s\"}", why);
-    else snprintf(json, sizeof(json), "{\"ok\":true,\"frames\":%u,\"calls\":%u,\"first\":%s,\"lens\":%s,\"far\":%u}",
+    else snprintf(json, sizeof(json), "{\"ok\":true,\"frames\":%u,\"calls\":%u,\"first\":%s,\"lens\":%s,\"far\":%u,\"yaw\":%.3f,\"up\":%.3f}",
                   frames, calls, first ? "true" : "false", g_lensIn ? "true" : "false",
-                  g_chaseFarOff.load(std::memory_order_relaxed));
+                  g_chaseFarOff.load(std::memory_order_relaxed), double(g_outYaw.load(std::memory_order_relaxed)),
+                  double(g_outUp.load(std::memory_order_relaxed)));
     if (pEmit) pEmit("viceunleashed:chased", json);
 }
 
@@ -2423,7 +2516,7 @@ void sayHello() {
     snprintf(json, sizeof(json),
              "{\"version\":%d,\"build\":\"%s\",\"hooked\":%s,\"native\":true,\"inside\":true,\"gate\":true,"
              "\"back\":true,\"chase\":true,\"rule\":true,\"looks\":true,\"brief\":true,\"glides\":true,\"bow\":true,"
-             "\"smooth\":true,\"inertia\":true,\"rider\":true,\"walls\":%s,\"pad\":%d,"
+             "\"smooth\":true,\"orbit\":true,\"inertia\":true,\"rider\":true,\"walls\":%s,\"pad\":%d,"
              "\"gradient\":%s,\"styled\":%s%s}",
              kProtocol, MG_VERSION_STR, g_hooked.load() ? "true" : "false", pRaycast ? "true" : "false", g_padKind,
              g_gradient ? "true" : "false", g_styled ? "true" : "false", g_family.load() ? ",\"family\":true" : "");
@@ -2537,6 +2630,18 @@ void onSmooth(const char*, const char* json, void*) {
     }
     viceRoomSet(field(json, "walls", 0) > 0, air);  // (the air camera's: the drift camera's own comes with its word)
 }
+// The numbers of the player's own look, as the mod says them (orbitfx::Tune has them as built)
+struct OrbitWord { const char* name; float orbitfx::Tune::* at; float low, high; };
+constexpr OrbitWord kOrbitWords[] = {
+    {"oyaw", &orbitfx::Tune::yaw, 10, 500},         {"opitch", &orbitfx::Tune::pitch, 0, 300},
+    {"ocurve", &orbitfx::Tune::curve, 1, 4},        {"ogunyaw", &orbitfx::Tune::gunYaw, 5, 400},
+    {"ogunpitch", &orbitfx::Tune::gunPitch, 0, 300}, {"oguncurve", &orbitfx::Tune::gunCurve, 1, 4},
+    {"oboost", &orbitfx::Tune::boost, 0, 300},      {"oboostin", &orbitfx::Tune::boostIn, 0, 3},
+    {"odead", &orbitfx::Tune::dead, 0, 0.6f},       {"oup", &orbitfx::Tune::up, 0, 1},
+    {"odown", &orbitfx::Tune::down, 0, 1},          {"owait", &orbitfx::Tune::wait, 0, 600},
+    {"ogunwait", &orbitfx::Tune::gunWait, 0, 600},  {"oback", &orbitfx::Tune::back, 0.2f, 5},
+    {"olift", &orbitfx::Tune::lift, 0, 4},          {"olevel", &orbitfx::Tune::level, -30, 20},
+    {"ozoom", &orbitfx::Tune::zoom, 0.4f, 1}};
 void onChase(const char*, const char* json, void*) {
     if (!json) return;
     const auto number = [json](const char* name, double usual, float low, float high) {
@@ -2558,6 +2663,8 @@ void onChase(const char*, const char* json, void*) {
         v.look = number("look", 0, -3.2f, 3.2f);
         v.tvx = number("tvx", 0, -200.f, 200.f), v.tvy = number("tvy", 0, -200.f, 200.f);
         v.anew = static_cast<int>(number("anew", 0, 0.f, 1e6f));
+        v.sx = number("sx", 0, -1.f, 1.f), v.sy = number("sy", 0, -1.f, 1.f);
+        v.orbit = static_cast<orbitfx::Mode>(static_cast<int>(number("orb", 0, 0.f, 3.f)));
         if (pGameBase) memcpy(&v.ms, static_cast<uint8_t*>(pGameBase()) + kGameMs, 4);
         while (g_chaseLock.test_and_set(std::memory_order_acquire)) {}
         g_chaseView = v;
@@ -2590,6 +2697,10 @@ void onChase(const char*, const char* json, void*) {
     v.glide = number("glide", 0, 0.f, 3.f);
     v.tvx = number("tvx", 0, -200.f, 200.f), v.tvy = number("tvy", 0, -200.f, 200.f);
     v.anew = static_cast<int>(number("anew", 0, 0.f, 1e6f));
+    // the player's own look: the stick, what he may do with it, and its numbers (kOrbitWords)
+    v.sx = number("sx", 0, -1.f, 1.f), v.sy = number("sy", 0, -1.f, 1.f);
+    v.orbit = static_cast<orbitfx::Mode>(static_cast<int>(number("orb", 0, 0.f, 3.f)));
+    for (const OrbitWord& w : kOrbitWords) v.orb.*w.at = number(w.name, static_cast<double>(v.orb.*w.at), w.low, w.high);
     if (!part) whole = v, whole.on = field(json, "on", 0) > 0;
     if (pGameBase) memcpy(&v.ms, static_cast<uint8_t*>(pGameBase()) + kGameMs, 4);
     while (g_chaseLock.test_and_set(std::memory_order_acquire)) {}
@@ -2598,7 +2709,7 @@ void onChase(const char*, const char* json, void*) {
         v.yaw = was.yaw, v.rate = 0, v.dist = was.dist, v.height = was.height, v.aim = was.aim;
         v.gx = was.gx, v.gy = was.gy, v.lens = was.lens;
         v.rule = was.rule, v.set = was.set, v.look = was.look, v.looks = was.looks, v.glide = was.glide;
-        v.tvx = was.tvx, v.tvy = was.tvy, v.anew = was.anew;
+        v.tvx = was.tvx, v.tvy = was.tvy, v.anew = was.anew, v.orb = was.orb;
     }
     g_chaseView = v;
     g_chaseLock.clear(std::memory_order_release);

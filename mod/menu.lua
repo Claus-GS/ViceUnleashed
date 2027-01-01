@@ -33,6 +33,7 @@ local from = {}         -- the row each page was opened from
 
 local STEP = {gears = 1, bike_gears = 1, spacing = 0.05, top_speed_scale = 0.05, low_gear_torque = 0.1,
   shift_time = 0.02, engine_braking = 0.25, clutch_kick = 0.1, brake_strength = 0.1, cam_swing = 0.05, cam_lag = 0.5,
+  cam_look_speed = 0.1, cam_aim_speed = 0.1,
   cam_distance = 0.25, cam_height = 0.1, cam_fov = 1, cam_smooth = 0.05, neck_track_distance = 5,
   neck_seat_height = 0.01,
   neck_seat_forward = 0.01, neck_hood_height = 0.05, neck_hood_forward = 0.05, neck_bumper_height = 0.05,
@@ -386,6 +387,11 @@ PAGES.swing = {title = "Swing and view", up = "camera", draw = function()
   row.slider("cam_fov", "Field of view", "Wider shows more and feels faster")
   row.slider("cam_swing", "Swing", "How far the camera swings out in a slide")
   row.slider("cam_lag", "Swing speed", "How quickly the camera follows a slide")
+  if C.plugin and C.pluginInfo and C.pluginInfo.orbit ~= true then
+    row.label("Restart the game once to turn the camera with the right stick", WARN)
+  end
+  row.slider("cam_look_speed", "Look speed", "How fast the right stick turns the camera")
+  row.slider("cam_aim_speed", "Aim speed", "The same with a weapon out. L1 takes it out with Clutch off")
 end}
 
 -- The cameras of CLASS ("bike", "boat") as the menu writes them, and the one picked

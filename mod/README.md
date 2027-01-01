@@ -86,7 +86,7 @@ pick others.
 | L1, held (when it is on) | `key_clutch` | Clutch |
 | Standing, pedals out: left stick round a full circle | `key_ignition` | Switch the engine off |
 | R1 held, then R3 | `key_view` | Next camera: the game's own, drift, driver's seat, hood, bumper |
-| R3, right stick | | Look behind, look to a side (drift camera) |
+| R3, right stick | | Look behind, turn the view all the way round (drift camera) |
 | L1 + D-pad down / up, held | | Set a spawn point / go back to it |
 | **On a bike:** throttle held, left stick up, then flicked down | throttle held, T, then Z | Kick it over |
 | Before the kick: brake, held | brake, held | Walk the bike backwards |

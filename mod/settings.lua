@@ -37,6 +37,8 @@ M.DEFAULTS = {
   drift_cam = false, cam_swing = 0.9, cam_lag = 5.0, cam_distance = 5.5, cam_follow_road = true, cam_height = 1.6,
   cam_fit = true, cam_fov = 62.0, cam_reverse = true, put_gun_away = true,
   cam_smooth = 0.45,  -- (every vehicle's cameras: seconds a change of view takes)
+  cam_look_speed = 1.0, cam_aim_speed = 1.0,  -- (the right stick with the drift camera: looking round, a weapon out)
+  cam_look_invert = false, cam_orbit_tune = {},  -- (config.lua only)
   cam_walls = true,   -- (the drift, bike, boat and wheelie cameras, and the air camera, keep out of the world)
   cam_walls_tune = {},  -- (numbers for that, said to the plugin: for tuning while the game runs. config.lua only)
   cam_arrive_tune = {},  -- (and for the drift camera as it comes in: how long its swing round the car takes)
@@ -94,7 +96,8 @@ M.RANGES = {
   gears = {2, 10}, bike_gears = {2, 10}, spacing = {0.4, 1.2}, top_speed_scale = {0.5, 1.5},
   shift_time = {0, 0.5}, power = {1, 5}, engine_braking = {0, 6}, downshift_braking = {1, 30},
   low_gear_torque = {1, 2.5}, cam_swing = {0, 1}, cam_lag = {1, 12}, cam_distance = {2.5, 12},
-  cam_height = {0.5, 4}, cam_fov = {40, 100}, cam_smooth = {0, 1.5}, clutch_kick = {0, 3}, launch_boost = {1, 3},
+  cam_height = {0.5, 4}, cam_fov = {40, 100}, cam_smooth = {0, 1.5},
+  cam_look_speed = {0.3, 2.5}, cam_aim_speed = {0.3, 2.5}, clutch_kick = {0, 3}, launch_boost = {1, 3},
   left_foot_brake = {0, 8}, brake_strength = {0.5, 2},
   neck_slide_amount = {0.1, 1}, neck_track_amount = {0.3, 1}, neck_track_distance = {10, 40}, neck_steering = {0, 2},
   neck_lean = {0, 2}, neck_tilt = {0, 2}, neck_push = {0, 2}, neck_bumps = {0, 2}, neck_inertia = {0, 2},
@@ -150,6 +153,7 @@ for k in ([[mod_on units ignition starter_sound ignition_off
   clutch_kick neutral
   handbrake_assist brake_strength drift_score spawn_fix limiter_buzz buzz_strength
   drift_cam cam_swing cam_lag cam_distance cam_height cam_fit cam_fov cam_reverse cam_inside cam_smooth cam_walls
+  cam_look_speed cam_aim_speed
   neck_slide neck_slide_amount neck_track neck_track_amount neck_track_distance neck_steering neck_lean neck_tilt
   neck_push neck_bumps neck_seat_height neck_seat_forward neck_slide_speed neck_slide_from neck_track_speed
   neck_steer_speed neck_view neck_hood_height neck_hood_forward neck_bumper_height neck_bumper_forward

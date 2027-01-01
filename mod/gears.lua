@@ -828,6 +828,98 @@ function HAND.inside(now)
   return I.want and I.since ~= nil and I.ok == true and (I.first or now - (I.goodAt or I.since) < I.WAIT)
 end
 
+-- ---- the player's own look, and his aim ----
+-- claus (Jan 1, 2:17 AM): "when clutch is disabled, we can use L1 to pick a gun and use the drift camera, but still
+-- have controls over our view and slowly aim ... rework the left and right, so it's not just a switch to the left and right.
+-- You have to be able to rotate the whole camera around with the drift cam." And: "it just has to be the game's
+-- built-in gun stuff. We have to accommodate for it."
+-- So the right stick turns the drift camera all the way round, up and down (plugin/orbitfx.h has the rule; it runs on
+-- every frame drawn). This side says what the stick does and what it is for:
+--   0  not the player's now: R3 looks behind, and the view goes there
+--   1  looking round
+--   2  a weapon is out: slower, and seen over the roof, so that the middle of the picture isn't on his own car
+--   3  he fires or aims it: the view stays put in the world for as long as he does
+-- L1 is the game's own unless it is the clutch (or another of the mod's buttons): the weapon comes out, goes away and
+-- is picked from the wheel as the game has it, with the drift camera up all the while. While he holds L1 to pick, the
+-- stick is the wheel's. With a weapon that was out already, L1 held may also be the game's aim: then the stick turns
+-- the view.
+HAND.ORBIT = {WHEEL_MS = 150, LOOK_MS = 200,
+  TUNE = {"yaw", "pitch", "curve", "gunyaw", "gunpitch", "guncurve", "boost", "boostin", "dead", "up", "down", "wait",
+    "gunwait", "back", "lift", "level", "zoom"},
+  BUILT = {yaw = 170, pitch = 95, gunyaw = 75, gunpitch = 45, boost = 65}}
+function HAND.orbitOn() return C.pluginInfo ~= nil and C.pluginInfo.orbit == true end
+-- Is the weapon the player's to keep out with the drift camera up? (Not with L1 the clutch: he couldn't put it away.)
+function HAND.gunMay() return HAND.orbitOn() and not HAND.ours("lb") end
+-- Is a weapon out, and is it being fired or aimed? Asked of the game five times a second.
+function HAND.gunTick(me, now, pad)
+  local O = HAND.ORBIT
+  if not (HAND.driftOn() and HAND.gunMay()) or S.phoneAside then
+    if O.out then O.out, S.gunOut = nil, nil end
+    O.at, O.lbAt, O.free = nil, nil, nil
+    return
+  end
+  if not (pad and pad.lb == true) then O.lbAt = nil
+  elseif not O.lbAt then O.lbAt, O.had = now, O.out == true end
+  if O.at and now - O.at < O.LOOK_MS and O.car == S.car then return end
+  O.at, O.car = now, S.car
+  local out = C.weapon(me) ~= nil
+  if out then
+    local player = try("PLAYER::GET_PLAYER_INDEX")
+    O.free = player ~= nil and try("PLAYER::IS_PLAYER_FREE_AIMING", player) == true
+    O.fires = try("PED::IS_PED_SHOOTING", me) == true
+  else
+    O.free, O.fires = nil, nil
+  end
+  if out ~= (O.out == true) then
+    O.out, S.gunOut = out or nil, out or nil
+    if (O.said or 0) < 20 then
+      O.said = (O.said or 0) + 1
+      vh.log(TAG .. (out and ": a weapon is out: the drift camera stays, and the right stick aims"
+        or ": the weapon is away: the drift camera is as before"))
+    end
+  end
+  -- (for the log, a few times: what the game itself says of its aim while he fires, and where its camera looks. The
+  -- plugin's own word for where the drift camera looks is in O.yaw and O.up)
+  if out and (O.fires or pad and pad.rb == true) and (O.told or 0) < 8 and now - (O.toldAt or -5000) >= 3000 then
+    O.told, O.toldAt = (O.told or 0) + 1, now
+    local rot = try("CAM::GET_GAMEPLAY_CAM_ROT", 2)
+    vh.log(string.format("%s: firing with the drift camera up: shooting %s, free aim %s, drive-by %s, the game's " ..
+      "aim camera %s; the game's camera looks %s, the drift camera %.1f up, %.1f round", TAG, tostring(O.fires),
+      tostring(O.free), tostring(try("PED::IS_PED_DOING_DRIVEBY", me)), tostring(try("CAM::IS_AIM_CAM_ACTIVE")),
+      type(rot) == "table" and string.format("%.1f up, %.1f round", rot.x or 0, rot.z or 0) or tostring(rot),
+      math.deg(O.up or 0), wrap((O.yaw or 0) - math.pi / 2) * 180 / math.pi))
+  end
+end
+-- What the plugin is told: the stick (right, up) and what it is for.
+function HAND.orbitSay(pad, now, behind)
+  local O = HAND.ORBIT
+  if behind then return 0, 0, 0 end
+  local mode = 1
+  if O.out then
+    mode = (pad and pad.rb == true or O.fires or O.lbAt and O.had and O.free) and 3 or 2
+  end
+  -- (an arrow held, or L1 held to pick a weapon: the stick is the game's. The view stays as he left it)
+  local wheel = O.lbAt and now - O.lbAt >= O.WHEEL_MS and not (O.had and O.free)
+  if not pad or C.navLook or wheel then return 0, 0, mode end
+  local sx, sy = tonumber(pad.rx) or 0, tonumber(pad.ry) or 0
+  return sx, cfg.cam_look_invert and -sy or sy, mode
+end
+-- The numbers as the menu (Look speed, Aim speed) and config.lua (cam_orbit_tune) have them, into the word M
+function HAND.orbitTune(m)
+  local O = HAND.ORBIT
+  local own = type(cfg.cam_orbit_tune) == "table" and cfg.cam_orbit_tune or {}
+  if O.look == cfg.cam_look_speed and O.aim == cfg.cam_aim_speed and O.own == cfg.cam_orbit_tune then return end
+  O.look, O.aim, O.own = cfg.cam_look_speed, cfg.cam_aim_speed, cfg.cam_orbit_tune
+  for i = 1, #O.TUNE do
+    local k = O.TUNE[i]
+    local v = own[k]
+    if type(v) ~= "number" or v ~= v then v = O.BUILT[k] end
+    if v and (k == "yaw" or k == "pitch") then v = v * cfg.cam_look_speed
+    elseif v and (k == "gunyaw" or k == "gunpitch" or k == "boost") then v = v * cfg.cam_aim_speed end
+    m["o" .. k] = v
+  end
+end
+
 -- ---- the one camera ---------------------------------------------------------------------------------------------
 -- The drift camera is one camera: the game's own third-person camera, which ViceUnleashed.asi places on every frame the
 -- game draws (its hello says "rule"). His "Build it" (Dec 23, 12:15 AM) on the research's finding: every chase
@@ -855,6 +947,7 @@ HAND.ONE = {WAIT = 2000, GAP = 400,
   -- what of the word to the plugin stays as it is from frame to frame
   STAY = {"looks", "glide", "dist", "height", "aim", "fov", "swing", "lag", "ease", "far", "dead", "din", "still",
     "quiet", "turn", "dslide", "straight", "doff", "heave", "walls", "top"}}
+for _, k in ipairs(HAND.ORBIT.TUNE) do HAND.ONE.STAY[#HAND.ONE.STAY + 1] = "o" .. k end
 function HAND.oneOk() return C.pluginInfo ~= nil and C.pluginInfo.rule == true end
 -- Why the drift camera isn't placed: in a few words for the menu, and in full for the log. Nothing when it is
 -- placed, or when nothing is known against it yet.
@@ -872,7 +965,9 @@ end
 function HAND.camLag() return S.class == "boat" and math.max(cfg.cam_lag * HAND.BOAT.LAG, 1) or cfg.cam_lag end
 -- On a bike or a boat a weapon being aimed has the game's own camera, which goes with the aim. (In a car the weapon is
 -- put away: HAND.gun.) With a pad it is aimed only with L1 or R1 held; asked ten times a second.
+-- (With a plugin that lets the player turn the drift camera himself (HAND.orbitOn) he aims with that one.)
 function HAND.aiming(pad, now)
+  if HAND.orbitOn() then return false end
   if S.class == "car" or (pad and not (pad.lb or pad.rb)) then S.aimAt, S.aims = nil, nil return false end
   if not S.aimAt or now - S.aimAt >= 100 then
     S.aimAt = now
@@ -881,8 +976,8 @@ function HAND.aiming(pad, now)
   end
   return S.aims == true
 end
--- SW: this side's swing (its yaw and turning speed); SNAP: a held look's angle, or nil.
-function HAND.one(now, sw, snap)
+-- SW: this side's swing (its yaw and turning speed); SNAP: a held look's angle, or nil. SX, SY, ORB: HAND.orbitSay.
+function HAND.one(now, sw, snap, sx, sy, orb)
   local O = HAND.ONE
   if not HAND.oneOk() or O.dead then
     if S.one then camOff() end
@@ -926,6 +1021,12 @@ function HAND.one(now, sw, snap)
   -- the rule's numbers, as they are now (chasefx.h has the same ones as built)
   m.swing, m.lag, m.ease, m.far = cfg.cam_swing, HAND.camLag(), HAND.EASE_AIM, HAND.FAR
   m.dead, m.din, m.still, m.quiet = HAND.DEAD, HAND.DEAD_IN, HAND.DEAD_STILL, HAND.DEAD_QUIET
+  if orb then
+    m.sx, m.sy, m.orb = sx, sy, orb
+    HAND.orbitTune(m)
+  else
+    m.sx, m.sy, m.orb = nil, nil, nil
+  end
   m.turn, m.dslide, m.straight, m.doff = HAND.DEAD_TURN, HAND.DEAD_SLIDE, HAND.DEAD_STRAIGHT, HAND.DEAD_OFF
   -- Most of these are settings that stay as they are from frame to frame. The whole word goes out when one of them has
   -- changed, as the camera comes on, and twice a second; on the frames between only what moves (the plugin keeps the
@@ -943,6 +1044,7 @@ function HAND.one(now, sw, snap)
   else
     local q = O.moves
     q.yaw, q.rate, q.look, q.anew, q.gx, q.gy, q.tvx, q.tvy = m.yaw, m.rate, m.look, m.anew, m.gx, m.gy, m.tvx, m.tvy
+    q.sx, q.sy, q.orb = m.sx, m.sy, m.orb
     vh.emit(C.EV .. "chase", q)
   end
   -- Not placed? The plugin's own word that it can't (the game's code isn't the build it knows) ends it until a
@@ -992,6 +1094,7 @@ local function camTick(pos, fv, dt, pad, now)
   -- outfits) want the game's own camera: stand aside while they're open, back once they close.
   local wheel = pad and pad.lb == true and not HAND.ours("lb") and not HAND.spawnHeld(pad)
                 and not C.nav  -- (in the game's Quick Navigation L1 is no wheel: core.lua)
+                and not HAND.orbitOn()  -- (the drift camera stays up for it, and lets go of the stick: HAND.orbitSay)
   if wheel then S.wheelSince = S.wheelSince or now else S.wheelSince = nil end
   local phone = C.phoneOpen()
   if phone or HAND.aiming(pad, now) or (S.wheelSince and now - S.wheelSince >= 150) then
@@ -1017,9 +1120,11 @@ local function camTick(pos, fv, dt, pad, now)
     S.noseRate = (S.noseRate or 0) + (rate - (S.noseRate or 0)) * math.min(1, dt * 10)
   end
   S.prevNose = nose
-  -- The right stick looks straight left or right, as R3 looks behind: pushed past HAND.SIDE_IN it looks to that
-  -- side, back under HAND.SIDE_OUT (so a stick held near the line doesn't flicker).
-  local sx = pad and not C.navLook and pad.rx or 0  -- (an arrow held: the stick is the game's, core.lua)
+  -- The right stick turns the view (HAND.orbitSay, below). With a plugin that can't do that yet (the game not started
+  -- again since the update): it looks straight left or right, as R3 looks behind: pushed past HAND.SIDE_IN it looks to
+  -- that side, back under HAND.SIDE_OUT (so a stick held near the line doesn't flicker).
+  local orbit = HAND.orbitOn()
+  local sx = not orbit and pad and not C.navLook and pad.rx or 0  -- (an arrow held: the stick is the game's, core.lua)
   if math.abs(sx) >= HAND.SIDE_IN then
     S.side = sx > 0 and -1 or 1  -- (stick left shows the left side: his word, 1:12 AM, "left go left, right go right")
   elseif math.abs(sx) < HAND.SIDE_OUT then
@@ -1096,7 +1201,7 @@ local function camTick(pos, fv, dt, pad, now)
     local far = wrap(tw - sw.y)  -- (HAND.FAR: carried along from there)
     if math.abs(far) > HAND.FAR then sw.y = wrap(tw - (far > 0 and HAND.FAR or -HAND.FAR)) end
   end
-  HAND.one(now, sw, snap)
+  if orbit then HAND.one(now, sw, snap, HAND.orbitSay(pad, now, r3)) else HAND.one(now, sw, snap) end
 end
 
 -- ---- gears ---------------------------------------------------------------------------------------------------------
@@ -3259,6 +3364,11 @@ function HAND.gunKeys()
   end
 end
 function HAND.gun(me, now, pad)
+  HAND.gunTick(me, now, pad)
+  if HAND.gunMay() then  -- (the weapon is his to keep out: L1 takes it out and puts it away, as the game has it)
+    S.gunAt, S.gunHold, S.gunHeldAt, S.gunTap = nil, nil, nil, nil
+    return
+  end
   if not (cfg.put_gun_away and cfg.drift_cam and S.class == "car") or S.phoneAside then
     S.gunAt, S.gunOut, S.gunHold, S.gunHeldAt, S.gunTap = nil, nil, nil, nil, nil
     return
@@ -4091,6 +4201,7 @@ vh.on(C.EV .. "chased", function(_, v)  -- (the one camera: HAND.one)
   O.heard = vh.ticks()
   if v.ok ~= true then O.why = tostring(v.why or "?") return end
   O.calls, O.far = tonumber(v.calls), tonumber(v.far)
+  HAND.ORBIT.yaw, HAND.ORBIT.up = tonumber(v.yaw), tonumber(v.up)
   if (tonumber(v.frames) or 0) > 0 or v.first == true then O.idle = 0 else O.idle = (O.idle or 0) + 1 end
 end)
 vh.on(C.EV .. "view", function(_, v)

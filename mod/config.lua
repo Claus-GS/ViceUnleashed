@@ -182,8 +182,28 @@ return {
   cam_reverse = true,        -- backing up from a stop with the brake held, the view swings round to where the car
                              -- goes, and back when it drives off (not after a hit, in a spin or rolling back).
                              -- false: the view stays behind the nose; R3 looks back
-  put_gun_away = true,       -- with the drift camera on, a weapon left out while driving is put away after a
-                             -- second and a half (not while it is aimed or fired). false: left as the game has it
+  cam_look_speed = 1.0,      -- the right stick turns the drift camera all the way round, up and down, and a moment
+                             -- after you let go it comes back behind the car. How fast it turns (0.3 to 2.5)
+  cam_aim_speed = 1.0,       -- and how fast with a weapon out (0.3 to 2.5). Then the view is over the roof, and it
+                             -- stays where you aim
+  cam_look_invert = false,   -- true: the stick up looks down
+  cam_orbit_tune = {},       -- numbers for that, for tuning it while the game runs: save this file and they are in.
+                             -- What isn't named stays as built in. Degrees, seconds and metres:
+                             --   yaw = 170, pitch = 95       the fastest it turns, looking round
+                             --   gunyaw = 75, gunpitch = 45  and with a weapon out
+                             --   boost = 65, boostin = 0.25  added with the stick held at its end for so long
+                             --   curve = 1.8, guncurve = 2.2 how gently the stick begins (1: evenly)
+                             --   dead = 0.12                 of the stick's way: nothing
+                             --   up = 0.08, down = 0.05      how soon the turning follows the stick, and stops
+                             --   wait = 1.2, gunwait = 3     let go for this long with the car moving, it goes back
+                             --   back = 0.9                  in this, and as much again from the front
+                             --   lift = 0.55, level = -3     a weapon out: metres over the roof, and looking up by
+                             --   zoom = 0.9                  and this share of the field of view
+                             -- Example: cam_orbit_tune = {gunyaw = 60, lift = 0.8},
+  put_gun_away = true,       -- with the drift camera on and L1 the clutch, a weapon left out while driving is put away
+                             -- after a second and a half (not while it is aimed or fired). false: left as the game
+                             -- has it. With the clutch off L1 is the game's: the weapon stays out until you put it
+                             -- away, and you aim with the right stick
   cam_smooth = 0.45,         -- smooth switching, in every vehicle: seconds a change of view takes (0 to 1.5). The views
                              -- glide into each other: drift camera, seat, hood, bumper, bow, the aircraft's first
                              -- person, and the game's own as you get out. Into first person the camera goes to your
