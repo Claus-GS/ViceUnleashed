@@ -11,6 +11,7 @@
 --   host.seat()                  (may be left out) the player, the vehicle he uses and whether he is at its controls
 --   host.aside()                 (may be left out) true: the camera is the game's own for now, and eases there and back
 --   host.stunting()              (may be left out) true: a stunt is being flown, and the view goes round with it
+--   host.load()                  (may be left out) how hard a stunt pulls, 0 to 1: the view shakes with it
 --   part.frame(now, pad)         on every frame. pad: vh.pad()'s answer, asked for only while part.flying() isn't nil
 --   part.shown(now), .status(now), .get, .set, .range, .preset, .switch, .reset, .kindOf
 --                                for the host's menu pages: it draws them its own way, and says shown() on every
@@ -188,7 +189,8 @@ local function sendState(now, height)
   emit("state", {
     kind = cfg.camera and KIND_NUMBER[S.kind] or 0,  -- (off: the plugin keeps out of the game)
     on = cfg.camera and not S.aside and 1 or 0, first = cfg.first and 1 or 0,
-    look = S.look and 1 or 0, stunt = S.stunt and 1 or 0, high = height or -1,
+    look = S.look and 1 or 0, stunt = S.stunt and 1 or 0, g = S.load or 0,
+    high = height or -1,
     say = (now - S.pageAt < 300 or not S.status) and 1 or 0,
   })
 end
@@ -280,13 +282,22 @@ local function flightFrame(now, pad)
   local look = looking(now, pad)
   local aside = host.aside ~= nil and host.aside() == true
   local stunt = host.stunting ~= nil and host.stunting() == true
+  local load = host.load and host.load() or 0
   if look ~= S.look or aside ~= S.aside or stunt ~= S.stunt or now - S.saidAt >= 100 then
     findCraft(now)
     if not S.flying then return end
     S.look, S.aside, S.stunt = look, aside, stunt
     local h = try("ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND", S.car, false)
-    sendState(now, type(h) == "number" and h == h and h >= 0 and h < 5000 and h or nil)
+    S.load, S.loadAt = load, now
+    S.high = type(h) == "number" and h == h and h >= 0 and h < 5000 and h or nil
+    sendState(now, S.high)
     askPlugin(now)
+  elseif math.abs(load - (S.load or 0)) > 0.04 and now - S.loadAt >= 30 then
+    -- (a pull comes on quicker than ten times a second; nothing else is asked of the game for it)
+    local said = S.saidAt
+    S.load, S.loadAt = load, now
+    sendState(now, S.high)
+    S.saidAt = said
   end
 end
 

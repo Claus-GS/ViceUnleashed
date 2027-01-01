@@ -37,6 +37,11 @@
   behind you with a level horizon, nods and leans along, and the helicopter drops and sways in the picture before the camera
   follows. If a stunt leaves you facing another way, it pans round slowly. **Camera, Aircraft camera, Movement, In a stunt it** has the
   view from before, and the new one for planes too. Near a crate or a wall it no longer ends up inside the aircraft.
+- **Helicopter stunts have momentum.** Flips and rolls cost speed, and height while you are upside down. The faster you go
+  in, the less you sink, so a flip from a hover needs room under it and a second one right after needs more. They turn as
+  quickly as before, and close to the ground nothing extra is taken. **Aircraft, Momentum** sets how much. 0 is as it was.
+- **G-force.** As a helicopter pulls hard in a stunt, or catches itself after one, the pad rumbles and the aircraft camera
+  shakes, more the harder it pulls. **Aircraft, G-force** sets how much. 0 is off.
 - **The in-car view moves by inertia.** A new preset, **Inertia**, and the one the mod comes with now. Your head is a
   weight on your neck: it comes round after the car, further behind the harder the car is swung, leans out of a corner,
   goes forward under braking and back under power, and dips over bumps. In a slide the view swings to where the car

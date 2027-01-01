@@ -36,6 +36,7 @@ local A = flight.start({
   note = C.note, seat = C.seat,
   aside = C.phoneOpen,  -- (with the phone out every camera is the game's own, as in a car)
   stunting = function() return C.stunting ~= nil and C.stunting() end,  -- (stunts.lua's)
+  load = function() return C.stuntLoad and C.stuntLoad() or 0 end,
 })
 
 -- Nothing of it runs with the mod switched off, beside a mod the whole of this one stands aside for (C.rival), or

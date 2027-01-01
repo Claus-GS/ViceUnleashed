@@ -11,13 +11,18 @@
 --   host.phone()               is the phone out?
 --   host.note(text)            shows a notice
 --   host.first(kind)           he has just taken the controls
+--   host.momentum()            (may be left out) what a helicopter's stunts cost it in speed and height, 0 to 1
+--   host.feels()               (may be left out) false: nobody wants to know how hard it pulls
 --   part.frame(now, pad)       on every frame. pad: C.pad()'s answer, asked for only while part.flying() isn't nil
 --   part.flying()              "helicopter", "plane" or nil
+--   part.load()                how hard a helicopter pulls in a stunt and for a moment after it: 0 (as in level flight)
+--                              to 1 (nearly 4 g)
 --   part.rest()                instead of frame(): off for now, as if he flew nothing
 --   part.stop()                the mod unloads or has failed
 --
 -- How it turns one: two equal and opposite pushes at the ends of the aircraft, as Vice Wheelie does with a bike. They
--- turn it and don't move it. If the game takes no notice of them, the turning speed is set directly instead. Nothing
+-- turn it and don't move it. If the game takes no notice of them, the turning speed is set directly instead. In a
+-- helicopter a third, soft push at its middle takes the speed and the height a stunt costs ("momentum"). Nothing
 -- else in the game is set, no button is kept from it, and nothing is done while the button is up.
 -- The game's own drones (dzy...) are left alone: Vice Drone flies those.
 
@@ -59,6 +64,15 @@ local FINISH_MOST, BRAKE_MOST = 6000, 900        -- ms
 -- Upside down: it may gather speed downwards with this many g, up to so many m/s; how firmly and how hard it is held
 local FALL, FALL_FAST, FALL_GAIN, FALL_MOST = 0.35, 12, 20, 80
 
+-- What a helicopter's stunt costs with all of the momentum. Of the speed it went in with it may keep this much less for
+-- each whole turn (but never less than IDLE, m/s), and what it has over that is taken softly: BLEED of it in a second,
+-- m/s2 at most BLEED_MOST. Upside down it is drawn down by up to SINK g, to SINK_FAST m/s, and not near the ground (LOW
+-- to HIGH metres). The speed it still has carries it over: with CARRY m/s it hardly sinks more than without.
+local TURN_COST, IDLE, BLEED, BLEED_MOST = 0.45, 6, 2.5, 12
+local SINK, SINK_FAST, CARRY, LEAST_SINK, LOW, HIGH = 0.8, 20, 32, 0.1, 20, 60
+-- What is felt of it: from PULL g up, whole at PULL_FULL; how soon it comes and goes (s); how long after a stunt (ms)
+local PULL, PULL_FULL, PULL_IN, PULL_OUT, TAIL = 1.5, 3.8, 0.08, 0.25, 3000
+
 local cfg = {helicopter_flip = 100, helicopter_roll = 90, plane_loop = 75, plane_roll = 130, smoothness = 1,
   invert_pitch = false, finish_flip = true, hold_height = true}
 -- (least and most of the numbers)
@@ -76,7 +90,8 @@ local S = {
   st = nil,                                      -- the stunt going on
   spin = false, dead = false,                    -- pushes don't work here; neither does the other way
   wait = false,                                  -- the button has to come up first
-  trail = {}, vz = 0,
+  trail = {}, vx = 0, vy = 0, vz = 0,
+  acc = nil, before = nil, load = 0, tail = -1e9,  -- its acceleration, its speed a reading ago, how hard it pulls
   leaves = false,                                -- the game has said of an aircraft that it is in the air
   toldLow = -1e9, count = 0,
 }
@@ -200,13 +215,39 @@ local function holdHeight(o, dt)
   try(CENTRE, S.car, 1, {x = 0.0, y = 0.0, z = dv}, false, false, true, false)
 end
 
+-- What a helicopter's stunt costs: speed for every degree it turns, and height while its rotor points at the ground.
+-- The turning stays as it is: both pushes are made at its middle, along the world's axes.
+local function spend(o, dt)
+  local much = S.kind == "helicopter" and host.momentum and host.momentum() or 0
+  if much <= 0 then return end
+  local s, fast = S.st, math.sqrt(S.vx * S.vx + S.vy * S.vy)
+  local rate = math.min(math.sqrt(S.w.p * S.w.p + S.w.r * S.w.r), 2 * math.pi)
+  s.keep = math.max((s.keep or fast) * (1 - TURN_COST * much) ^ (rate * dt / (2 * math.pi)), IDLE)
+  -- (only on the way out of a turn: on the way over the rotor pushes it back and then ahead by as much, and holding one
+  -- of the two would leave it the other)
+  local round = math.max(math.abs(s.turned.p), math.abs(s.turned.r)) > math.pi
+  local out = round and clamp(o.U.z / 0.5, 0, 1) or 0
+  local off = clamp((fast - s.keep) * BLEED, 0, BLEED_MOST) * out * much * dt
+  s.spent = s.spent + off
+  local down = 0
+  if o.U.z < 0 and S.vz > -SINK_FAST then
+    local room = clamp((s.h - LOW) / (HIGH - LOW), 0, 1)
+    local carried = 1 - (1 - LEAST_SINK) * clamp(s.keep / CARRY, 0, 1)
+    down = SINK * much * G * -o.U.z * room * carried * clamp((S.vz + SINK_FAST) / 5, 0, 1) * dt
+    if s.fall then s.fall = s.fall - down end  -- (or holdHeight would take it back)
+  end
+  if off < 1e-4 and down < 1e-4 then return end
+  off = off / math.max(fast, 1)
+  try(CENTRE, S.car, 1, {x = -S.vx * off, y = -S.vy * off, z = -down}, false, false, true, false)
+end
+
 -- ---- a stunt -------------------------------------------------------------------------------------------------------
 
 local function begin(now, o)
   S.count = S.count + 1
   S.st = {n = S.count, at = now, phase = "turn", axis = nil, ref = {p = S.w.p, r = S.w.r}, speedUp = {p = 0, r = 0},
     f = {p = 0, r = 0}, lift = 0, lifted = 0, sx = 0, sy = 0, h = height(o), speed = 0, z0 = o.p.z, low = o.p.z,
-    turned = {p = 0, r = 0}, most = {p = 0, r = 0}, tried = 0, got = 0}
+    spent = 0, hardest = 0, turned = {p = 0, r = 0}, most = {p = 0, r = 0}, tried = 0, got = 0}
   local s = S.st
   -- (a "has hit something" that is already there before the stunt says nothing about the stunt)
   s.hitBefore = try("ENTITY::HAS_ENTITY_COLLIDED_WITH_ANYTHING", S.car) == true
@@ -226,10 +267,11 @@ local function finished(why)
   end
   local secs, lost = (vh.ticks() - s.at) / 1000, s.z0 - s.low
   vh.log(string.format("%s: stunt %d in a %s, %s: %.0f degrees of pitch, %.0f of roll in %.1f s; fastest %.0f and " ..
-    "%.0f degrees a second; %.0f m lost at the lowest; %s; rotor held off by %.0f m/s", TAG, s.n,
+    "%.0f degrees a second; %.0f m lost at the lowest; %s; rotor held off by %.0f m/s; " ..
+    "momentum took %.0f m/s; pulled %.1f g at the most", TAG, s.n,
     S.name or "?", why,
     s.turned.p / RAD, s.turned.r / RAD, secs, s.most.p / RAD, s.most.r / RAD, lost,
-    S.spin and "turning speed set" or "pushes", s.lifted))
+    S.spin and "turning speed set" or "pushes", s.lifted, s.spent, s.hardest))
   if n > 0 then
     host.note(string.format("%s%s, %.1f s, %.0f m lost", name, n > 1 and " x" .. n or "", secs, math.max(lost, 0)))
   end
@@ -300,11 +342,13 @@ local function watch(axis, dt)
 end
 
 -- How fast it may turn now, rad/s. A loop is slow over the top and quick at the bottom, as it is when the aircraft
--- has lost speed on the way up and gains it on the way down. One that flies fast needs more room for it.
+-- has lost speed on the way up and gains it on the way down. One that flies fast needs more room for it; the speed that
+-- momentum took counts as well, so that it turns as it does without.
 local function flipRate(o)
   local heavy = 0.6 + 0.4 * (WEIGHT[S.name] or 1)
   if S.kind == "helicopter" then
-    return cfg.helicopter_flip * RAD * heavy * (0.82 + 0.18 * o.U.z) * (1 - 0.3 * clamp(S.st.speed / 50, 0, 1))
+    local quick = clamp((S.st.speed + S.st.spent) / 50, 0, 1)
+    return cfg.helicopter_flip * RAD * heavy * (0.82 + 0.18 * o.U.z) * (1 - 0.3 * quick)
   end
   local most = G_MOST * G / math.max(S.st.speed, PLANE_SPEED)
   return math.min(cfg.plane_loop * RAD * heavy, most) * (0.8 + 0.2 * o.U.z)
@@ -330,7 +374,7 @@ local function stuntFrame(now, dt, o, pad, held)
   end
   local hit = try("ENTITY::HAS_ENTITY_COLLIDED_WITH_ANYTHING", S.car) == true
   if hit and not s.hitBefore then
-    S.wait = true
+    S.wait, S.tail, S.load = true, -1e9, 0
     return finished("it hit something")
   end
   s.hitBefore = hit  -- (one from before the stunt is over: the next one counts)
@@ -397,6 +441,7 @@ local function stuntFrame(now, dt, o, pad, held)
   end
   turn(o, dt)
   holdHeight(o, dt)
+  spend(o, dt)
 end
 
 -- In the air, and not standing or rolling along? The game's own word for it, and a few metres of height with it, as a
@@ -436,7 +481,7 @@ end
 local function endFlight()
   if not S.flying then return end
   if S.st then finished("out of the aircraft") end
-  S.flying, S.o, S.trail = false, nil, {}
+  S.flying, S.o, S.trail, S.before, S.load, S.tail = false, nil, {}, nil, 0, -1e9
 end
 
 local function startFlight()
@@ -476,16 +521,45 @@ local function timeStep()
   return gone > 1.6 * ft and gone or ft
 end
 
--- How fast it climbs, from its height over the last tenth of a second.
+-- How fast it goes and climbs, from where it was over the last tenth of a second.
 local function climbRate(o, dt)
   local t = S.trail
   S.time = (S.time or 0) + dt
-  t[#t + 1] = {t = S.time, z = o.p.z}
+  t[#t + 1] = {t = S.time, x = o.p.x, y = o.p.y, z = o.p.z}
   while #t > 2 and S.time - t[2].t >= 0.08 do table.remove(t, 1) end
-  if #t > 1 and S.time > t[1].t then S.vz = (o.p.z - t[1].z) / (S.time - t[1].t) end
+  local span = S.time - t[1].t
+  if #t < 2 or span <= 0 then return end
+  S.vx, S.vy, S.vz = (o.p.x - t[1].x) / span, (o.p.y - t[1].y) / span, (o.p.z - t[1].z) / span
+end
+
+-- How hard it pulls: what those aboard weigh, in g, from how its speed changes. 0 to 1, soft on the way in and out.
+local function feel(now, dt)
+  local t, was = S.trail, S.before
+  local full = #t > 1 and S.time - t[1].t >= 0.06  -- (from less the speed isn't known well enough)
+  S.before = full and {x = S.vx, y = S.vy, z = S.vz} or nil
+  local pull = 1
+  if full and was and dt > 0 then
+    local k, a = 1 - math.exp(-dt / 0.07), S.acc or {x = 0, y = 0, z = 0}
+    a.x, a.y = a.x + ((S.vx - was.x) / dt - a.x) * k, a.y + ((S.vy - was.y) / dt - a.y) * k
+    a.z = a.z + ((S.vz - was.z) / dt - a.z) * k
+    S.acc = a
+    pull = math.sqrt(a.x * a.x + a.y * a.y + (a.z + G) * (a.z + G)) / G
+  else
+    S.acc = nil
+  end
+  if S.st then
+    S.tail = now + TAIL
+    S.st.hardest = math.max(S.st.hardest, pull)
+  end
+  local to = now < S.tail and clamp((pull - PULL) / (PULL_FULL - PULL), 0, 1) or 0
+  S.load = S.load + (to - S.load) * (1 - math.exp(-dt / (to > S.load and PULL_IN or PULL_OUT)))
+  if to == 0 and S.load < 0.01 then S.load = 0 end
 end
 
 local P = {}
+-- (a stunt's last pull comes after it, as the helicopter catches itself: it is watched for a moment longer)
+local function feels() return S.kind == "helicopter" and host.feels ~= nil and host.feels() == true end
+function P.load() return S.flying and feels() and S.load or 0 end
 function P.flying() return S.flying and S.kind or nil end
 
 function P.frame(now, pad)
@@ -496,17 +570,27 @@ function P.frame(now, pad)
   local held = host.held(pad) == true
   if not held then S.wait = false end
   if held and host.busy() then held = false S.wait = true end
-  if not held and not S.st then S.o, S.clock = nil, nil return end
+  local after = not S.st and now < S.tail and feels()
+  if not held and not S.st and not after then
+    S.o, S.clock, S.before, S.load = nil, nil, nil, 0
+    return
+  end
 
   local dt = timeStep()
   local o = dt ~= 0 and orient(S.car) or nil
   if not o then return end
   local was = S.o
   S.o = o
-  if not dt or not was or dt > 0.25 then S.trail, S.w = {}, {p = 0, r = 0, y = 0} climbRate(o, 0) return end
+  if not dt or not was or dt > 0.25 then
+    S.trail, S.w, S.before = {}, {p = 0, r = 0, y = 0}, nil
+    climbRate(o, 0)
+    return
+  end
   S.w = turnRate(was, o, dt)
   climbRate(o, dt)
+  if feels() then feel(now, dt) end
   if not S.st then
+    if not held then return end
     local sx, sy = stick(pad)
     if sx == 0 and sy == 0 or against(now, o) then return end
     begin(now, o)

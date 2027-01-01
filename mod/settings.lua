@@ -79,6 +79,7 @@ M.DEFAULTS = {
   air = {},
   -- stunts in helicopters and planes: STUNT_TURN goes over stuntfly.lua's own values
   stunts = true, stunt_limit = false, stunt_height = 60, stunt_turn = {}, key_stunt = "X",
+  stunt_momentum = 50, stunt_gforce = 70,
   -- the airboat
   airboat = true, airboat_speed = 130, airboat_push = 7.0, airboat_land = 85, airboat_steering = 60,
   airboat_grip = 2.0, airboat_spins = true, airboat_spin_speed = 110, airboat_spin_cost = 50,
@@ -118,7 +119,7 @@ M.RANGES = {
   rally_clock_x = {0, 0.9}, rally_clock_y = {0, 0.9}, rally_notes_x = {0.1, 0.9}, rally_notes_y = {0, 0.9},
   rally_call_lead = {1, 5}, rally_voice_volume = {0, 1}, rally_countdown = {3, 10}, rally_place_lift = {0, 2},
   rally_rival_pace = {1, 2}, rally_level = {1, 3},
-  stunt_height = {10, 500},
+  stunt_height = {10, 500}, stunt_momentum = {0, 100}, stunt_gforce = {0, 100},
   airboat_speed = {60, 220}, airboat_push = {2, 15}, airboat_land = {30, 100}, airboat_steering = {20, 120},
   airboat_grip = {0, 5}, airboat_spin_speed = {60, 170}, airboat_spin_cost = {20, 80},
   boat_power = {0, 200}, boat_steering = {0, 200},
@@ -138,6 +139,7 @@ local CHOICES = {units = {kmh = true, mph = true}, rally_call_order = {number = 
   rally_road_rally = setmetatable({random = true}, {__index = ROAD})}
 local WHOLE = {"gears", "bike_gears", "panel_style", "neck_view", "wheelie_difficulty", "rally_hud", "rally_look",
   "rally_call_lead", "rally_countdown", "rally_rival_pace", "rally_level", "stunt_height",
+  "stunt_momentum", "stunt_gforce",
   "drag_difficulty",
   "airboat_speed", "airboat_land", "airboat_steering", "airboat_spin_speed", "airboat_spin_cost",
   "boat_power", "boat_steering", "bike_view", "boat_view", "boat_cam_steady"}
@@ -162,7 +164,7 @@ for k in ([[mod_on units ignition starter_sound ignition_off
   gear_panel panel_style balance_dial wheelie_length
   pad_up pad_down pad_clutch pad_menu pad_view pad_toggle key_up key_down key_clutch key_menu key_view key_toggle
   key_ignition key_lean_back key_lean_forward key_hop key_stunt
-  stunts stunt_limit stunt_height
+  stunts stunt_limit stunt_height stunt_momentum stunt_gforce
   airboat airboat_speed airboat_push airboat_land airboat_steering airboat_grip airboat_spins airboat_spin_speed
   airboat_spin_cost
   boat boat_power boat_steering

@@ -439,6 +439,10 @@ return {
   stunts = true,             -- false: none
   stunt_limit = false,       -- true: no stunt begins below the height under it. false: at any height, in the air
   stunt_height = 60,         -- metres above the ground, 10 to 500. A helicopter loses 30 to 60 m in a flip or a roll
+  stunt_momentum = 50,       -- percent. A helicopter's flips and rolls cost it speed, and height while it is upside
+                             -- down; the faster it goes in, the less it sinks. 0: they cost nothing of the mod's
+  stunt_gforce = 70,         -- percent. The pad rumbles and the air camera shakes as a helicopter pulls hard in a
+                             -- stunt or out of one. 0: off
   key_stunt = "X",           -- the same on the keyboard, "" for none
   stunt_turn = {             -- (only here, not in the menu)
     -- helicopter_flip = 100, helicopter_roll = 90, plane_loop = 75, plane_roll = 130,  -- degrees a second at most
