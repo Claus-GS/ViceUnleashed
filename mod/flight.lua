@@ -50,7 +50,8 @@ local PICTURE = {
   {"fast_from", 30, 45, 0, 200, 5}, {"fast_full", 55, 90, 5, 300, 5},
   {"climb", 25, 60, 0, 100, 5}, {"bank", 0, 60, 0, 100, 5}, {"smoothing", 1, 1, 0.4, 4, 0.2},
   {"swing", 10, 50, 0, 100, 5},
-  {"fixed", 0, 0, 0, 1, 1}, {"height_lock", 100, 100, 0, 100, 5}, {"shake", 0, 0, 0, 100, 10},
+  {"fixed", 0, 0, 0, 1, 1}, {"stunt_view", 1, 0, 0, 1, 1},
+  {"height_lock", 100, 100, 0, 100, 5}, {"shake", 0, 0, 0, 100, 10},
 }
 local ROW = {}
 for _, p in ipairs(PICTURE) do ROW[p[1]] = p end
@@ -177,7 +178,7 @@ local function sendPicture(kind)
     fast_look = c.look + c.fast_tilt, fast_back = c.fast_distance, fast_lens = c.fast_lens,
     fast_from = from, fast_full = math.max(full, from + 1),
     climb = c.climb / 100, climb_most = d and 15 or 8, bank = c.bank / 100, shake = c.shake / 100,
-    swing = c.swing / 100, lens = c.lens, fixed = c.fixed, loose = 1 - c.height_lock / 100,
+    swing = c.swing / 100, lens = c.lens, fixed = c.fixed, stay = c.stunt_view, loose = 1 - c.height_lock / 100,
     tilt_time = 0.25 * c.smoothing, place_time = 0.8 * c.smoothing,
   })
 end

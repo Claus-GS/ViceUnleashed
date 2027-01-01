@@ -287,6 +287,17 @@ test("free or fixed, the lens, the swing and the height lock: for planes and hel
   w.go("Camera >", "Aircraft camera >", "Cruise >") ok(w.label("Wider lens"), "the lens")
 end)
 
+test("a stunt's view: behind and level for a helicopter, round with a plane, and the menu changes it", function()
+  local P, w = world()
+  P.fly("maverick")
+  eq(P.set[1].stay, 1, "a helicopter: it stays behind")
+  P.menu() w.go("Camera >", "Aircraft camera >", "Movement >")
+  w.click("In a stunt it: Stays behind you") w.step(1, 0)
+  eq(P.set[1].stay, 0, "round with it") ok(w.label("In a stunt it: Goes round with it"), "and it says so")
+  P.fly("lazer")
+  eq(P.set[2].stay, 0, "a plane: round with it, as before")
+end)
+
 test("1.5.0 begins a plane's picture anew, once, with the camera on; the rest that was set stays", function()
   local P = world({store = '{"air":{"camera":false,"plane":{"look":6,"below":0,"distance":1.1,"landing_look":0},' ..
     '"helicopter":{"look":8,"below":7}}}'})

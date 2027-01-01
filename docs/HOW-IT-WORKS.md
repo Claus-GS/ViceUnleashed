@@ -54,8 +54,9 @@ It changes one place in the game's code, the camera manager's call at `+0x00C6CB
 The view hangs on the aircraft's own axes, a set moment behind, and takes only the distance from the game's camera. In a stunt
 or a steep climb it goes round with the aircraft, and changes back to the level view only once the two are close. It trails
 some 20 to 40 degrees behind a stunt: the further behind, the harder it is pulled along, so it never builds up a swing. The
-mod tells the plugin when it flies a stunt, so the view goes along from the first move and has nothing to catch up. The
-game's camera itself falls up to 130 degrees behind over the top of a flip; only the right stick, or a cut to a view well
+mod tells the plugin when it flies a stunt, so the view goes along from the first move and has nothing to catch up.
+In a helicopter (`Settings::stay`) the view keeps the heading it had instead, level, with a small nod and lean by the sine of
+the aircraft's own angles; `Rule::stage` has it. The game's camera itself falls up to 130 degrees behind over the top of a flip; only the right stick, or a cut to a view well
 off the nose, counts as the player looking elsewhere (`Rule::looksAway`). A look let go of stays a moment, from any
 angle, and as long as the game's own in a hover. The distance follows the game's camera in over a few frames when that one is
 pulled in (a wall, getting out), and the ground under the aircraft lifts the camera softly, since a roof has an edge. First person is the game's own, asked for in the same component the in-car view uses.

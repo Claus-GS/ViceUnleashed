@@ -33,6 +33,10 @@
 - **The aircraft camera is calmer.** It no longer jumps nearer in a single frame as you get out, or as a wall pushes the
   game's own camera in. A look round stays where you left it for a moment from any angle and comes back softly; in a hover
   it stays. Skimming the edge of a roof no longer kicks the camera up, and the landing view comes in more slowly over roofs.
+- **Helicopter stunts are seen from behind.** With X held the camera no longer turns over with the helicopter. It stays
+  behind you with a level horizon, nods and leans along, and the helicopter drops and sways in the picture before the camera
+  follows. If a stunt leaves you facing another way, it pans round slowly. **Camera, Aircraft camera, Movement, In a stunt it** has the
+  view from before, and the new one for planes too. Near a crate or a wall it no longer ends up inside the aircraft.
 - **The in-car view moves by inertia.** A new preset, **Inertia**, and the one the mod comes with now. Your head is a
   weight on your neck: it comes round after the car, further behind the harder the car is swung, leans out of a corner,
   goes forward under braking and back under power, and dips over bumps. In a slide the view swings to where the car

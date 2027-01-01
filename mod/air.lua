@@ -86,6 +86,7 @@ local function status()
 end
 -- Whose settings the page is on: a row to change it, first what he flies
 local KINDS, HOLDS = {"Helicopters", "Planes"}, {"Free", "Fixed"}
+local STUNTS = {"Goes round with it", "Stays behind you"}
 local function whose()
   local kind = A.shown(C.now)
   local to = row.pick("Settings for", KINDS, kind == "plane" and 2 or 1, "Each has its own, picked by what you fly")
@@ -132,7 +133,7 @@ M.pages.aircam = {title = "Aircraft camera", up = "camera", status = status, dra
     preset(kind)
     local fixed = A.get(kind, "fixed") > 0.5
     local free = row.pick("Camera is", HOLDS, fixed and 2 or 1,
-      fixed and "Bolted to it: the horizon turns with every move" or "Level horizon; goes round with it in stunts only")
+      fixed and "Bolted to it: the horizon turns with every move" or "Level horizon, and it follows with some weight")
     if free then A.set(kind, "fixed", free - 1) end
     row.page("aircruise", "Cruise", "How far back, how high, where it looks")
     row.page("airmore", "Landing and speed", "The view near the ground, and at full speed")
@@ -166,6 +167,10 @@ end}
 
 M.pages.airmoves = {title = "Movement", up = "aircam", status = status, draw = function()
   local kind = whose()
+  local stays = A.get(kind, "stunt_view") > 0.5
+  local to = row.pick("In a stunt it", STUNTS, stays and 2 or 1,
+    stays and "Level, with a lean: you see it turn over" or "It turns over with the aircraft, a little late")
+  if to then A.set(kind, "stunt_view", to - 1) end
   slider(kind, "swing", "Swing", "How far the view trails, in stunts too. 0: least", " %")
   slider(kind, "height_lock", "Height lock", "100: it keeps its height. Lower: it rises and sinks", " %")
   slider(kind, "climb", "Follow climbs", "How far the view tilts in a climb or a dive", " %")

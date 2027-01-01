@@ -338,6 +338,7 @@ std::atomic<int> g_lastWhy{OFF};
 // says what is free (g_airRoom), and the camera comes in along the same line: the aircraft stays where it is in the
 // picture. A mast or a crane's arm is looked past; nothing is looked for beside the camera.
 constexpr roomfx::Sizes kAirRoom{0.6f, 0.f, 1.f, 0.12f};
+constexpr float kArmLeast = 4.4f;  // metres from the aircraft's middle: no nearer, whatever is in the way
 roomfx::Tune g_airTune{kAirRoom};  // (those, and how fast it comes in and goes out, unless the mod says others)
 std::atomic<bool> g_airWalls{false};  // the mod wants it (viceRoomSet)
 roomfx::Rig g_airRig;
@@ -451,7 +452,8 @@ Why placeCamera(uint8_t* frame, uintptr_t from) {
             g_airRigLock.clear(std::memory_order_release);
         }
         if (!k.fit.whole()) {
-            to = o.to * k.fit.arm();
+            // (never into the aircraft itself: with a crate right behind it the camera was at a hundredth of its arm)
+            to = o.to * std::max(k.fit.arm(), std::min(kArmLeast / std::max(airfx::length(o.to), 0.1f), 1.f));
             g_airIn.fetch_add(1, std::memory_order_relaxed);
             if (k.fit.arm() < g_airLeast.load(std::memory_order_relaxed))
                 g_airLeast.store(k.fit.arm(), std::memory_order_relaxed);
@@ -1014,7 +1016,7 @@ void onSet(const char*, const char* json, void*) {
     number(s.climb, "climb", 0, 1), number(s.climbMost, "climb_most", 0, 30, kDeg);
     number(s.bank, "bank", 0, 1);
     number(s.shake, "shake", 0, 1), number(s.swing, "swing", 0, 1);
-    number(s.lens, "lens", -20, 30), number(s.fixed, "fixed", 0, 1), number(s.loose, "loose", 0, 1);
+    number(s.lens, "lens", -20, 30), number(s.fixed, "fixed", 0, 1), number(s.loose, "loose", 0, 1), number(s.stay, "stay", 0, 1);
     number(s.tiltTime, "tilt_time", 0.05f, 3), number(s.placeTime, "place_time", 0.1f, 5);
     g_set[kind - 1] = s;
     while (g_wordLock.test_and_set(std::memory_order_acquire)) {}

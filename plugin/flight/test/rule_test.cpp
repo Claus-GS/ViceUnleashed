@@ -435,7 +435,9 @@ int main() {
                 f.right = cam.right, f.forward = cam.forward, f.up = cam.up, f.to = f.forward * 18.f - f.up * 2.f;
                 f.aRight = a.right, f.aForward = a.forward, f.dt = i ? dt : 0.f, f.height = 300, f.moved = a.forward * (30 * dt);
                 f.stunt = t > 8 && t < 8 + over;
-                const Shot o = rule.step(f, heli ? helicopter() : plane());
+                Settings round = heli ? helicopter() : plane();
+                round.stay = 0;
+                const Shot o = rule.step(f, round);
                 const Axes now{o.right, o.forward, o.up};
                 const Picture p = measure(o.right, o.forward, o.up, o.to);
                 if (t > 7) {
@@ -453,6 +455,50 @@ int main() {
                   "a %s in a %s: it turns at %.0f, the view at %.0f; %.1f to %.1f m off; %.1f degrees %s in the picture",
                   roll ? "roll" : "flip", heli ? "helicopter" : "plane", craft, turns, near0, far0, roll ? right : rest - low,
                   roll ? "aside" : "up");
+        }
+        // A stunt seen from behind (s.stay): the view keeps the way it was heading, close to level, and never turns round
+        // with the aircraft. A flip that ends turned half round is panned after, slowly; nothing jumps at either end, nor
+        // when X is pressed in a dive that the view was already riding along with.
+        for (const int kind : {0, 1, 2, 3}) {
+            static const char* const what[] = {"a flip", "a roll", "half a flip and half a roll", "a flip out of a steep dive"};
+            Rule rule;
+            const float dt = 1 / 60.f;
+            float turns = 0, pull = 0, tilt = 0, roll = 0, first = 0, hop = 0, moves = 0;
+            Axes was{};
+            Vec turning{}, to{};
+            bool good = true;
+            for (int i = 0; i * dt < 24; i++) {
+                const float t = i * dt, by = kTurn * eased(t, 8, 5), dive = kind == 3 ? -65 * kDeg * (smooth((t - 4) / 2) - smooth((t - 14) / 2)) : 0;
+                Axes a = axes(0, 0, 0);
+                if (kind == 0) a = turnBy(a, {by, 0, 0});
+                if (kind == 1) a = turnBy(a, {0, by, 0});
+                if (kind == 2) a = turnBy(turnBy(a, {kPi * eased(t, 8, 3), 0, 0}), {0, kPi * eased(t, 11, 3), 0});
+                if (kind == 3) a = turnBy(axes(0, dive, 0), {by, 0, 0});
+                const Axes cam = axes(0, -8 * kDeg, 0);
+                Frame f;
+                f.right = cam.right, f.forward = cam.forward, f.up = cam.up, f.to = f.forward * 18.f - f.up * 2.f;
+                f.aRight = a.right, f.aForward = a.forward, f.dt = i ? dt : 0.f, f.height = 300, f.moved = Vec{20 * dt, 0, 0};
+                f.stunt = t > 8 && t < 14;
+                const Shot o = rule.step(f, helicopter());
+                good = good && axesGood(o);
+                const Axes now{o.right, o.forward, o.up};
+                if (i > 2) {
+                    const Vec w = turnFrom(was, now) * (1 / dt);
+                    if (t > 7.9f) {
+                        turns = std::max(turns, length(w) / kDeg), pull = std::max(pull, length(w - turning) / dt / kDeg);
+                        hop = std::max(hop, std::fabs(length(o.to) - length(to)));
+                    }
+                    if (t > 9) tilt = std::max(tilt, std::fabs(o.forward.z)), roll = std::max(roll, std::fabs(rollOf(o.right, o.forward)) / kDeg);
+                    if (t > 7.9f && t < 13) moves = std::max(moves, std::acos(std::clamp(dot(now.up, a.up), -1.f, 1.f)) / kDeg);
+                    turning = w;
+                }
+                was = now, to = o.to;
+                first = std::fabs(Rule::yawOff(o.forward, a.forward)) / kDeg;
+            }
+            CHECK(good && turns < 75 && pull < 700 && hop < 0.15f && moves > 150 && (kind == 3 || tilt < 0.5f) && roll < 20 && first < 2,
+                  "%s seen from behind: the view turns at %.0f at most, %.0f a second more in one; leans %.0f; %.2f m in a frame; "
+                  "the aircraft is turned %.0f in the picture, and the view behind it again after (%.1f off)",
+                  what[kind], turns, pull, roll, hop, moves, first);
         }
         // turned about on the spot faster than the game's camera follows: no look either
         {
