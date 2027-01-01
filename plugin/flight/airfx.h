@@ -90,7 +90,6 @@ struct Frame {  // what the game shows, and the aircraft on this very frame
     float height = -1;          // over the ground; under 0: not known
     bool looking = false;       // the player looks round
     bool stunt = false;         // the mod is flying a stunt for the player
-    float load = 0;             // how hard it pulls in one, 0 to 1: the view shakes with it
     bool wanted = true;         // false: ease back to the game's own picture
 };
 
@@ -315,10 +314,7 @@ public:
         liftA_ += (under - liftA_) * (fresh ? 1.f : share(dt, kLift));
         lift_ += (liftA_ - lift_) * (fresh ? 1.f : share(dt, kLift));
         out.to.z -= lift_;
-        // (a pull is told some ten to thirty times a second: softened, or the shake would come in steps)
-        load_ += (f.load - load_) * share(dt, kLoad);
-        const float shaken = s.shake * fast_ * fast_ + kLoadShake * load_;
-        if (shaken > 0.002f) tremble(out, shaken * w, dt);
+        if (s.shake > 0) tremble(out, s.shake * fast_ * fast_ * w, dt);
         if (!lensFed() && f.lens > 20 && f.lens < 90) out.lens = std::clamp(f.lens + (s.lens + s.fastLens * fast_) * w, 20.f, 105.f);
         out.changed = true;
         const Vec add = out.to - f.to;
@@ -338,8 +334,6 @@ private:
     static constexpr float kLowTime = 1.6f;  // times placeTime: the landing view, coming and going
     static constexpr float kLift = 0.07f;  // seconds, twice: how soon it is lifted for that
     static constexpr float kComesIn = 0.12f;     // seconds in which it follows the game's that comes in close
-    static constexpr float kLoad = 0.06f;        // seconds: how soon the view shakes with a pull,
-    static constexpr float kLoadShake = 2.2f;    // and how many times as hard as flat out, with all of it
     static constexpr float kLinger = 1.5f;       // seconds a look stays after the stick is let go of, at most,
     static constexpr float kHover = 5;           // but for a hover, slower than this (m/s)
     static constexpr float kBackPull = 250 * kDeg;  // how hard the view sets off back from it, in radians a second, a second
@@ -608,7 +602,7 @@ private:
     float lastInLens_ = 0, lastOutLens_ = 0;
     float path_ = 0, nose_ = 0;
     float tilt_ = 0, drop_ = 0, side_ = 0, kept_ = 0;
-    float load_ = 0, low_ = 0, fast_ = 0, beat_ = 0, calm_ = 0, usual_ = 0, w_ = 0, level_ = 0;
+    float low_ = 0, fast_ = 0, beat_ = 0, calm_ = 0, usual_ = 0, w_ = 0, level_ = 0;
     float rest_ = 0, near_ = 0, held_ = 0;  // stunts
     float aimPitch_ = 0, aimLook_ = 0, aimBelow_ = 0, calmDist_ = 0, unlooked_ = 0;
     float fixed_ = 0, riseA_ = 0, riseB_ = 0;

@@ -58,14 +58,13 @@ local P = require("stuntfly").start({
   feels = function() return cfg.stunt_gforce > 0 end,
 })
 
--- G-force: the harder it pulls, the harder the pad rumbles, and the air camera shakes with it (flight.lua). The game's
--- own shakes take the place of the mod's, so it is asked for again on every frame, as for the shift rumble (gears.lua).
--- 180 is the heavy motor at its strongest.
+-- G-force: the harder it pulls, the harder the pad rumbles. (The air camera shook with it as well at first, and claus had
+-- that taken out.) The game's own shakes take the place of the mod's, so it is asked for again on every frame, as for
+-- the shift rumble (gears.lua). 180 is the heavy motor at its strongest.
 local RUMBLE_MS, RUMBLE_LEAST, RUMBLE_MOST = 120, 50, 180
-local function load() return P.load() * cfg.stunt_gforce / 100 end
 local dead
 local function rumble()
-  local much = load()
+  local much = P.load() * cfg.stunt_gforce / 100
   if dead or much < 0.05 or menuUp() then return end
   local good, why = pcall(vh.native, "PAD::SET_CONTROL_SHAKE", 0, RUMBLE_MS,
     math.floor(RUMBLE_LEAST + (RUMBLE_MOST - RUMBLE_LEAST) * much + 0.5))
@@ -82,9 +81,9 @@ function M.frame(now)
   rumble()
 end
 M.inside = P.inside
-C.stunting, C.stuntLoad = P.stunting, load  -- (for the air camera)
+C.stunting = P.stunting  -- (for the air camera)
 function M.stop()
-  C.stunting, C.stuntLoad = nil, nil
+  C.stunting = nil
   P.stop()
 end
 
@@ -96,7 +95,7 @@ function M.rows()
   end
   if not cfg.stunts then return end
   row.slider("stunt_momentum", "Momentum", "Helicopter flips cost speed and height. 0: free")
-  row.slider("stunt_gforce", "G-force", "Rumble and shaking view in hard pulls. 0: off")
+  row.slider("stunt_gforce", "G-force", "The pad rumbles in hard pulls. 0: off")
   row.switch("stunt_limit", "Starting height limit", "Off: stunts at any height, once you are in the air")
   if cfg.stunt_limit then row.slider("stunt_height", "Lowest start", "No stunt begins lower than this") end
 end

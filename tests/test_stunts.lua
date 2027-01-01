@@ -297,7 +297,7 @@ test("momentum: near the ground it takes no height, and nothing ever in a plane"
   a.stick(0, -1) a.secs(6) a.let() a.secs(2) eq(a.centre, 0, "a plane")
 end)
 
-test("G-force: rumble and a shaking view in hard pulls, and for a moment after the stunt", function()
+test("G-force: rumble in hard pulls, and for a moment after the stunt", function()
   local function fly(strength, kind)
     fake.reset()
     local a = H.start({high = 400, kind = kind, config = "stunt_gforce = " .. strength})
@@ -307,22 +307,11 @@ test("G-force: rumble and a shaking view in hard pulls, and for a moment after t
       r.n, r.most, r.late = r.n + 1, math.max(r.most, n), a.S.st and r.late or r.late + 1
     end
     a.secs(1) eq(r.n, 0, "none in level flight")
-    local from = #fake.emitted + 1
     flip(a) local n = r.n a.secs(3) eq(r.n, n, "over, and quiet")
-    r.g, r.last, r.steps = 0, 0, 0
-    for i = from, #fake.emitted do
-      local e = fake.emitted[i]
-      if e.name == "viceunleashed:air_state" then
-        local g = fake.mod_vh.json.decode(e.json).g
-        r.g, r.steps, r.last = math.max(r.g, g), r.steps + (g ~= r.last and 1 or 0), g
-      end
-    end
-    eq(r.last, 0, "the view is told that it is over")
     return r
   end
   local all, some, none = fly(100), fly(30), fly(0)
-  ok(all.n > 20 and all.g > 0.5 and all.steps > 8, all.n .. " " .. all.g .. " " .. all.steps)
-  ok(some.g > 0 and some.g <= 0.3 and some.most < all.most, some.g .. " " .. some.most)
-  eq(none.n, 0, "off") eq(none.g, 0, "off, the view")
+  ok(all.n > 20, all.n) ok(some.n > 0 and some.most < all.most, some.n .. " " .. some.most .. " " .. all.most)
+  eq(none.n, 0, "off")
   eq(fly(100, "plane").n, 0, "a plane")
 end)

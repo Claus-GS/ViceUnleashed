@@ -70,7 +70,7 @@ A helicopter's stunts cost it something (`spend`, `stunt_momentum`): a soft push
 speed it may keep, which falls with every degree turned, and draws it down while it is upside down, less the more of that
 speed is left. The speed is only taken on the way out of a turn: on the way over the rotor pushes back and then ahead by
 as much, and holding one of the two would leave the other. How hard it pulls (`feel`, `stunt_gforce`) comes from how its
-speed changes, until three seconds after the stunt: from 1.5 g the pad rumbles and `airfx.h` shakes the view.
+speed changes, until three seconds after the stunt: from 1.5 g the pad rumbles.
 
 ## From one view to the next
 

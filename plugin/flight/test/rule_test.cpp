@@ -640,33 +640,6 @@ int main() {
         CHECK(v.back().ours.pitch > -11 * kDeg && w.back().ours.pitch < -19 * kDeg,
               "low and slow it looks %.1f down going up, %.1f coming down", -v.back().ours.pitch / kDeg, -w.back().ours.pitch / kDeg);
     }
-    // ---- a hard pull in a stunt shakes the view, in its place and not in steps
-    {
-        const auto fly2 = [&](float load) {
-            Rule r;
-            std::vector<Shot> v;
-            for (int i = 0; i < 600; i++) {
-                Frame f;
-                f.forward = {0, 1, 0}, f.right = {1, 0, 0}, f.up = {0, 0, 1}, f.to = {0, 12, -1};
-                f.aRight = {1, 0, 0}, f.aForward = {0, 1, 0}, f.moved = {0, 0.3f, 0}, f.dt = 1 / 60.f, f.height = 100;
-                f.load = i >= 300 && i < 420 ? load : 0;
-                v.push_back(r.step(f, helicopter()));
-            }
-            return v;
-        };
-        const auto a = fly2(0), b = fly2(1);
-        float before = 0, most = 0, after = 0, step = 0, was = 0;
-        bool good = true;
-        for (size_t i = 0; i < a.size(); i++) {
-            const Vec by = b[i].forward - a[i].forward;
-            const float off = length(by) / kDeg, up = by.z / kDeg;
-            (i < 300 ? before : i < 450 ? most : after) = std::max(i < 300 ? before : i < 450 ? most : after, off);
-            step = std::max(step, std::fabs(up - was)), was = up;
-            good = good && axesGood(b[i]) && length(a[i].to - b[i].to) < 1e-4f;
-        }
-        CHECK(before == 0 && most > 0.3f && most < 0.7f && after < 0.01f && good && step < 0.5f,
-              "a hard pull shakes the view by %.2f degrees at most, in its place, %.2f in a frame", most, step);
-    }
     // ---- the tremble at speed
     {
         const auto fastest = [](float) {

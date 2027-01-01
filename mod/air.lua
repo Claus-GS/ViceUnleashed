@@ -50,7 +50,6 @@ local A = flight.start({
   end,
   topOf = function(car) return C.topOf and C.topOf(car) end,
   stunting = function() return C.stunting ~= nil and C.stunting() end,  -- (stunts.lua's)
-  load = function() return C.stuntLoad and C.stuntLoad() or 0 end,
 })
 
 -- Nothing of it runs with the mod switched off, beside a mod the whole of this one stands aside for (C.rival), or
