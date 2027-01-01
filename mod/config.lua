@@ -213,12 +213,19 @@ return {
   cam_arrive_tune = {},      -- numbers for the drift camera as it comes in (as you get into a car, or come back to
                              -- it from the game's own camera), for tuning it while the game runs: save this file
                              -- and they are in. The drift camera begins looking the way the picture already looks
-                             -- and swings round the car to its own place from there. Seconds, at the 0.45 s
-                             -- Smooth switching comes with (a longer Smooth switching makes both longer):
+                             -- and swings round the car to its own place from there, and the picture glides
+                             -- over to it in one move, as it does when you get out. Seconds, at the 0.45 s
+                             -- Smooth switching comes with (a longer Smooth switching makes all of it longer):
                              --   base = 0.7     how long that swing takes at the least
                              --   turn = 1       and how much longer for half a turn round the car (a quarter
                              --                  turn takes base and half of this)
-                             -- Example: cam_arrive_tune = {base = 0.5, turn = 0.6},
+                             --   times = 2      as you get in, the picture's glide over to the drift camera
+                             --                  takes this many of Smooth switching's lengths (0.5 to 4)
+                             --   show = 1       0: while it comes in, the game's own picture is left as the
+                             --                  game makes it (it may blend its own cameras under the drift
+                             --                  camera, and that shows as a jump). 1: the drift camera's is put
+                             --                  in on those frames
+                             -- Example: cam_arrive_tune = {base = 0.5, turn = 0.6, times = 1.5},
 
   -- ==== THE IN-CAR VIEW (cars only) =================================================================================
   -- In-car view (also in the menu, on its own page): the game's own first person while you drive a car, with your

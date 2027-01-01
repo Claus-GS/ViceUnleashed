@@ -33,6 +33,20 @@ bool viceGlideLead(void* vehicle) { return g_glide.leads++, g_glide.vehicle = ve
 bool viceGlideAsks(unsigned long long) { return g_glide.asks; }
 void viceGlideAsked(unsigned) { g_glide.askeds++; }
 void viceGlideLeadOff() { g_glide.offs++; }
+// (the drift camera's way in: what it says of each frame it places, and what it is told of the finished frames)
+struct ChaseSaid {
+    ViceChaseFrame last{};
+    int frames = 0, arrivals = 0, watches = 0;
+    unsigned seen = 0;  // the answer: ms the finished frames have been looked at
+    int show = -1;
+} g_chaseSaid;
+void viceChaseFrame(const ViceChaseFrame& f) {
+    g_chaseSaid.last = f, g_chaseSaid.frames++;
+    if (f.arrives) g_chaseSaid.arrivals++;
+    if (f.watch) g_chaseSaid.watches++;
+}
+unsigned viceGlideSeen() { return g_chaseSaid.seen; }
+void viceChaseShow(bool on) { g_chaseSaid.show = on; }
 
 HMODULE g_testSdl;
 void* g_testButtonFn;
@@ -1591,6 +1605,19 @@ static void chaseTests() {
         CHECK(g_chaseCar.load() == g_vehicle && g_chaseWeight.load() == 0, "(in again, the drift camera not placed yet)");
         tick(false);
         CHECK(g_glide.allows == 1, "out again before the drift camera was up: nothing said");
+        // He begins to use a vehicle (the game names it a moment before he is at its wheel): a cut of the game's own
+        // camera from there until ours is up may be glided over; said once for each vehicle
+        g_glide = GlideSaid();
+        usesTick(Ent{}), usesTick(Ent{77, 0});
+        CHECK(g_glide.allows == 1 && g_glide.shape == VICE_GLIDE_EVEN && g_glide.ms == kUsesMs,
+              "he begins to use a vehicle: what the game's camera does until ours is up may be glided over");
+        usesTick(Ent{77, 0}), usesTick(Ent{77, 0});
+        CHECK(g_glide.allows == 1, "said once");
+        usesTick(Ent{}), usesTick(Ent{});
+        CHECK(g_glide.allows == 1, "out of it: nothing (that cut is the drift camera's to say)");
+        usesTick(Ent{77, 0});
+        CHECK(g_glide.allows == 2, "and into it again: said again");
+        usesTick(Ent{});
         // a place that can't be right (the game's own camera 100 m from ours): nothing is written
         for (int i = 0; i < 30; i++) chaseYaw(0.5), frame(20);
         chaseYaw(0.5);
@@ -1883,113 +1910,182 @@ static void chaseTests() {
             CHECK(jump < 0.2 && ours(noseYaw(d) + kPi) && looksAtCar(),
                   "the game's own view behind as well: ours comes looking that way, eased from it, no swing");
             for (int i = 0; i < 40; i++) rule(0, 20, quick), frame(20);
-            // ---- Coming in softly. His word, Dec 31, on getting into a car from the foot camera: "twitchy and very
-            // aggressive". With smooth switching on the view begins looking the way the game's own looks, and
-            // swings round the car from there to where the rule has it, as a held look does.
+            // ---- Coming in. His word, Dec 31, on getting into a car from the foot camera: "twitchy and very
+            // aggressive", and of the first answer to that: "the foot to drift isnt smooth enought yet". With smooth
+            // switching on the view begins looking the way the picture looks, WHOLE on one frame once the finished
+            // frames are looked at (that change is glided over there: flight_test), and swings round the car from
+            // there to where the rule has it.
             {
                 struct Came {
-                    double first = 0;      // degrees round from behind the nose the view is on its first frame
+                    int at0 = -1;          // the frame it was placed on first
+                    double first = 0;      // degrees round from behind the nose the view is on that frame
                     double off = 0;        // metres from the game's own camera on that frame
-                    double mostTurn = 0;   // the most the view's direction turned in a frame, degrees
+                    double weight = 0;     // and how much of the view it was (1: whole)
+                    ViceChaseFrame said{}; // ... and what it said of that frame
+                    int arrivals = 0;      // how often it said that the view changes
+                    double mostTurn = 0;   // the most the view's direction turned in a frame after that, degrees
                     double mostMove = 0;   // and the most its place went, metres
-                    double back = 0;       // the most it went back the way it came, degrees
+                    double early = 0;      // degrees it turned on the two frames after it came
                     double at[4] = {};     // degrees round after 0.35, 0.5, 1.2 and 1.7 s
                     double opposite = 2;   // the least the game's view and ours agreed while one was eased to the other
                     bool onCar = true;     // on the car on every frame once the view was whole
                 };
-                // The game's own view ROUND degrees round from behind the nose, 6.5 m off; the mod asks for LOOK
-                // (and from ASKS seconds on for LATER); the car stands; RATE frames a second for SECONDS.
-                const auto comes = [&](double gameRound, double held, double seconds, int rate = 60, double asks = 1e9,
-                                       double later = 0, const char* more = ",\"looks\":0.3") {
-                    const auto game = [&] { d.frame(0, 0, 0, 1.0 / rate), gameFollow(d, 6.5, 1.9, gameRound); };
+                static char told[400];
+                const auto with = [](const char* format, double a = 0) { return snprintf(told, sizeof(told), format, a), told; };
+                struct How {
+                    int rate = 60;                 // frames a second
+                    double asks = 1e9, later = 0;  // from ASKS seconds on the mod asks for the look LATER
+                    const char* more = ",\"looks\":0.3";
+                    unsigned seen = 100;           // ms the finished frames have been looked at (0: they aren't)
+                    double pic = 1e9;              // the picture (the director's last frame) looks this many degrees round;
+                    double picTurns = 0;           // ... and turns at this many degrees a second; 1e9: no such frame
+                    double v = 0;                  // the car goes at this speed
+                    bool sat = true;               // he sat down a moment ago
+                };
+                // The game's own view ROUND degrees round from behind the nose, 6.5 m off; the mod asks for LOOK; for
+                // SECONDS.
+                const auto comes = [&](double gameRound, double held, double seconds, How h = How()) {
+                    const int rate = h.rate;
+                    double round = h.pic;
+                    const auto game = [&] {
+                        d.frame(h.v, 0, 0, 1.0 / rate), gameFollow(d, 6.5, 1.9, gameRound);
+                        memset(g_director + kDirectorFrame, 0, sizeof(Pose));
+                        if (h.pic < 1e8) {
+                            // (the picture: the game's own follow camera's place, looking ROUND degrees round)
+                            gameFollow(d, 6.5, 1.9, round);
+                            memcpy(g_director + kDirectorFrame, g_fcam + 0x20, sizeof(Pose));
+                            gameFollow(d, 6.5, 1.9, gameRound);
+                            round += h.picTurns / rate;
+                        }
+                    };
+                    const int show = g_chaseSaid.show;
                     for (int i = 0; i < rate; i++) game(), tick(), finalizeAt(kFollowCallA);  // (the mod's word has gone stale)
+                    g_chaseSaid = ChaseSaid(), g_chaseSaid.seen = h.seen, g_chaseSaid.show = show;
                     g_chaser = Chaser();
+                    g_satAt.store(h.sat ? g_testNow : g_testNow - 60000);
+                    round = h.pic;
                     Came c;
-                    double before = 0, round = 0;
+                    double before = 0;
                     neckfx::Vec was{};
                     const int frames = int(seconds * rate + 0.5);
                     for (int i = 0; i < frames; i++) {
                         const double t = double(i + 1) / rate;
                         game();
                         const Pose own = followPose();
-                        rule(t > asks ? later : held, 0, more);
+                        rule(t > h.asks ? h.later : held, h.v, h.more);
                         tick(), finalizeAt(kFollowCallA);
                         const Pose p = followPose();
                         const neckfx::Vec place = fromCar();
                         const double now = std::atan2(double(p.forward.y), double(p.forward.x));
-                        if (i == 0) {
-                            c.first = turned();
+                        const bool placed = g_chaseWeight.load() > 0;
+                        if (placed && c.at0 < 0) {
+                            c.at0 = i, c.first = turned(), c.weight = g_chaseWeight.load(), c.said = g_chaseSaid.last;
                             const neckfx::Vec gap = between(own.at, p.at);
                             c.off = std::sqrt(neckfx::dot(gap, gap));
-                        } else {
+                        } else if (placed) {
                             const double step = std::remainder(now - before, 2 * kPi) * kRad;
-                            round += step;
                             c.mostTurn = std::max(c.mostTurn, std::fabs(step));
+                            if (i - c.at0 <= 2) c.early += step;
                             const neckfx::Vec moved = place + was * -1.f;
                             c.mostMove = std::max(c.mostMove, double(std::sqrt(neckfx::dot(moved, moved))));
                         }
                         before = now, was = place;
-                        if (g_chaseWeight.load() < 1) c.opposite = std::min(c.opposite, double(neckfx::dot(own.forward.vec(), p.forward.vec())));
-                        else c.onCar = c.onCar && looksAtCar();
+                        if (placed && g_chaseWeight.load() < 1) c.opposite = std::min(c.opposite, double(neckfx::dot(own.forward.vec(), p.forward.vec())));
+                        else if (placed) c.onCar = c.onCar && looksAtCar();
                         const double marks[4] = {0.35, 0.5, 1.2, 1.7};
                         for (int m = 0; m < 4; m++)
                             if (std::fabs(t - marks[m]) < 0.5 / rate) c.at[m] = turned();
                     }
-                    (void)round;
+                    c.arrivals = g_chaseSaid.arrivals;
+                    memset(g_director + kDirectorFrame, 0, sizeof(Pose));
                     return c;
                 };
                 onSmooth("viceunleashed:smooth", "{\"s\":0.45}", nullptr);
                 // he got in at the door: the game's view looks at the car's side, a quarter turn round
                 Came c = comes(90, 0, 3);
-                printf("     coming in from a quarter turn round: %.1f degrees round on the first frame, %.2f m off the game's "
-                       "camera; %.1f after 0.35 s, %.1f after 0.5, %.1f after 1.2; %.2f degrees a frame at the most, %.3f m\n",
-                       c.first, c.off, c.at[0], c.at[1], c.at[2], c.mostTurn, c.mostMove);
-                CHECK(std::fabs(c.first - 90) < 0.5 && c.off < 0.1, "the game's view a quarter turn round as the camera comes: ours begins looking that way, hardly off the game's camera");
-                CHECK(c.at[0] > 50 && c.at[1] > 33 && c.at[2] < 5 && c.at[2] > 0.5,
-                      "and swings round the car from there: most of the way still to go after a third of a second (it was there by then), all but there after 1.2 s");
-                CHECK(c.mostTurn < 2.5 && c.mostTurn > 1.5 && c.mostMove < 0.25 && c.onCar,
-                      "under 2.5 degrees in any frame (it was 6.4), a quarter of a metre at the most, on the car all the way");
-                CHECK(ours(noseYaw(d)) && looksAtCar() && g_chaser.arrive == 0, "then exactly behind the nose, and at rest there");
+                printf("     coming in from a quarter turn round: on frame %d, %.1f degrees round, whole (%.0f), %.2f m off the "
+                       "game's camera; %.1f after 0.35 s, %.1f after 0.5, %.1f after 1.2; %.2f degrees a frame at the most, %.3f m\n",
+                       c.at0, c.first, c.weight, c.off, c.at[0], c.at[1], c.at[2], c.mostTurn, c.mostMove);
+                CHECK(c.at0 == 2 && c.weight == 1 && std::fabs(c.first - 90) < 0.5,
+                      "the game's view a quarter turn round as the camera comes: ours waits two frames for the car's going, "
+                      "then is there whole, looking that way");
+                CHECK(c.arrivals == 1 && c.said.arrives && c.said.whole && !c.said.watch && c.said.times == kArriveTimes &&
+                          c.said.lens == 62 && c.said.ms == d.ms - uint32_t(std::lround((3 * 60 - 3) * 1000.0 / 60)),
+                      "and says so to the finished frame's side, once: the view changes on this frame, twice the usual "
+                      "glide for getting in, its lens, the game's time");
+                {
+                    Pose said;
+                    memcpy(&said, g_chaseSaid.last.pose, sizeof(said));
+                    printf("     (said: %d frames, the last one for the game's time %u of %u, whole %d, arrives %d, as written %d)\n",
+                           g_chaseSaid.frames, g_chaseSaid.last.ms, unsigned(d.ms), g_chaseSaid.last.whole, g_chaseSaid.last.arrives,
+                           same(said, followPose()));
+                    CHECK(same(said, followPose()) && g_chaseSaid.last.whole && !g_chaseSaid.last.arrives &&
+                              g_chaseSaid.frames == 3 * 60 - 2 && g_chaseSaid.last.ms == d.ms,
+                          "every frame after it is said too, as it was written: whole, and no change of view");
+                }
+                // (6.5 m back and 1.9 up to 5.5 and 1.6, along the same line: that is for the glide to go)
+                CHECK(c.off > 0.9 && c.off < 1.2, "its place is its own from that frame: a metre from the game's camera");
+                CHECK(c.at[0] > 50 && c.at[1] > 33 && c.at[2] < 6.5 && c.at[2] > 0.5,
+                      "and swings round the car from there: most of the way still to go after a third of a second, all but there after 1.2 s");
+                printf("     (on its first two frames it turned %.2f degrees; on the car %d)\n", c.early, c.onCar);
+                CHECK(c.mostTurn < 2.5 && c.mostTurn > 1.5 && c.mostMove < 0.25 && c.onCar && std::fabs(c.early) < 1,
+                      "under 2.5 degrees in any frame, a quarter of a metre at the most, off from a stand, on the car all the way");
+                CHECK(ours(noseYaw(d)) && looksAtCar() && g_chaser.arrive == 0 && g_chaser.swing.at() == 0,
+                      "then exactly behind the nose, and at rest there");
                 // he walked up to the car's nose: the two look opposite ways
-                c = comes(180, 0, 4);
-                printf("     coming in from half a turn round: %.1f degrees round on the first frame, %.2f m off the game's "
-                       "camera; %.1f after 0.5 s, %.1f after 1.7; %.2f degrees a frame at the most, %.3f m; the two views "
-                       "agreed by %.2f at the least while one was eased to the other\n",
-                       c.first, c.off, c.at[1], c.at[3], c.mostTurn, c.mostMove, c.opposite);
-                CHECK(std::fabs(std::fabs(c.first) - 180) < 0.5 && c.off < 0.1, "the game's view looks at the car's nose: no cut to behind it, ours begins where the game's is");
-                CHECK(c.mostTurn < 3.4 && c.mostMove < 0.34 && c.opposite > -0.4 && c.onCar && std::fabs(c.at[3]) < 10,
-                      "and swings half round the car: under 3.4 degrees in any frame, never opposite the game's while eased from it, all but there after 1.7 s");
+                c = comes(180, 0, 7);
+                printf("     coming in from half a turn round: %.1f degrees round on the first frame; %.1f after 0.5 s, %.1f "
+                       "after 1.7; %.2f degrees a frame at the most, %.3f m\n", c.first, c.at[1], c.at[3], c.mostTurn, c.mostMove);
+                CHECK(std::fabs(std::fabs(c.first) - 180) < 0.5 && c.weight == 1, "the game's view looks at the car's nose: no cut to behind it, ours begins looking as it does");
+                CHECK(c.mostTurn < 3.4 && c.mostMove < 0.34 && c.onCar && std::fabs(c.at[3]) < 12,
+                      "and swings half round the car: under 3.4 degrees in any frame, all but there after 1.7 s");
                 CHECK(ours(noseYaw(d)) && looksAtCar(), "then exactly behind the nose");
                 // from the left as from the right
                 c = comes(-90, 0, 3);
                 CHECK(std::fabs(c.first + 90) < 0.5 && c.at[1] < -33 && c.mostTurn < 2.5 && ours(noseYaw(d)), "from the other side: the same, the other way round");
-                // next to nothing to swing: as it was
-                c = comes(4, 0, 1);
-                CHECK(g_arrived.load() == 3 && ours(noseYaw(d)) && looksAtCar() && c.mostTurn < 0.5,
-                      "the game's view 4 degrees round: no swing to speak of, eased in as ever");
+                // next to nothing to swing
+                c = comes(4, 0, 2);
+                CHECK(g_arrived.load() == 3 && ours(noseYaw(d)) && looksAtCar() && c.mostTurn < 0.5 && std::fabs(c.first - 4) < 0.2,
+                      "the game's view 4 degrees round: begun there too, and round the little way as calmly");
                 // a look held as it comes (backing up): from where the game's view looks round to it, softly
-                c = comes(0, kPi, 4);
-                CHECK(std::fabs(c.first) < 0.5 && std::fabs(c.at[0]) > 20 && std::fabs(c.at[0]) < 75 && c.mostTurn < 3.4 && c.opposite > -0.4 &&
+                c = comes(0, kPi, 7);
+                printf("     a look behind held as it comes: %.1f degrees round on the first frame, %.1f after 0.35 s, %.2f a frame at the most\n",
+                       c.first, c.at[0], c.mostTurn);
+                CHECK(std::fabs(c.first) < 0.5 && std::fabs(c.at[0]) > 20 && std::fabs(c.at[0]) < 75 && c.mostTurn < 3.4 &&
                           ours(noseYaw(d) + kPi) && looksAtCar(),
-                      "a look behind held as the camera comes: swung round to from the game's view, softly, the two never opposite while eased");
+                      "a look behind held as the camera comes: swung round to from the game's view, softly");
                 // the game's own view looks behind as well: nothing to swing
                 c = comes(180, kPi, 1);
                 CHECK(g_arrived.load() == 4 && c.mostTurn < 0.5 && ours(noseYaw(d) + kPi), "the game's own view behind as well: ours comes looking that way, no swing");
-                // he asks for a look once the view is whole: at the look's own pace from there
-                c = comes(90, 0, 1.5, 60, 0.6, kPi);
-                CHECK(ours(noseYaw(d) + kPi) && c.mostTurn > 8 && c.mostTurn < 18, "a look asked for on its way round, the view whole: that one's own pace from there");
-                // and while it is still eased over from the game's: on at the calm pace, the two never opposite
-                c = comes(90, 0, 4, 60, 0.1, kPi);
-                CHECK(ours(noseYaw(d) + kPi) && c.mostTurn < 3.4 && c.opposite > -0.4, "asked for while the view is still eased in: round to it calmly");
+                // He asks for a look while it swings in (a touch of the right stick, his log of Dec 31: all that was
+                // left of the swing went at the look's quick pace, 87 degrees at 518 a second). The look goes round
+                // at its own pace, on top; the swing goes on as calmly as it was.
+                {
+                    How h;
+                    h.asks = 0.15, h.later = 30 / kRad;
+                    c = comes(90, 0, 5, h);
+                    printf("     a look of 30 degrees asked for 0.15 s in: %.1f degrees round after 0.5 s, %.2f a frame at the most\n",
+                           c.at[1], c.mostTurn);
+                    // (30 degrees at a look's pace are 2.9 a frame at the most, the swing goes 2 a frame then, the same
+                    // way round; after half a second the swing has 42 degrees to go and the look is all but there)
+                    CHECK(ours(noseYaw(d) + 30 / kRad) && c.mostTurn < 5.2 && std::fabs(c.at[1] - (42.2 - 30)) < 3,
+                          "a look to the side asked for as it swings in: on top of the swing, which goes on calmly (it went the rest at 8 degrees a frame)");
+                    h.asks = 0.6, h.later = kPi;
+                    c = comes(90, 0, 5, h);
+                    CHECK(ours(noseYaw(d) + kPi) && c.mostTurn > 12 && c.mostTurn < 20,
+                          "the view behind asked for meanwhile: round at that look's own pace, the swing under it");
+                }
                 // the same at 30 and at 120 frames a second
-                const Came slow = comes(120, 0, 3, 30), fast = comes(120, 0, 3, 120);
+                How at30, at120;
+                at30.rate = 30, at120.rate = 120;
+                const Came slow = comes(120, 0, 3, at30), fast = comes(120, 0, 3, at120);
                 printf("     at 30 and at 120 frames a second: %.2f and %.2f degrees round after 0.5 s, %.2f and %.2f after 1.2\n",
                        slow.at[1], fast.at[1], slow.at[2], fast.at[2]);
-                // (it sets off on the frame after the camera comes, which is 25 ms later at 30 than at 120: at 0.5 s
-                // the view goes round at 130 degrees a second, so that is 3 degrees there, and next to none at the end)
-                CHECK(std::fabs(slow.at[1] - fast.at[1]) < 3.5 && std::fabs(slow.at[2] - fast.at[2]) < 0.9 && slow.at[1] > 50 &&
-                          slow.mostTurn < 2 * 2.95 && fast.mostTurn < 2.95 / 2,
-                      "the same swing at 30 and at 120 frames a second, but for the one frame it sets off later");
+                // (it sets off two frames after the camera is wanted, which is 75 ms later at 30 than at 120: at 0.5 s
+                // the view goes round at 130 degrees a second, so that is 10 degrees there, and little at the end)
+                CHECK(std::fabs(slow.at[1] - fast.at[1]) < 11 && std::fabs(slow.at[2] - fast.at[2]) < 3 && slow.at[1] > 50 &&
+                          slow.mostTurn < 2 * 2.95 && fast.mostTurn < 2.95 / 2 && slow.at0 == 2 && fast.at0 == 2,
+                      "the same swing at 30 and at 120 frames a second, but for the frames it sets off later");
                 // how long a change of view takes is the menu's: twice as long, twice the time
                 onSmooth("viceunleashed:smooth", "{\"s\":0.9}", nullptr);
                 c = comes(90, 0, 8);
@@ -1997,16 +2093,26 @@ static void chaseTests() {
                 // the mod's numbers for it, for tuning while the game runs
                 g_logged[0] = 0;
                 onSmooth("viceunleashed:smooth", "{\"s\":0.45,\"arrive\":0.3,\"aturn\":0}", nullptr);
-                CHECK(has(g_logged, "the drift camera as it comes in, as the mod says now: it swings round from the game's view in 0.30 s, and 0.00 s more for half a turn"),
+                CHECK(has(g_logged, "the drift camera as it comes in, as the mod says now: it swings round from the picture's view in 0.30 s, and 0.00 s more for half a turn") &&
+                          has(g_logged, "glided over in 2.0 times the usual length; the finished frame is put right"),
                       "the mod says other numbers for it: the log has them");
                 c = comes(90, 0, 2);
-                CHECK(c.at[0] < 5 && ours(noseYaw(d)), "0.3 s and nothing more for the turn: all but there after a third of a second");
+                CHECK(c.at[0] < 6 && ours(noseYaw(d)), "0.3 s and nothing more for the turn: all but there after a third of a second");
                 g_logged[0] = 0;
                 onSmooth("viceunleashed:smooth", "{\"s\":0.45,\"arrive\":0.3,\"aturn\":0}", nullptr);
                 CHECK(!has(g_logged, "as it comes in"), "said again: nothing new, nothing logged");
                 onSmooth("viceunleashed:smooth", "{\"s\":0.45,\"arrive\":\"x\",\"aturn\":-9}", nullptr);
                 c = comes(180, 0, 3);
                 CHECK(std::isfinite(c.mostTurn) && sound(followPose()) && ours(noseYaw(d)), "numbers that aren't any, or out of range: held to it, the camera sound");
+                // how many times the usual glide getting in takes, and whether the finished frame is put right
+                g_logged[0] = 0;
+                onSmooth("viceunleashed:smooth", "{\"s\":0.45,\"atimes\":1.5,\"ashow\":0}", nullptr);
+                c = comes(90, 0, 1);
+                CHECK(c.said.times == 1.5f && g_chaseSaid.show == 0 && has(g_logged, "in 1.5 times the usual length; the finished frame is left as the game makes it"),
+                      "the mod says 1.5 times for getting in, and the finished frame left alone: said on, and logged");
+                onSmooth("viceunleashed:smooth", "{\"s\":0.45,\"atimes\":99}", nullptr);
+                c = comes(90, 0, 1);
+                CHECK(c.said.times == 4 && g_chaseSaid.show == 1, "99 times is held to 4, and the frame is put right again");
                 onSmooth("viceunleashed:smooth", "{\"s\":0.45}", nullptr);
                 CHECK(has(g_logged, "its numbers are as built again") && arriveTime(0, 0.45f) == kArrive, "none said: as built again");
                 // the log says how it came in
@@ -2015,10 +2121,121 @@ static void chaseTests() {
                 c = comes(90, 0, 1.3);
                 CHECK(has(g_logged, "the drift camera came in looking 90 degrees round from where its rule has it, as the game's own view did, and swings round the car from there in 1.20 s"),
                       "the log says how it came in");
+
+                // ---- what it takes over from: the picture, which isn't always the follow camera's own frame
+                {
+                    // the picture looks 60 degrees round while the game's follow camera is behind the car already
+                    // (the game on its way from one of its cameras to the other): ours begins where the picture looks
+                    How h;
+                    h.pic = 60;
+                    c = comes(0, 0, 5, h);
+                    CHECK(std::fabs(c.first - 60) < 0.5 && std::fabs(c.said.off - 60) < 0.5 && ours(noseYaw(d)),
+                          "the picture looks 60 degrees round, the follow camera behind the car: ours begins where the "
+                          "picture looks, and says how far apart the two were");
+                    // ... and it turns at 40 degrees a second towards behind the car: the swing goes on at that
+                    h.pic = 60, h.picTurns = -40;
+                    c = comes(0, 0, 5, h);
+                    // (it had turned on for the two frames waited: 60 less 40 * 2 / 60)
+                    // (40 degrees a second are 1.33 in two frames, and the swing's own setting off on top)
+                    CHECK(std::fabs(c.first - (60 - 40 * 2 / 60.0)) < 0.5 && c.early > 1.2 && c.early < 2.2 && ours(noseYaw(d)),
+                          with("the picture turns at 40 degrees a second: ours turns on at that from its first frame (%.2f degrees in two frames)", c.early));
+                    // away from where the swing goes: it turns back softly, no cut
+                    h.pic = 60, h.picTurns = 40;
+                    c = comes(0, 0, 6, h);
+                    printf("     the picture turning away at 40 degrees a second: %.2f degrees on its first two frames, %.2f a frame at the most\n",
+                           c.early, c.mostTurn);
+                    CHECK(c.early < -0.3 && c.mostTurn < 2.5 && ours(noseYaw(d)), "turning away from behind the car: on that way a moment, and back round softly");
+                    // a picture that cut between two frames turned at no speed worth the name
+                    h.pic = 60, h.picTurns = 3000;
+                    c = comes(0, 0, 7, h);
+                    CHECK(c.mostTurn < 3.4 && ours(noseYaw(d)), "a picture that jumps about: no more of its turning than a calm swing's is taken on");
+                }
+                // the car's own going, for the glide to set off from
+                {
+                    How h;
+                    h.v = 3;
+                    c = comes(0, 0, 1, h);
+                    const double nose = noseYaw(d);
+                    CHECK(std::fabs(c.said.goes[0] - 3 * std::cos(nose)) < 0.05 && std::fabs(c.said.goes[1] - 3 * std::sin(nose)) < 0.05 &&
+                              std::fabs(c.said.goes[2]) < 0.01, "a car that rolls at 3 m/s as he sits down: said with the frame it comes on");
+                    c = comes(0, 0, 1);
+                    CHECK(c.said.goes[0] == 0 && c.said.goes[1] == 0, "and one that stands: no going");
+                }
+                // a view come back to (not getting in): the usual glide
+                {
+                    How h;
+                    h.sat = false;
+                    c = comes(90, 0, 1, h);
+                    CHECK(c.said.arrives && c.said.times == 1, "come back to while he drives: glided over once the usual length");
+                }
+                // the finished frames aren't looked at yet: it waits for them, a quarter of a second at the most
+                {
+                    How h;
+                    h.seen = 30;  // (looked at, but for 30 ms only)
+                    c = comes(90, 0, 5, h);
+                    CHECK(c.at0 == 15 && c.weight < 0.1 && c.arrivals == 0 && !c.said.whole && c.off < 0.1 && ours(noseYaw(d)),
+                          "the finished frames looked at for too short a time: after a quarter of a second it comes in the "
+                          "old way, eased from the game's camera, and says no change of view");
+                    h.seen = 0;
+                    c = comes(90, 0, 5, h);
+                    CHECK(c.at0 == 8 && c.weight < 0.1 && c.arrivals == 0 && ours(noseYaw(d)), "not looked at at all: the old way after 120 ms");
+                    CHECK(c.opposite > -0.4, "... the two views never opposite while one is eased to the other");
+                }
+                // the game changes the follow camera it shows under the drift camera: said, for the finished frame to be looked at anew
+                {
+                    c = comes(90, 0, 1);
+                    static uint8_t other[0x100];
+                    const auto p = reinterpret_cast<uint64_t>(other);
+                    memcpy(g_director + kDirectorActive, &p, 8);
+                    g_regs.rsi = p;
+                    const int watched = g_chaseSaid.watches;
+                    // (that camera has the game's own place for it)
+                    d.frame(0, 0, 0), gameFollow(d, 6.5, 1.9, 90), memcpy(other, g_fcam, sizeof(other));
+                    rule(0, 0, ",\"looks\":0.3"), tick(), finalizeAt(kFollowCallA);
+                    Pose there;
+                    memcpy(&there, other + 0x20, sizeof(there));
+                    CHECK(g_chaseSaid.watches == watched + 1 && g_chaseSaid.last.watch && g_chaseSaid.last.whole && !g_chaseSaid.last.arrives &&
+                              memcmp(&there, g_chaseSaid.last.pose, sizeof(there)) == 0,
+                          "the game shows another follow camera: the drift camera is placed in that one, and says the change");
+                    d.frame(0, 0, 0), gameFollow(d, 6.5, 1.9, 90), memcpy(other, g_fcam, sizeof(other));
+                    rule(0, 0, ",\"looks\":0.3"), tick(), finalizeAt(kFollowCallA);
+                    CHECK(g_chaseSaid.watches == watched + 1 && !g_chaseSaid.last.watch, "once");
+                    const auto back = reinterpret_cast<uint64_t>(g_fcam);
+                    memcpy(g_director + kDirectorActive, &back, 8);
+                    g_regs.rsi = back;
+                }
+                // the mod stands aside while the camera is whole: eased back to the game's as ever, and no longer said whole
+                {
+                    c = comes(0, 0, 1);
+                    for (int i = 0; i < 5; i++) d.frame(0, 0, 0), gameFollow(d), chase("{\"on\":0}"), tick(), finalizeAt(kFollowCallA);
+                    CHECK(!g_chaseSaid.last.whole && g_chaseWeight.load() < 1 && g_chaseWeight.load() > 0.4,
+                          "the mod stands aside: eased back to the game's camera in a third of a second, said as not whole");
+                    for (int i = 0; i < 30; i++) d.frame(0, 0, 0), gameFollow(d), chase("{\"on\":0}"), tick(), finalizeAt(kFollowCallA);
+                    CHECK(g_chaseWeight.load() == 0, "and gone");
+                }
+                // a new height and aim for the vehicle (it was measured): gone to, no hop
+                {
+                    c = comes(0, 0, 1);
+                    double worst = 0, last = fromCar().z;
+                    for (int i = 0; i < 90; i++) {
+                        const double nose = noseYaw(d);
+                        char json[640];
+                        snprintf(json, sizeof(json), "{\"on\":1,\"yaw\":%.9g,\"dist\":6.1,\"height\":1.9,\"aim\":1.0,\"fov\":62,\"rule\":1,"
+                                 "\"look\":0,\"looks\":0.3,\"tvx\":0,\"tvy\":0,\"anew\":%d}", nose, anew);
+                        chase(json);
+                        d.frame(0, 0, 0), gameFollow(d), tick(), finalizeAt(kFollowCallA);
+                        const double z = fromCar().z;
+                        worst = std::max(worst, std::fabs(z - last)), last = z;
+                    }
+                    CHECK(worst < 0.016 && ours(noseYaw(d), 6.1, 1.9) && looksAtCar(1.0),
+                          with("0.3 m higher and 0.6 m further off with no glide said: gone to in a little over half a second, "
+                               "%.1f mm a frame at the most (it was there in one frame)", worst * 1000));
+                }
                 // smooth switching off: as it was, the view behind the car within a third of a second, a cut from opposite
                 onSmooth("viceunleashed:smooth", "{}", nullptr);
                 c = comes(90, 0, 1);
-                CHECK(std::fabs(c.at[0]) < 0.5 && c.mostTurn > 5, "smooth switching off: eased in behind the car within a third of a second, as it was");
+                CHECK(c.at0 == 0 && std::fabs(c.at[0]) < 0.5 && c.mostTurn > 5 && c.arrivals == 0 && !c.said.whole,
+                      "smooth switching off: eased in behind the car within a third of a second, from its first frame, as it was");
                 c = comes(180, 0, 1);
                 CHECK(std::fabs(c.first) < 0.5 && c.off > 5, "and from opposite: there in one frame, as it was");
                 for (int i = 0; i < 40; i++) rule(0, 20, quick), frame(20);
@@ -2057,7 +2274,8 @@ static void chaseTests() {
             };
             const double before = over(false), after = over(true);
             printf("     over to the wheelie camera, unevenness: %.1f mm a frame in the mod's steps, %.1f glided\n", before, after);
-            CHECK(after < before / 3 && after < 12, "the wheelie camera's place is glided to: no steps on the way");
+            // (the mod's own steps are gone to softly as well now, in kPlaceLeast: a place said with no glide is no hop)
+            CHECK(after < before && after < 12 && before < 25, "the wheelie camera's place is glided to: no steps on the way");
             CHECK(ours(noseYaw(d) + 30 / kRad, 6.0, 0.5) && looksAtCar(), "and there: 6 m off, half a metre up, 30 degrees round");
             CHECK(has(g_helloJson, "\"glides\":true"), "the hello says the plugin does that");
             settle(20);

@@ -520,13 +520,95 @@ void leadSet(const Lead& l) {
 inline glidefx::Vec toGlide(Vec v) { return {v.x, v.y, v.z}; }
 inline Vec fromGlide(glidefx::Vec v) { return {v.x, v.y, v.z}; }
 
+// ---- the drift camera as it comes in (ViceFlight.h) -----------------------------------------------------------------
+// His word, Dec 31, 5:06 PM, on getting into a car from the foot camera, after the drift camera had learned to begin
+// where the game's view looks: "the foot to drift isnt smooth enought yet", while getting out "is very smooth". His
+// log of those: the swing round the car was calm, but the camera's place still went over from the game's own to the
+// drift camera's in a third of a second, inside the game's follow camera, and one frame in each had the picture half a
+// metre from where the frame before left it: something of the game's own showed through there (it blends its own
+// cameras as the player sits down, on a frame of its own making).
+// Getting out is one move made here, on the finished frame: the picture goes on from where it was and closes in on
+// the new view. So now getting in is the same move the other way. The drift camera comes in whole, on one frame, and
+// says which (viceChaseFrame); that frame is a change of view like any other here, glided over from wherever the
+// picture was, at the speed it had. And for a moment after it this frame is looked at: where the game shows
+// something else than the drift camera wrote, the drift camera's frame is put in its place; after kShowLeastMs, until
+// the game shows it by itself for kShowAgree frames in a row, or kShowMostMs are up. Only the gameplay director's
+// own picture is touched (not a scene's), and only on a frame the drift camera placed for this very frame.
+// The same after the game changes the follow camera it shows under the drift camera (a walker's for a vehicle's):
+// it may go from the one to the other over a moment, with the old one's own frame at one end.
+// What happened is kept frame by frame for the log (Trace): the next of his drives says what the game does there.
+constexpr uint32_t kShowLeastMs = 1500, kShowMostMs = 4000;   // of the game's time
+constexpr int kShowAgree = 10;
+constexpr float kShowSame = 0.002f;      // metres, and
+constexpr float kShowSameTurn = 3.5e-4f; // radians (0.02 degrees): nearer than these the two frames are the same one
+constexpr float kOwnMost = 0.5f;         // metres from the gameplay director's frame: further off, the frame is another's
+struct Drift {  // the drift camera's last word
+    ViceChaseFrame f{};
+    uint32_t arrival = 0;  // how many times it has come in
+    uint32_t watch = 0;    // ... and the game has changed its follow camera under it
+};
+Drift g_drift;
+std::atomic_flag g_driftLock = ATOMIC_FLAG_INIT;
+std::atomic<bool> g_showOn{true};
+std::atomic<uint32_t> g_glideHad{0};     // ms of the game's time the frames have been looked at without a break
+Drift drift() {
+    while (g_driftLock.test_and_set(std::memory_order_acquire)) {}
+    const Drift d = g_drift;
+    g_driftLock.clear(std::memory_order_release);
+    return d;
+}
+
+// One arrival, frame by frame: the frames before it (kTraceLead of them) and after it. Written by the camera's
+// thread while STATE is 1, said by the script's thread when it is 2 (glideTick), which sets it free again.
+constexpr int kTraceRows = 128, kTraceLead = 8;
+struct TraceRow {
+    uint16_t ms = 0;    // the frame's length
+    float gap = -1;     // metres the game's own picture was off the drift camera's; -1: not looked at
+    float turn = 0;     // ... and degrees
+    float step = 0;     // metres the picture went on this frame, as it left here
+    float spin = 0;     // ... and degrees it turned
+    bool put = false;   // the drift camera's frame was put in the game's place
+};
+struct Trace {
+    std::atomic<int> state{0};
+    int rows = 0, lead = 0;
+    TraceRow row[kTraceRows];
+    float way = 0, takes = 0, off = 0, goes = 0, times = 0;  // the glide (metres, seconds); the follow camera off the picture, degrees
+    bool came = false;  // it is an arrival (not only the game changing its follow camera under the drift camera)
+    int put = 0;        // frames the drift camera's frame was put in
+    int own = -1;       // the first frame after the arrival on which the game showed it by itself
+    int swap = -1;      // the first frame after it on which the game had changed its follow camera
+    int end = 0;        // 1: the game shows it by itself; 2: the time was up; 3: the drift camera let go; 4: another's
+                        // picture; 5: the frames stopped coming; 0: the record's rows were full before any of those
+};
+Trace g_trace;
+std::atomic<uint32_t> g_arrivals{0}, g_shows{0};  // for the log: how often it came in, and how often the frame was put right
+
 struct Glider {  // the game's camera thread's own (g_busy)
     glidefx::Glide glide;
     Packed was{};
-    uint32_t ms = 0;
+    uint32_t ms = 0, since = 0;
     bool live = false;
-    void stop() { glide.reset(), live = false, g_glideOn.store(false, std::memory_order_relaxed); }
+    // the drift camera's way in: the arrival last seen, and the frame is looked at since then (SHOW)
+    uint32_t arrival = 0, watch = 0, showSince = 0;
+    bool show = false, tracing = false;
+    int agree = 0;
+    Peek atShown;
+    // the picture as it left here on the frame before, and the last few frames' going (for the trace)
+    Packed outWas{};
+    Vec outForward;
+    bool outHas = false;
+    TraceRow lead[kTraceLead];
+    int leads = 0;
+    void stop() {
+        glide.reset(), live = false, show = false, outHas = false, leads = 0;
+        if (tracing) tracing = false, g_trace.end = g_trace.end ? g_trace.end : 5, g_trace.state.store(2, std::memory_order_release);
+        g_glideOn.store(false, std::memory_order_relaxed), g_glideHad.store(0, std::memory_order_relaxed);
+    }
 } g_glider;
+inline float degreesBetween(Vec a, Vec b) {
+    return std::acos(std::clamp(airfx::dot(a, b), -1.f, 1.f)) * 57.29578f;
+}
 
 // FRAME as above, after the air camera had it.
 void glideFrame(uint8_t* frame, uintptr_t from, ULONGLONG now) {
@@ -541,6 +623,72 @@ void glideFrame(uint8_t* frame, uintptr_t from, ULONGLONG now) {
     memcpy(&ms, base + kGameMs, 4), memcpy(&step, base + kGameStep, 4);
     memcpy(&game, frame, sizeof(game)), memcpy(&lens, frame + kLens, 4);
     if (!sound(game) || !std::isfinite(lens)) return k.stop();
+    const float had = lens;  // (the frame's own, as it came)
+
+    // The drift camera's way in (above). OURS: it placed a whole frame for this very frame.
+    const Drift d = drift();
+    const bool ours = d.f.whole && d.f.ms == ms;
+    bool sure = false, arrives = false, put = false;
+    TraceRow row;
+    const bool came = ours && d.arrival != k.arrival, swapped = ours && d.watch != k.watch;
+    if (came || swapped) {
+        k.arrival = d.arrival, k.watch = d.watch, k.show = true, k.showSince = ms, k.agree = 0;
+        if (came) g_arrivals.fetch_add(1, std::memory_order_relaxed);
+        int free = 0;
+        if (!k.tracing && g_trace.state.compare_exchange_strong(free, 1, std::memory_order_acquire)) {
+            Trace& t = g_trace;
+            k.tracing = true;
+            t.rows = t.lead = std::min(k.leads, kTraceLead);
+            for (int i = 0; i < t.lead; i++) t.row[i] = k.lead[(k.leads - t.lead + i) % kTraceLead];
+            t.way = t.takes = 0, t.put = 0, t.own = t.swap = -1, t.end = 0, t.off = d.f.off, t.times = d.f.times;
+            t.came = came;
+            t.goes = std::sqrt(d.f.goes[0] * d.f.goes[0] + d.f.goes[1] * d.f.goes[1] + d.f.goes[2] * d.f.goes[2]);
+        }
+        if (swapped && k.tracing && g_trace.swap < 0) g_trace.swap = g_trace.rows - g_trace.lead;
+    }
+    if (k.show) {
+        Pose mine;
+        memcpy(&mine, d.f.pose, sizeof(mine));
+        // the frame in hand: is it the gameplay director's own (and not a scene's)? Only that one is ours to change,
+        // or to glide into or out of.
+        uint64_t director = 0;
+        Pose shown;
+        memcpy(&director, base + kDirector, 8);  // (a cell of the game's own image, read when the hook went in)
+        const bool own = director >= 0x10000 &&
+                         peek(k.atShown, reinterpret_cast<uint8_t*>(director) + kDirectorFrame, &shown, sizeof(shown)) &&
+                         sound(shown) && airfx::dot(between(shown.at, game.at), between(shown.at, game.at)) < kOwnMost * kOwnMost;
+        int end = 0;
+        if (!own) {
+            end = 4;
+        } else if (!ours || !sound(mine)) {
+            end = 3, sure = true;  // the drift camera let go, or stands aside: back to the game's own picture, glided over
+        } else if (ms - k.showSince > kShowMostMs) {
+            end = 2, sure = true;
+        } else {
+            if (came) sure = arrives = true;  // the view changes on this very frame
+            const Vec gap = between(mine.at, game.at), turn = mine.forward.vec() - game.forward.vec(),
+                      tilt = mine.up.vec() - game.up.vec();
+            row.gap = std::sqrt(airfx::dot(gap, gap)), row.turn = degreesBetween(mine.forward.vec(), game.forward.vec());
+            const bool same = row.gap < kShowSame && airfx::dot(turn, turn) < kShowSameTurn * kShowSameTurn &&
+                              airfx::dot(tilt, tilt) < kShowSameTurn * kShowSameTurn;
+            if (same) {
+                if (k.tracing && g_trace.own < 0) g_trace.own = g_trace.rows - g_trace.lead;
+                if (++k.agree >= kShowAgree && ms - k.showSince > kShowLeastMs) end = 1;
+            } else {
+                k.agree = 0;
+                if (g_showOn.load(std::memory_order_relaxed)) {
+                    game = mine, put = row.put = true;
+                    if (d.f.lens >= 20 && d.f.lens <= 120) lens = d.f.lens;
+                    g_shows.fetch_add(1, std::memory_order_relaxed);
+                    if (k.tracing) g_trace.put++;
+                }
+            }
+        }
+        if (end) {
+            k.show = false;
+            if (k.tracing) g_trace.end = end;  // (the record goes on to the end of the glide, or of its rows)
+        }
+    }
 
     glidefx::In f;
     f.right = toGlide(game.right.vec()), f.forward = toGlide(game.forward.vec()), f.up = toGlide(game.up.vec());
@@ -553,10 +701,21 @@ void glideFrame(uint8_t* frame, uintptr_t from, ULONGLONG now) {
         if (float(passed) > f.dt * 1500.f + 1.5f) f.dt = float(passed) * 0.001f;
         f.step = toGlide(between(k.was, game.at));
     }
+    if (f.fresh) k.since = ms, k.outHas = false, k.leads = 0;
     k.ms = ms, k.live = true;
+    g_glideHad.store(ms - k.since, std::memory_order_relaxed);
     if (f.fresh || passed) k.was = game.at;
     f.seconds = g_glideSeconds.load(std::memory_order_relaxed);
     if (now < g_glideAllow.load(std::memory_order_relaxed)) f.allow = g_glideShape.load(std::memory_order_relaxed);
+    if (sure) {
+        // the view changes on this very frame: glided over whatever its size; coming in, in the drift camera's own
+        // time, and from the picture's going so far to the vehicle's
+        f.cut = true, f.allow = glidefx::EVEN;
+        if (arrives) {
+            f.seconds *= std::isfinite(d.f.times) ? std::clamp(d.f.times, 0.5f, 4.f) : 1.f;
+            f.known = true, f.goes = {d.f.goes[0], d.f.goes[1], d.f.goes[2]};
+        }
+    }
     // on the way into first person: where the eyes are from here, by the vehicle's place on this frame
     const Lead l = lead();
     const bool leading = l.body && now < l.until;
@@ -569,6 +728,7 @@ void glideFrame(uint8_t* frame, uintptr_t from, ULONGLONG now) {
                            car.up.vec() * l.eyes.z);
         }
     }
+    const int glides = k.glide.begun();
     const glidefx::Out o = k.glide.step(f);
     // (a long glide, the slider near its most, goes on past the two seconds the frames are looked at after he got out)
     g_glideOn.store(k.glide.on() || k.glide.leading(), std::memory_order_relaxed);
@@ -577,13 +737,37 @@ void glideFrame(uint8_t* frame, uintptr_t from, ULONGLONG now) {
     g_glideBegun.store(static_cast<uint32_t>(k.glide.begun()), std::memory_order_relaxed);
     g_glideLed.store(static_cast<uint32_t>(k.glide.led()), std::memory_order_relaxed);
     g_glideFar.store(k.glide.way(), std::memory_order_relaxed);
-    if (!o.changed) return;
     Pose out = game;
-    out.right.set(fromGlide(o.right)), out.forward.set(fromGlide(o.forward)), out.up.set(fromGlide(o.up));
-    out.at = moved(game.at, fromGlide(o.move));
-    if (!sound(out) || !std::isfinite(o.lens)) return k.stop();
+    if (o.changed) {
+        out.right.set(fromGlide(o.right)), out.forward.set(fromGlide(o.forward)), out.up.set(fromGlide(o.up));
+        out.at = moved(game.at, fromGlide(o.move));
+        if (!sound(out) || !std::isfinite(o.lens)) return k.stop();
+    }
+    // (for the record of an arrival: how the picture went on this frame as it leaves here, and the last few before)
+    if (passed || f.fresh) {
+        row.ms = static_cast<uint16_t>(std::min<uint32_t>(passed, 65535));
+        if (k.outHas) {
+            const Vec went = between(k.outWas, out.at);
+            row.step = std::sqrt(airfx::dot(went, went)), row.spin = degreesBetween(k.outForward, out.forward.vec());
+        }
+        k.outWas = out.at, k.outForward = out.forward.vec(), k.outHas = true;
+        if (k.tracing) {
+            Trace& t = g_trace;
+            if (arrives && k.glide.begun() != glides) t.way = k.glide.way(), t.takes = k.glide.takes();
+            if (t.rows < kTraceRows) t.row[t.rows++] = row;
+            if (t.rows >= kTraceRows || (!k.show && !k.glide.on() && t.rows - t.lead > kShowAgree)) {
+                k.tracing = false, k.leads = 0;
+                g_trace.state.store(2, std::memory_order_release);
+            }
+        } else {
+            k.lead[k.leads++ % kTraceLead] = row;
+            if (k.leads >= 2 * kTraceLead) k.leads -= kTraceLead;
+        }
+    }
+    if (!o.changed && !put) return;
     memcpy(frame, &out, sizeof(out));
-    if (o.lens != lens) memcpy(frame + kLens, &o.lens, 4);
+    const float lensOut = o.changed ? o.lens : lens;
+    if (lensOut != had) memcpy(frame + kLens, &lensOut, 4);
     g_glideWrote.fetch_add(1, std::memory_order_relaxed);
 }
 
@@ -1187,6 +1371,73 @@ void glideTick(ULONGLONG now) {
     saidAt = now, saidBegun = begun, saidLed = led;
 }
 
+// The record of the drift camera's last arrival (Trace), once the camera's thread has it whole: what the game's own
+// picture did under it, and how the picture went, frame by frame. Every arrival gets its line; the frames themselves
+// are said for the first kTraceSaid of a session, and once more in a while.
+constexpr int kTraceSaid = 8;
+void traceTick(ULONGLONG now) {
+    static int said;
+    static ULONGLONG framesAt;
+    if (g_trace.state.load(std::memory_order_acquire) != 2) return;
+    const Trace& t = g_trace;
+    const int after = t.rows - t.lead;
+    float furthest = 0, most = 0, jolt = 0, spin = 0, last = -1;
+    int long_ = 0, usual = 0, n = 0;
+    for (int i = t.lead; i < t.rows; i++) usual += t.row[i].ms, n++;
+    usual = n ? usual / n : 0;
+    for (int i = 0; i < t.rows; i++) {
+        const TraceRow& r = t.row[i];
+        if (i >= t.lead) {
+            furthest = std::max(furthest, r.gap), most = std::max(most, r.step), spin = std::max(spin, r.spin);
+            if (usual && r.ms > 2 * usual) long_++;
+        }
+        // (the most the picture's going changed from one frame to the next, metres a second, round the arrival)
+        const float pace = r.ms ? r.step * 1000.f / float(r.ms) : 0.f;
+        if (last >= 0 && i >= t.lead) jolt = std::max(jolt, std::fabs(pace - last));
+        last = pace;
+    }
+    static const char* const kEnds[] = {"the record was full first", "the game showed it by itself from then on",
+                                        "that was as long as it is looked at", "the drift camera let go",
+                                        "another picture came (a scene)", "the frames stopped coming"};
+    char swap[96] = "", own[96] = "on none of them did the game show the drift camera's by itself";
+    if (t.swap >= 0) snprintf(swap, sizeof(swap), " The game changed its follow camera under it on frame %d.", t.swap);
+    if (t.own >= 0) snprintf(own, sizeof(own), "the game first showed the drift camera's by itself on frame %d", t.own);
+    if (t.came)
+        log("the drift camera came in whole: the picture was %.2f m from it and glides over in %.2f s (%.1f times the "
+            "usual; the vehicle went %.1f m/s; the game's follow camera looked %.0f degrees from the picture).%s On %d "
+            "of the %d frames after, the game's own picture was not the drift camera's (%.2f m off at the most) and the "
+            "drift camera's was put in; %s; %s. The picture went %.3f m a frame at the most, its going changed by %.1f "
+            "m/s from one frame to the next at the most, it turned %.2f degrees a frame at the most; frames of %d ms, "
+            "%d over twice that",
+            double(t.way), double(t.takes), double(t.times), double(t.goes), double(t.off), swap, t.put, after,
+            double(furthest), own, kEnds[std::clamp(t.end, 0, 5)], double(most), double(jolt), double(spin), usual, long_);
+    else
+        log("the game changed its follow camera under the drift camera: on %d of the %d frames after, its picture was "
+            "not the drift camera's (%.2f m off at the most) and the drift camera's was put in; %s; %s. The picture went "
+            "%.3f m a frame at the most, its going changed by %.1f m/s from one frame to the next at the most",
+            t.put, after, double(furthest), own, kEnds[std::clamp(t.end, 0, 5)], double(most), double(jolt));
+    if (said < kTraceSaid || now - framesAt > 600000) {
+        said++, framesAt = now;
+        // (from kTraceLead frames before it came, marked |, to the record's end: 24 frames a line)
+        for (int from = 0; from < t.rows; from += 24) {
+            char off[400], went[400];
+            size_t a = 0, b = 0;
+            for (int i = from; i < std::min(t.rows, from + 24); i++) {
+                const TraceRow& r = t.row[i];
+                const char* const mark = i == t.lead ? "| " : "";
+                if (r.gap < 0) a += snprintf(off + a, sizeof(off) - a, "%s- ", mark);
+                else a += snprintf(off + a, sizeof(off) - a, "%s%.2f%s ", mark, double(r.gap), r.put ? "" : "=");
+                b += snprintf(went + b, sizeof(went) - b, "%s%.3f/%.1f ", mark, double(r.step), double(r.spin));
+                if (a > sizeof(off) - 16 || b > sizeof(went) - 24) break;
+            }
+            log("  frames %d to %d: the game's own picture off the drift camera's, metres (=: left as it came; -: not "
+                "looked at): %s", from - t.lead, std::min(t.rows, from + 24) - t.lead - 1, off);
+            log("  ... and how the picture went, metres/degrees a frame: %s", went);
+        }
+    }
+    g_trace.state.store(0, std::memory_order_release);
+}
+
 // One look at things; how long to wait for the next. The pause menu and the map hold the game's scripts, this one and the
 // mod's: after a gap the mod gets a second to speak again before the flight counts as over, or the picture would jump to
 // the game's and back each time.
@@ -1196,6 +1447,7 @@ DWORD scriptTick(ULONGLONG now) {
     if (g_flight.on && now - was > 400) g_stateAt.store(now, std::memory_order_relaxed);
     was = now;
     glideTick(now);
+    traceTick(now);
     if (g_kind.load() && now - g_stateAt.load(std::memory_order_relaxed) < 1000) {
         if (!listening) {
             listening = true;
@@ -1291,6 +1543,20 @@ void viceRoomSet(bool on, const roomfx::Said& said) {
             static_cast<unsigned>(g_airTune.kinds()));
 }
 void viceGlideLive(unsigned ms) { g_glideLive.store(GetTickCount64() + ms, std::memory_order_relaxed); }
+void viceChaseFrame(const ViceChaseFrame& f) {
+    while (g_driftLock.test_and_set(std::memory_order_acquire)) {}
+    g_drift.f = f;
+    if (f.arrives) g_drift.arrival++;
+    if (f.watch) g_drift.watch++;
+    g_driftLock.clear(std::memory_order_release);
+}
+unsigned viceGlideSeen() {
+    if (!(g_glideSeconds.load(std::memory_order_relaxed) > 0) ||
+        GetTickCount64() - g_glideSeen.load(std::memory_order_relaxed) > 150)
+        return 0;
+    return g_glideHad.load(std::memory_order_relaxed);
+}
+void viceChaseShow(bool on) { g_showOn.store(on, std::memory_order_relaxed); }
 void viceGlideAllow(int shape, unsigned ms) { glideAllow(shape, GetTickCount64(), ms); }
 bool viceGlideLead(void* vehicle) { return pInit && leadIn(static_cast<uint8_t*>(vehicle), GetTickCount64()); }
 bool viceGlideAsks(unsigned long long since) { return leadAsks(GetTickCount64(), since); }

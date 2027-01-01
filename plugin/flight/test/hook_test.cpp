@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cwchar>
 #include <string>
+#include <functional>
 #include <vector>
 
 #include "../ViceFlight.cpp"
@@ -1030,6 +1031,334 @@ int main() {
             g_logged.clear();
             g_testNow += 61000, scriptTick(g_testNow);
             CHECK(g_logged.empty(), "and nothing when there was nothing");
+        }
+        // ---- the drift camera as it comes in (ViceFlight.h): whole, on one frame, and that frame glided over here;
+        // and for a moment the finished frame is put right, where the game shows something else than that camera.
+        // His word, Dec 31, 5:06 PM, on getting into a car from the foot camera: "the foot to drift isnt smooth
+        // enought yet". The stand-in game below does what the real one may do as he sits down: it goes from its
+        // walker's camera to its vehicle's over a second, on a frame of its own making.
+        {
+            struct View {
+                double x = 0, y = 0, z = 0;
+                float yaw = 0, pitch = 0, lens = 50;
+            };
+            const auto pose = [](const View& v) {
+                Pose p{};
+                Craft::axes(p, v.yaw, v.pitch, 0);
+                p.at = Craft::pack(v.x, v.y, v.z);
+                return p;
+            };
+            const auto mix = [](const View& a, const View& b, double k) {
+                View v;
+                v.x = a.x + (b.x - a.x) * k, v.y = a.y + (b.y - a.y) * k, v.z = a.z + (b.z - a.z) * k;
+                v.yaw = a.yaw + (b.yaw - a.yaw) * float(k), v.pitch = a.pitch + (b.pitch - a.pitch) * float(k);
+                v.lens = a.lens + (b.lens - a.lens) * float(k);
+                return v;
+            };
+            const auto soft = [](double u) { return u = std::clamp(u, 0.0, 1.0), u * u * (3 - 2 * u); };
+            struct Said {
+                bool arrives = false, watch = false, whole = true;
+                float times = 2;
+                Vec goes{};
+            };
+            uint32_t ms = s.ms + 20000;
+            double carry = 0;
+            // One frame. GAME: the frame the game hands on. OURS: the drift camera's, when it placed itself for this
+            // frame, with what it says of it. SHOWN: the gameplay director's own frame (GAME's, unless a scene shows).
+            const auto frame = [&](const View& game, const View* ours, Said said = Said(), const View* shown = nullptr) {
+                carry += 1000 / 60.0;
+                const auto whole = uint32_t(carry);
+                carry -= whole, ms += whole, g_testNow += whole;
+                put(kGameMs, ms), put(kGameStep, float(1 / 60.0));
+                viceGlideLive(2000);
+                if (ours) {
+                    ViceChaseFrame c{};
+                    const Pose p = pose(*ours);
+                    memcpy(c.pose, &p, sizeof(p));
+                    c.lens = ours->lens, c.ms = ms, c.whole = said.whole, c.arrives = said.arrives, c.watch = said.watch;
+                    c.times = said.times, c.goes[0] = said.goes.x, c.goes[1] = said.goes.y, c.goes[2] = said.goes.z;
+                    viceChaseFrame(c);
+                }
+                const Pose g = pose(game), d = pose(shown ? *shown : game);
+                memcpy(g_director + kDirectorFrame, &d, sizeof(d));
+                memcpy(g_frame, &g, sizeof(g)), memcpy(g_frame + kLens, &game.lens, 4);
+                Regs r{};
+                r.rcx = reinterpret_cast<uint64_t>(g_frame);
+                go(&r, g_image + kManagerCall);
+                Pose out;
+                memcpy(&out, g_frame, sizeof(out));
+                return out;
+            };
+            const auto lensOut = [] {
+                float l;
+                return memcpy(&l, g_frame + kLens, 4), l;
+            };
+            // The car stands at (300, 80, 30), its nose along +y. The game's walker's camera is at his shoulder by the
+            // door and drifts on; its vehicle camera is 6.5 m behind the car; the drift camera 5.5 m behind and lower,
+            // and swings a little round the car as it comes.
+            const View walker{298.3, 77.6, 31.5, 0.954f, -0.15f, 50}, vehicle{300, 73.5, 31.9, 1.5708f, -0.18f, 50};
+            const auto walks = [&](double t) {  // the walker's camera goes on at 1.2 m/s, and turns a little
+                View v = walker;
+                v.x += 0.9 * t, v.y -= 0.8 * t, v.yaw += float(0.3 * t);
+                return v;
+            };
+            const auto drift = [&](double t) {  // t: seconds since it came
+                View v;
+                const double round = 0.5 * (1 + 3.95 * t) * std::exp(-3.95 * t);  // (as its swing goes: radians round the car)
+                v.x = 300 - 5.5 * std::sin(round), v.y = 80 - 5.5 * std::cos(round), v.z = 31.6;
+                v.yaw = float(1.5708 - round), v.pitch = -0.16f, v.lens = 62;  // (it looks at the car)
+                return v;
+            };
+            struct Went {
+                float most = 0, jolt = 0, turn = 0, lensJump = 0;  // metres a frame; the most that changed; degrees a frame
+                float atCome = 0, joltAtCome = 0;                   // the step on the frame it came, and how that differs from the frame before
+                int frames = 0, shows = 0;
+                bool there = false, sound_ = true;
+            };
+            // GAME(t, ours): the frame the game hands on at t seconds after the drift camera came (it is given the
+            // drift camera's frame, to show or not). Until it comes the game shows its walker's camera.
+            const auto run = [&](const std::function<View(double, const View&)>& game, double seconds = 3.5, Said first = Said(),
+                                 double swapAt = -1) {
+                Went w;
+                const uint32_t shows = g_shows.load();
+                Pose was{};
+                Vec step{};
+                float lensWas = 50;
+                for (int i = -40; i < int(seconds * 60); i++) {
+                    const double t = (i + 1) / 60.0;
+                    Pose out;
+                    if (i < 0) {
+                        out = frame(walks(t), nullptr);
+                    } else {
+                        const View ours = drift(t);
+                        Said said = first;
+                        said.arrives = i == 0, said.watch = swapAt >= 0 && std::fabs(t - swapAt) < 0.5 / 60;
+                        if (i > 0) said.times = 1;
+                        out = frame(game(t, ours), &ours, said);
+                        w.there = memcmp(&out, &(const Pose&)pose(ours), sizeof(Pose)) == 0 && lensOut() == 62;
+                    }
+                    if (i > -40) {
+                        const Vec now = between(was.at, out.at);
+                        const float change = airfx::length(now - step);
+                        if (i > -39) {
+                            if (i >= 0) w.jolt = std::max(w.jolt, change), w.most = std::max(w.most, airfx::length(now));
+                            if (i == 0) w.atCome = airfx::length(now), w.joltAtCome = change;
+                        }
+                        if (i >= 0) w.turn = std::max(w.turn, std::acos(std::clamp(airfx::dot(was.forward.vec(), out.forward.vec()), -1.f, 1.f)) * 57.29578f);
+                        if (i >= 0) w.lensJump = std::max(w.lensJump, std::fabs(lensOut() - lensWas));
+                        step = now;
+                    }
+                    was = out, lensWas = lensOut(), w.sound_ = w.sound_ && sound(out), w.frames++;
+                }
+                w.shows = int(g_shows.load() - shows);
+                // (let it rest: the next run begins fresh; and the script says what there was)
+                g_testNow += 3000, ms += 3000;
+                scriptTick(g_testNow);
+                return w;
+            };
+            const auto say = [](const char* what, const Went& w) {
+                printf("     %s: %.3f m on the frame it came (%.3f m other than the frame before), %.3f m a frame at the most, "
+                       "its step changes by %.4f m at the most, %.2f degrees a frame, the lens by %.2f a frame; %d frames put right\n",
+                       what, w.atCome, w.joltAtCome, w.most, w.jolt, w.turn, w.lensJump, w.shows);
+            };
+            Said in;
+            in.times = 2;
+
+            // (1) the game shows the drift camera from the frame it came
+            g_logged.clear();
+            const Went plain = run([](double, const View& ours) { return ours; }, 3.5, in);
+            say("the game shows the drift camera at once", plain);
+            // (the walker's camera went 1.2 m/s: 0.02 m a frame, and the picture goes on at that; a glide of 2.5 m in
+            // about a second on top never does more than 0.07 m in a frame, and changes by under a centimetre)
+            CHECK(plain.joltAtCome < 0.004f && plain.atCome > 0.012f && plain.atCome < 0.03f,
+                  "the drift camera comes in whole, 2.5 m from the picture: on that frame the picture goes on as it went (%.3f m, %.4f other than the frame before)",
+                  plain.atCome, plain.joltAtCome);
+            // (the drift camera's own swing round the car is in it: 4 m/s at the most, and off at 40 m/s/s)
+            CHECK(plain.most < 0.1f && plain.jolt < 0.012f && plain.turn < 1.2f && plain.lensJump < 0.5f && plain.sound_,
+                  "and glides over to it: never more than %.3f m in a frame, its step never changes by more than %.4f m, "
+                  "%.2f degrees a frame, the lens %.2f", plain.most, plain.jolt, plain.turn, plain.lensJump);
+            CHECK(plain.there && plain.shows == 0, "then the frame is the drift camera's own, to the last bit; nothing was put right, for nothing was wrong");
+            CHECK(has(g_logged, "the drift camera came in whole: the picture was 2.") && has(g_logged, "(2.0 times the usual") &&
+                      has(g_logged, "On 0 of the") && has(g_logged, "the game first showed the drift camera's by itself on frame 0") &&
+                      has(g_logged, "frames -8 to 15") && has(g_logged, "| 0.00= "),
+                  "the log has it, frame by frame, from eight frames before it came");
+
+            // (2) the game goes from its walker's camera to its vehicle's over a second, on a frame of its own, and
+            // shows the drift camera only when that is done (it would hop to it then)
+            const auto blends = [&](double t, const View& ours) { return t < 1 ? mix(walks(t), vehicle, soft(t)) : ours; };
+            viceChaseShow(false);
+            const Went bare = run(blends, 3.5, in);
+            viceChaseShow(true);
+            g_logged.clear();
+            const Went put_ = run(blends, 3.5, in);
+            say("the game blends its own cameras for a second, the frame left as it comes", bare);
+            say("the same, the frame put right", put_);
+            CHECK(bare.jolt > 0.05f, "(left as it comes, that shows: the picture's step changes by %.3f m in a frame)", bare.jolt);
+            CHECK(put_.shows >= 58 && put_.shows <= 61 && put_.jolt < 0.012f && put_.most < 0.1f && put_.joltAtCome < 0.004f &&
+                      put_.there && put_.sound_,
+                  "put right on the %d frames the game showed its own: the same glide as with nothing wrong (%.4f m, %.3f m a frame)",
+                  put_.shows, put_.jolt, put_.most);
+            CHECK(std::fabs(put_.most - plain.most) < 0.002f && std::fabs(put_.jolt - plain.jolt) < 0.001f, "to the millimetre the same");
+            CHECK(has(g_logged, "On 59 of the") && has(g_logged, "and the drift camera's was put in; the game first showed the drift camera's by itself on frame 59") &&
+                      has(g_logged, "| 2.5") && has(g_logged, "the game showed it by itself from then on"),
+                  "and the log says what the game did there");
+
+            // (3) the game shows the drift camera at first, then changes its follow camera 0.3 s later and goes over
+            // from the old one's own frame to the new one's in a second (the old one isn't the drift camera's any more)
+            const auto swaps = [&](double t, const View& ours) {
+                return t < 0.3 || t >= 1.3 ? ours : mix(walks(t), ours, soft(t - 0.3));
+            };
+            viceChaseShow(false);
+            const Went bare2 = run(swaps, 3.5, in, 0.3);
+            viceChaseShow(true);
+            g_logged.clear();
+            const Went put2 = run(swaps, 3.5, in, 0.3);
+            say("the game changes its follow camera 0.3 s in, the frame left as it comes", bare2);
+            say("the same, the frame put right", put2);
+            CHECK(bare2.jolt > 0.3f, "(left as it comes: back to the walker's camera in one frame, %.2f m)", bare2.jolt);
+            CHECK(put2.shows >= 55 && std::fabs(put2.jolt - plain.jolt) < 0.001f && std::fabs(put2.most - plain.most) < 0.002f && put2.there,
+                  "put right: the same glide again (%d frames put right)", put2.shows);
+            CHECK(has(g_logged, "The game changed its follow camera under it on frame 17."), "the log says when the game changed its camera");
+
+            // (4) the same change of follow camera long after it came (no glide under way, the frame no longer looked at)
+            {
+                View ours = drift(9);
+                for (int i = 0; i < 300; i++) frame(ours, &ours);
+                const uint32_t shows = g_shows.load();
+                float worst = 0;
+                Pose was = frame(ours, &ours);
+                g_logged.clear();
+                for (int i = 0; i < 120; i++) {
+                    Said said;
+                    said.watch = i == 0, said.times = 1;
+                    const View game = i < 60 ? mix(walks(1), ours, soft(i / 60.0)) : ours;
+                    const Pose out = frame(game, &ours, said);
+                    worst = std::max(worst, airfx::length(between(was.at, out.at)));
+                    was = out;
+                }
+                CHECK(worst < 0.0025f && g_shows.load() - shows >= 55, "the game changes its follow camera while he drives: the frame is put right, the picture doesn't move (%.4f m)", worst);
+                for (int i = 0; i < 120; i++) frame(ours, &ours);
+                g_testNow += 100, scriptTick(g_testNow);
+                CHECK(has(g_logged, "the game changed its follow camera under the drift camera: on 60 of the") &&
+                          has(g_logged, "by itself on frame 60") && has(g_logged, "The picture went 0.000 m a frame at the most"),
+                      "and the log says so");
+            }
+
+            // (4b) the third of a second before it comes: as he sits down the game goes from its walker's camera to
+            // its vehicle's, and the drift camera isn't up yet. Here that is a hop of half a metre, a fifth of a second
+            // before the drift camera comes. The script has said by then that he uses a vehicle (ViceUnleashed.cpp,
+            // usesTick): the hop is glided over, and the drift camera comes in on top of that glide.
+            {
+                const auto hop = [&](bool told, bool& there) {
+                    float jolt = 0;
+                    Pose was{};
+                    Vec step{};
+                    there = false;
+                    for (int i = -40; i < 240; i++) {
+                        const double t = (i + 1) / 60.0;
+                        if (told && i == -15) viceGlideAllow(VICE_GLIDE_EVEN, 1200);
+                        Pose out;
+                        if (i < 0) {
+                            View v = walks(t);
+                            if (i >= -12) v.x -= 0.3, v.y -= 0.3, v.z += 0.15;
+                            out = frame(v, nullptr);
+                        } else {
+                            const View ours = drift(t);
+                            Said said = in;
+                            said.arrives = i == 0;
+                            if (i > 0) said.times = 1;
+                            out = frame(ours, &ours, said);
+                            there = memcmp(&out, &(const Pose&)pose(ours), sizeof(Pose)) == 0;
+                        }
+                        const Vec now = between(was.at, out.at);
+                        if (i > -39) jolt = std::max(jolt, airfx::length(now - step));
+                        step = now, was = out;
+                    }
+                    g_testNow += 3000, ms += 3000;
+                    scriptTick(g_testNow);
+                    return jolt;
+                };
+                bool there = false, thereTold = false;
+                const float bare3 = hop(false, there), told = hop(true, thereTold);
+                printf("     the game's camera hops 0.45 m a fifth of a second before the drift camera comes: the picture's step "
+                       "changes by %.3f m left as it is, by %.4f m with the script's word that he uses a vehicle\n", bare3, told);
+                CHECK(bare3 > 0.4f && there, "(left as it is, the hop shows: %.2f m in one frame)", bare3);
+                CHECK(told < 0.012f && thereTold, "with the script's word that he uses a vehicle it is glided over, and the drift camera "
+                      "comes in on top of that glide: the picture's step never changes by more than %.4f m", told);
+            }
+
+            // (5) what isn't touched
+            {
+                // a scene: the frame handed on isn't the gameplay director's
+                const View ours = drift(9), scene{320, 90, 40, 1, 0, 40};
+                Said said;
+                said.arrives = true;
+                for (int i = 0; i < 30; i++) frame(walks(0), nullptr);
+                const uint32_t shows = g_shows.load();
+                Pose out = frame(scene, &ours, said, &ours);
+                const Pose sceneP = pose(scene);
+                for (int i = 0; i < 20; i++) out = frame(scene, &ours, Said(), &ours);
+                CHECK(g_shows.load() == shows && memcmp(&out, &sceneP, sizeof(Pose)) == 0, "a scene shows while the drift camera comes: its frames are left alone");
+                // a frame the drift camera didn't place (its word is a frame old)
+                for (int i = 0; i < 30; i++) frame(walks(0), nullptr);
+                frame(walks(0), &ours, said);
+                const uint32_t before = g_shows.load();
+                out = frame(walks(0), nullptr);
+                CHECK(g_shows.load() == before, "the drift camera didn't place this frame: nothing is put in its place");
+            }
+            // (6) the drift camera lets go while the frame is put right (he is out again at once): back to the game's, glided over
+            {
+                for (int i = 0; i < 60; i++) frame(walks(0), nullptr);
+                Said said;
+                said.arrives = true;
+                View ours = drift(0);
+                frame(walks(0), &ours, said);
+                for (int i = 1; i < 20; i++) ours = drift(i / 60.0), frame(walks(0), &ours);
+                const uint32_t begun = g_glideBegun.load();
+                Pose was;
+                memcpy(&was, g_frame, sizeof(was));
+                float worst = 0;
+                bool home = false;
+                for (int i = 0; i < 200; i++) {
+                    const Pose out = frame(walks(0), nullptr);
+                    worst = std::max(worst, airfx::length(between(was.at, out.at)));
+                    was = out;
+                    const Pose own = pose(walks(0));
+                    home = memcmp(&out, &own, sizeof(Pose)) == 0;
+                }
+                CHECK(g_glideBegun.load() == begun + 1 && worst < 0.16f && home,
+                      "the drift camera lets go a third of a second after it came: back to the game's picture in a glide (%.3f m a frame at the most)", worst);
+            }
+            // (7) what a frame costs while the finished frame is looked at
+            {
+                const View ours = drift(9);
+                Said said;
+                said.arrives = true;
+                for (int i = 0; i < 30; i++) frame(walks(0), nullptr);
+                frame(ours, &ours, said);
+                Regs r{};
+                r.rcx = reinterpret_cast<uint64_t>(g_frame);
+                const Pose g = pose(ours);
+                ViceChaseFrame c{};
+                memcpy(c.pose, &g, sizeof(g));
+                c.lens = 62, c.whole = true;
+                const int kN = 20000;
+                double best = 1e9;
+                for (int n = 0; n < 5; n++) {
+                    const int64_t t0 = perfNow();
+                    for (int i = 0; i < kN; i++) {
+                        put(kGameMs, ms += 16), c.ms = ms, viceChaseFrame(c);
+                        memcpy(g_frame, &g, sizeof(Pose)), memcpy(g_frame + kLens, &ours.lens, 4);
+                        g_glider.showSince = ms;  // (looked at all the while)
+                        go(&r, g_image + kManagerCall);
+                    }
+                    best = std::min(best, double(perfNow() - t0) / 10 / kN);
+                }
+                printf("     a frame while the finished frame is looked at after the drift camera came: %.3f us (this machine, Linux)\n", best);
+                CHECK(best < 1.5, "under a microsecond and a half");
+                for (int i = 0; i < 200; i++) frame(ours, &ours);
+                g_testNow += 100, scriptTick(g_testNow);
+            }
         }
         viceGlideSet(0);
         CHECK(has(g_logged, "the glide between views is off"), "switched off again: said in the log");

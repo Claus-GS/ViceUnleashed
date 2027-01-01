@@ -3816,10 +3816,14 @@ end
 -- changed by starting the game again. These can be changed while it runs: the file is read again when it is saved.
 -- The same for the drift camera as it comes in (cam_arrive_tune; claus, Dec 31, on getting into a car from the foot
 -- camera: "twitchy and very aggressive"): it begins looking the way the game's own view looks and swings round the
--- car from there, and how long that takes is the plugin's first guess. By the plugin's names for the two numbers.
+-- car from there, and how long that takes is the plugin's first guess. Since his next word on it the same day ("the
+-- foot to drift isnt smooth enought yet") the drift camera comes in whole and the picture glides over to it in one
+-- move, as it does getting out, which he calls very smooth: times is how many of Smooth switching's lengths that
+-- glide takes as he gets in, and show = 0 leaves the game's own picture as it comes meanwhile (the plugin puts the
+-- drift camera's in where the game blends its own cameras under it). By the plugin's names for the numbers.
 HAND.SMOOTH = {EVERY = 2000,
   TUNE = {"skin", "clear", "thin", "lead", "askin", "athin", "alead", "tin", "tout", "thold", "kinds"},
-  ARRIVE = {{"base", "arrive"}, {"turn", "aturn"}}}
+  ARRIVE = {{"base", "arrive"}, {"turn", "aturn"}, {"times", "atimes"}, {"show", "ashow"}}}
 function HAND.smoothTick(now)
   local M_ = HAND.SMOOTH
   local s = cfg.mod_on and tonumber(cfg.cam_smooth) or 0

@@ -35,12 +35,15 @@ struct Run {
     float lens = 0;
     bool changed = false;
     float seconds = kSeconds;
-    // EYES: first person is about to be asked for, and that is where its camera will be
-    void frame(const Cam& c, float dt, int allow, const Vec* eyes = nullptr) {
+    // EYES: first person is about to be asked for, and that is where its camera will be. SURE: the plugin knows that
+    // the view changes on this very frame.
+    // GOES: ... and how the camera it changes to goes, metres a second.
+    void frame(const Cam& c, float dt, int allow, const Vec* eyes = nullptr, bool sure = false, const Vec* goes = nullptr) {
         In f;
         f.right = c.right(), f.forward = c.forward(), f.up = c.up(), f.lens = c.lens;
         f.fresh = first, f.dt = first ? 0 : dt, f.step = first ? Vec{} : c.at - was.at;
-        f.allow = allow, f.seconds = seconds;
+        f.allow = allow, f.seconds = seconds, f.cut = sure;
+        if (goes) f.known = true, f.goes = *goes;
         if (eyes) f.lead = true, f.to = *eyes - c.at;
         const Out o = g.step(f);
         out = c.at + o.move, right = o.right, forward = o.forward, up = o.up, lens = o.lens, changed = o.changed;
@@ -71,6 +74,57 @@ int main() {
             touched = touched || r.changed;
         }
         CHECK(!touched && r.g.begun() == 0, "nothing asked for: every frame goes out as it came");
+    }
+
+    // ---- a big turn takes its time (kTurnPace): no faster than 150 degrees a second on average. His word, Dec 31:
+    // "every single aspect of every camera needs to be smooth"
+    {
+        const auto turn = [&](float round, int shape, float& took, float& fastest, float& placeTook) {
+            Run r;
+            Cam a, b;
+            b.at = {0.6f, 0.3f, 0}, b.yaw = round;
+            for (int i = 0; i < 30; i++) r.frame(a, dt, NONE);
+            r.frame(b, dt, shape);
+            Vec was = r.forward;
+            int frames = 1;
+            fastest = 0, placeTook = 0;
+            bool closer = true;
+            float left = degrees(r.forward, b.forward());
+            while (r.changed && frames < 600) {
+                r.frame(b, dt, NONE);
+                frames++;
+                fastest = std::max(fastest, degrees(was, r.forward) / dt);
+                const float now = degrees(r.forward, b.forward());
+                closer = closer && now <= left + 0.01f && r.sound();
+                if (!placeTook && length(r.out - b.at) < 1e-4f) placeTook = frames * dt;
+                left = now, was = r.forward;
+            }
+            took = frames * dt;
+            return closer && !r.changed;
+        };
+        const float usual = kSeconds * (0.75f + 0.67f / 12);
+        float took, fastest, place;
+        bool fine = turn(0.7f, EVEN, took, fastest, place);  // 40 degrees
+        CHECK(fine && std::fabs(took - usual) < 2.5f * dt && fastest < 1.5f * 40 / usual * 1.05f,
+              "a view 40 degrees round: as it was, %.2f s, %.0f degrees a second at the most", double(took), double(fastest));
+        fine = turn(1.75f, EVEN, took, fastest, place);      // 100 degrees
+        CHECK(fine && std::fabs(took - 1.75f / kTurnPace) < 2.5f * dt && fastest < 1.5f * kTurnPace * 57.3f * 1.05f && fastest > 180,
+              "a view 100 degrees round: the turn takes %.2f s (%.2f as it was), %.0f degrees a second at the most (%.0f as it was)",
+              double(took), double(usual), double(fastest), double(1.5f * 100 / usual));
+        CHECK(std::fabs(place - usual) < 2.5f * dt, "... and its place is there in %.2f s, as it was", double(place));
+        float out;
+        fine = turn(1.75f, LEAVE, took, out, place);          // out of first person: off at once
+        CHECK(fine && std::fabs(took - 1.75f / kTurnPace) < 2.5f * dt && out < 3 * kTurnPace * 57.3f * 1.05f,
+              "the same out of first person, where it sets off at once: %.0f degrees a second at the most (%.0f as it was)",
+              double(out), double(3 * 100 / usual));
+        // (and with smooth switching at 0 there is no glide at all, as before)
+        Run r;
+        r.seconds = 0;
+        Cam a, b;
+        b.at = {0.6f, 0.3f, 0}, b.yaw = 1.75f;
+        for (int i = 0; i < 30; i++) r.frame(a, dt, NONE);
+        r.frame(b, dt, EVEN);
+        CHECK(!r.changed, "smooth switching at 0: a cut, whatever the turn");
     }
 
     // ---- a cut the mod asked for, between two cameras that stand still
@@ -198,6 +252,212 @@ int main() {
               double(length(r.out - was)));
         while (r.changed) r.frame(c, dt, NONE);
         CHECK(length(r.out - c.at) == 0, "and ends at the last camera");
+    }
+
+    // ---- a change in the middle of a glide goes on at the speed the picture has: no stop, and no start anew
+    {
+        Run r;
+        Cam a, b, c;
+        b.at = {2, 1, 0.5f}, c.at = {6, 1, -0.2f};
+        for (int i = 0; i < 30; i++) r.frame(a, dt, NONE);
+        r.frame(b, dt, EVEN);
+        Vec was = r.out;
+        float before = 0;
+        for (int i = 0; i < 8; i++) r.frame(b, dt, EVEN), before = length(r.out - was), was = r.out;
+        r.frame(c, dt, EVEN);
+        const float on = length(r.out - was);
+        was = r.out;
+        r.frame(c, dt, NONE);
+        const float after = length(r.out - was);
+        CHECK(r.g.begun() == 2 && before > 0.05f && std::fabs(on - before) < 0.25f * before && after > 0.9f * on,
+              "a change in the middle of a glide: %.3f m a frame before it, %.3f on it, %.3f after", double(before),
+              double(on), double(after));
+        // ... and from there to the end no frame's step differs from the one before by more than a little
+        float jolt = 0, last = after;
+        was = r.out;
+        while (r.changed) {
+            r.frame(c, dt, NONE);
+            const float step = length(r.out - was);
+            jolt = std::max(jolt, std::fabs(step - last)), last = step, was = r.out;
+        }
+        CHECK(jolt < 0.03f && length(r.out - c.at) == 0, "and on to the last camera with no jolt (%.4f m a frame at the most)",
+              double(jolt));
+    }
+    // (a short way come to at speed takes less time, and still starts no faster than the picture went)
+    {
+        Run r;
+        Cam a, b, c;
+        b.at = {8, 0, 0}, c.at = {8.3f, 0.2f, 0};
+        for (int i = 0; i < 30; i++) r.frame(a, dt, NONE);
+        r.frame(b, dt, EVEN);
+        Vec was = r.out;
+        float before = 0;
+        for (int i = 0; i < 14; i++) r.frame(b, dt, EVEN), before = length(r.out - was), was = r.out;
+        r.frame(c, dt, EVEN);
+        const float on = length(r.out - was);
+        CHECK(r.g.begun() == 2 && on < 1.1f * before && on > 0.5f * before,
+              "to a camera close by, at speed: %.3f m a frame before, %.3f on the change", double(before), double(on));
+        int frames = 0;
+        float most = 0;
+        was = r.out;
+        while (r.changed && frames < 600) r.frame(c, dt, NONE), most = std::max(most, length(r.out - was)), was = r.out, frames++;
+        CHECK(most < 1.1f * before && length(r.out - c.at) == 0, "it never goes faster than it came (%.3f m a frame), and is there after %d frames",
+              double(most), frames);
+    }
+    // (the turn goes on likewise, where it is about the same axis)
+    {
+        Run r;
+        Cam a, b, c;
+        b.at = {3, 0, 0}, b.yaw = 0.8f, c.at = {5, 1, 0}, c.yaw = 1.5f;
+        for (int i = 0; i < 30; i++) r.frame(a, dt, NONE);
+        r.frame(b, dt, EVEN);
+        Vec was = r.forward;
+        float before = 0;
+        for (int i = 0; i < 8; i++) r.frame(b, dt, EVEN), before = degrees(r.forward, was), was = r.forward;
+        r.frame(c, dt, EVEN);
+        const float on = degrees(r.forward, was);
+        was = r.forward;
+        r.frame(c, dt, NONE);
+        const float after = degrees(r.forward, was);
+        CHECK(r.g.begun() == 2 && before > 0.5f && std::fabs(on - before) < 0.3f * before && after > 0.85f * on && r.sound(),
+              "its turn too: %.2f degrees a frame before the change, %.2f on it, %.2f after", double(before), double(on),
+              double(after));
+    }
+
+    // ---- the plugin knows the frame the view changes on: glided over whatever its size
+    {
+        Run r;
+        Cam a, b;
+        b.at = {0.08f, 0.05f, 0.03f};  // a hand's breadth: under what a cut is told by
+        for (int i = 0; i < 30; i++) r.frame(a, dt, NONE);
+        r.frame(b, dt, EVEN);
+        CHECK(!r.changed && r.g.begun() == 0, "a change of 10 cm that only may come isn't taken for one");
+        Run q;
+        for (int i = 0; i < 30; i++) q.frame(a, dt, NONE);
+        q.frame(b, dt, EVEN, nullptr, true);
+        CHECK(q.changed && q.g.begun() == 1 && length(q.out - a.at) < 0.005f,
+              "one the plugin is sure of is glided over: %.4f m on its frame", double(length(q.out - a.at)));
+        while (q.changed) q.frame(b, dt, NONE);
+        CHECK(length(q.out - b.at) == 0, "and ends at the new camera");
+        // nothing changed after all: nothing is done
+        Run n;
+        for (int i = 0; i < 30; i++) n.frame(a, dt, NONE);
+        n.frame(a, dt, EVEN, nullptr, true);
+        CHECK(!n.changed && n.g.begun() == 0, "sure of a change that isn't one: the frame goes out as it came");
+        // not allowed: the plugin's word alone glides nothing
+        Run u;
+        for (int i = 0; i < 30; i++) u.frame(a, dt, NONE);
+        u.frame(b, dt, NONE, nullptr, true);
+        CHECK(!u.changed && u.g.begun() == 0, "and without the mod's leave nothing is glided");
+    }
+
+    // ---- the picture's own going is carried over a change, where the plugin says how the new camera goes
+    {
+        // a camera that wanders at 3 m/s, and a change to one that stands, 3 m off to the side and up; beside it the
+        // same change from a camera that stood (PLAIN): what the glide alone does
+        Run r, plain;
+        Cam a, a0, b;
+        const Vec v{2.4f, 1.8f, 0}, still{};
+        for (int i = 0; i < 40; i++) a.at = a.at + v * dt, r.frame(a, dt, NONE), plain.frame(a0, dt, NONE);
+        b.at = a.at + Vec{-1, 2.5f, 1.2f}, b.yaw = 0.3f;
+        Cam b0 = b;
+        b0.at = a0.at + Vec{-1, 2.5f, 1.2f};
+        Vec was = r.out, was0 = plain.out;
+        const float before = length(v) * dt;
+        r.frame(b, dt, EVEN, nullptr, true, &still), plain.frame(b0, dt, EVEN, nullptr, true, &still);
+        // (the glide's own share of the frame is in both: what is left is the going carried on)
+        const Vec on = (r.out - was) - (plain.out - was0);
+        was = r.out, was0 = plain.out;
+        r.frame(b, dt, NONE), plain.frame(b0, dt, NONE);
+        const Vec after = (r.out - was) - (plain.out - was0);
+        // (it comes to nothing over the glide's time, at first by 4 times itself over that time: a tenth less on the
+        // change's own frame, a fifth on the next)
+        CHECK(r.g.begun() == 1 && length(on - v * dt) < 0.1f * before && length(after - v * dt) < 0.25f * before &&
+                  length(after) < length(on),
+              "the picture went %.3f m a frame; over what the glide alone does it goes %.3f on the change and %.3f on "
+              "the next, the same way", double(before), double(length(on)), double(length(after)));
+        float jolt = 0, jolt0 = 0;
+        Vec last = r.out - was, last0 = plain.out - was0;
+        was = r.out, was0 = plain.out;
+        int frames = 0;
+        while (r.changed && frames < 600) {
+            r.frame(b, dt, NONE), plain.frame(b0, dt, NONE);
+            const Vec step = r.out - was, step0 = plain.out - was0;
+            jolt = std::max(jolt, length(step - last)), jolt0 = std::max(jolt0, length(step0 - last0));
+            last = step, last0 = step0, was = r.out, was0 = plain.out, frames++;
+        }
+        CHECK(jolt < 1.25f * jolt0 + 0.002f && length(r.out - b.at) == 0 && frames > 20,
+              "and bends over to the new camera: %.4f m a frame is the most its step changes (%.4f for the glide alone), "
+              "there after %d frames", double(jolt), double(jolt0), frames);
+        // without that word it goes on as the new camera does, as it did
+        Run q;
+        Cam c;
+        for (int i = 0; i < 40; i++) c.at = c.at + v * dt, q.frame(c, dt, NONE);
+        was = q.out;
+        q.frame(b, dt, EVEN);
+        was = q.out;
+        q.frame(b, dt, NONE);
+        CHECK(length(q.out - was) < 0.05f && q.g.begun() == 1,
+              "with no word how the new camera goes the picture goes as that camera does, plus the glide (%.4f m)",
+              double(length(q.out - was)));
+    }
+    // (a new camera that goes its own way: the picture's going is the same before and after)
+    {
+        Run r, plain;
+        Cam a, a0, b;
+        const Vec v{0, 4, 0}, w{-1.5f, 0, 0.5f}, still{};
+        for (int i = 0; i < 40; i++) a.at = a.at + v * dt, r.frame(a, dt, NONE), plain.frame(a0, dt, NONE);
+        b.at = a.at + Vec{2, -3, 1};
+        Cam b0;
+        b0.at = a0.at + Vec{2, -3, 1};
+        Vec was = r.out, was0 = plain.out;
+        r.frame(b, dt, EVEN, nullptr, true, &w), plain.frame(b0, dt, EVEN, nullptr, true, &still);
+        const Vec on = (r.out - was) - (plain.out - was0);
+        was = r.out, was0 = plain.out;
+        b.at = b.at + w * dt;
+        r.frame(b, dt, NONE), plain.frame(b0, dt, NONE);
+        const Vec after = (r.out - was) - (plain.out - was0);
+        CHECK(length(on - v * dt) < 0.1f * length(v) * dt && length(after - v * dt) < 0.25f * length(v) * dt,
+              "to a camera that goes its own way: over the glide's own, %.3f m a frame on the change, %.3f on the next "
+              "(it went %.3f)", double(length(on)), double(length(after)), double(length(v) * dt));
+        while (r.changed) b.at = b.at + w * dt, r.frame(b, dt, NONE);
+        CHECK(length(r.out - b.at) == 0, "and ends on it");
+    }
+    // (the old camera's going is a guess: a wild one carries no more than kCarryMost)
+    {
+        Run r;
+        Cam a, b;
+        const Vec v{0, 60, 0}, still{};
+        for (int i = 0; i < 40; i++) a.at = a.at + v * dt, r.frame(a, dt, NONE);
+        b.at = a.at + Vec{3, 0, 0};
+        Vec was = r.out;
+        r.frame(b, dt, EVEN, nullptr, true, &still);
+        was = r.out;
+        r.frame(b, dt, NONE);
+        CHECK(length(r.out - was) < (kCarryMost + 0.5f) * dt, "a camera at 60 m/s to one that stands: %.3f m a frame carried on",
+              double(length(r.out - was)));
+        float furthest = 0;
+        while (r.changed) r.frame(b, dt, NONE), furthest = std::max(furthest, length(r.out - b.at));
+        CHECK(furthest < 3.6f, "and the picture is never further than %.2f m from the new camera (3 m as it began)", double(furthest));
+    }
+    // (a hop nobody asked for isn't taken for the camera's going)
+    {
+        Run r;
+        Cam a, b;
+        const Vec v{5, 0, 0}, still{};
+        for (int i = 0; i < 40; i++) a.at = a.at + v * dt, r.frame(a, dt, NONE);
+        a.at = a.at + v * dt + Vec{0, 0.5f, 0};
+        r.frame(a, dt, NONE);
+        CHECK(!r.changed, "a hop of half a metre that nobody asked for goes into the picture as it is");
+        for (int i = 0; i < 3; i++) a.at = a.at + v * dt, r.frame(a, dt, NONE);
+        b.at = a.at + Vec{0, 3, 1};
+        Vec was = r.out;
+        r.frame(b, dt, EVEN, nullptr, true, &still);
+        const Vec on = r.out - was;
+        // (the glide's own share of that frame goes towards the new camera, which is across and up from here)
+        CHECK(std::fabs(on.x - v.x * dt) < 0.1f * v.x * dt && std::fabs(on.y) < 0.03f,
+              "and a change of view a moment later goes on as the camera really went (%.3f m along, %.3f across)",
+              double(on.x), double(on.y));
     }
 
     // ---- a cut that isn't ours, in the middle of a glide

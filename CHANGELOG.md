@@ -53,12 +53,22 @@
   round and aiming are yours as before. Every number of it can be changed while the game runs: `bike_neck_tune` in
   `config.lua` (`level = 0` is a horizon that never tilts, `rider = 0` the game's own view). As you leave the view the
   log says how far each part of it went and how evenly the picture turned.
-- **Getting into a car, the drift camera comes in softly.** It came in a moment after you sat down and turned to
-  behind the car in a third of a second, or in a single frame when you got in facing the car's front. Now it begins
-  looking the way the picture already looks and swings round the car to its own place, as a look you hold does: from
-  the car's side in a little over a second, from its front in a second and a half. The same when you come back to it
-  from the game's own camera. With Smooth switching at 0 it is as it was. How long the swing takes can be changed while
-  the game runs: `cam_arrive_tune` in `config.lua`.
+- **Getting into a car, the drift camera comes in as softly as it leaves.** It came in a moment after you sat down and
+  turned to behind the car in a third of a second, or in a single frame when you got in facing the car's front. Now
+  it begins looking the way the picture already looks and swings round the car to its own place, as a look you hold
+  does: from the car's side in a little over a second, from its front in a second and a half. And its place: the
+  camera is up whole on one frame, and the picture glides over to it from wherever it is, at the speed it has, in
+  twice the length Smooth switching is set to. That is the move getting out has always been, the other way round. The
+  game goes from its walker's camera to its vehicle's as you sit down; whatever it shows meanwhile, the picture is
+  the drift camera's, and a cut of the game's own in the moment before the drift camera is up is glided over too. The
+  same when you come back to the drift camera from the game's own. With Smooth switching at 0 it is as it was. How
+  long the swing and the glide take can be changed while the game runs: `cam_arrive_tune` in `config.lua`. After each
+  time the log says how the picture went, frame by frame ("the drift camera came in whole").
+- **A big turn takes its time.** A change of view that looks far another way turns over at 150 degrees a second on
+  average at the most: a swing of 100 degrees takes two thirds of a second where it took a third. Smaller changes,
+  like getting out of a car, go as they did.
+- A change of view that comes while another is still gliding goes on at the speed the picture has, and the picture
+  keeps the direction it was moving in. Distance, height and aim of the drift camera glide when they change.
 - The inertia's own numbers (how far the head lags, leans, tilts, nods and dips, and how slowly the neck gives) can be
   changed while the game runs: `neck_tune` in `config.lua`. As you leave the in-car view the log says how far each
   part of the head went, how evenly the view turned next to the car's nose, and what the game's own view did.
