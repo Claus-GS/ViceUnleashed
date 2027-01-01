@@ -872,8 +872,8 @@ HAND.ORBIT = {WHEEL_MS = 150, LOOK_MS = 200, word = {}, made = {},
     "gunwait", "back", "lift", "level", "zoom"},
   BUILT = {yaw = 170, pitch = 95, gunyaw = 75, gunpitch = 45, boost = 65},
   -- (HAND.orbitSay, of the stick's way: at rest, and pushed for a look. On the way back from a look behind, and HOME_MS
-  -- more, a look of his own is a push of OVER for PUSH_MS)
-  REST = 0.12, TAKE = 0.25, OVER = 0.5, PUSH_MS = 250, HOME_MS = 250, clicks = 0}
+  -- more, a look of his own is a push of OVER for PUSH_MS. No frame counts for more than PAUSE_MS of it)
+  REST = 0.12, TAKE = 0.25, OVER = 0.5, PUSH_MS = 250, HOME_MS = 250, PAUSE_MS = 100, clicks = 0}
 function HAND.orbitOn() return C.pluginInfo ~= nil and C.pluginInfo.orbit == true end
 -- Is the weapon the player's to keep out with the drift camera up? (Not with L1 the clutch: he couldn't put it away.
 -- Nor without a pad: the mouse doesn't turn this camera.)
@@ -940,32 +940,31 @@ function HAND.orbitSay(pad, now, behind)
   local sx, sy = pad and tonumber(pad.rx) or 0, pad and tonumber(pad.ry) or 0
   local over = (sx * sx + sy * sy) ^ 0.5
   if behind or O.quickAt then
-    O.clicked, O.click, O.last, O.tilt, O.most, O.tipped = true, behind and now or O.quickAt, now, over, 0, 0
-    O.quickAt, O.pushAt = nil, nil
+    O.clicked, O.last, O.tilt, O.most, O.tipped, O.pushed = true, now, over, 0, 0, 0
+    O.back, O.quickAt = behind and 0 or now - O.quickAt, nil
     if behind then return 0, 0, 0 end
   end
-  local mode = 1
-  if O.out then
-    mode = (pad and pad.rb == true or O.fires) and 3 or 2
-    if mode == 3 and O.click and now - O.click < HAND.behindS(true) * 1000 then mode = 2 end
-  end
   if O.clicked then
-    local since = now - O.click
-    if over >= O.REST then O.most, O.tipped = math.max(O.most, over), O.tipped + now - O.last end
-    O.last, O.pushAt = now, over >= O.OVER and (O.pushAt or now) or nil
-    local pushed = O.pushAt ~= nil and now - O.pushAt >= O.PUSH_MS
-    if pushed or since >= HAND.behindS(true) * 1000 + O.HOME_MS then
+    -- (the game's pause, with a look behind under it: the view comes back only once that is over)
+    local dt = math.min(now - O.last, O.PAUSE_MS)
+    O.last, O.back = now, O.back + dt
+    if over >= O.REST then O.most, O.tipped = math.max(O.most, over), O.tipped + dt end
+    O.pushed = over >= O.OVER and O.pushed + dt or 0
+    local pushed = O.pushed >= O.PUSH_MS
+    if pushed or O.back >= HAND.behindS(true) * 1000 + O.HOME_MS then
       O.clicked = nil
       if O.most > 0 and O.clicks < 12 then
         O.clicks = O.clicks + 1
         vh.log(string.format("%s: R3 let go of with the stick %.2f over; in the %.2f s since it was tipped for " ..
-          "%.2f s, %.2f at the most: %s", TAG, O.tilt, since / 1000, O.tipped / 1000, O.most,
+          "%.2f s, %.2f at the most: %s", TAG, O.tilt, O.back / 1000, O.tipped / 1000, O.most,
           pushed and "pushed on purpose, the view is the player's from here" or "no look of the player's"))
       end
     else
       sx, sy, over = 0, 0, 0
     end
   end
+  local mode = 1
+  if O.out then mode = (pad and pad.rb == true or O.fires) and not O.clicked and 3 or 2 end
   O.looks = over >= (O.looks and O.REST or O.TAKE)
   if mode == 1 and not O.looks then sx, sy = 0, 0 end
   -- (an arrow held, or L1 held to pick a weapon: the stick is the game's. The view stays as he left it)

@@ -84,6 +84,7 @@ test("the stick isn't still as R3 is let go of: no look, and the view goes all t
     {"one that slips off it", 0.08, 0.02, function(t) return t < 0.06 and 0.08 or t < 0.22 and 0.45 or 0, 0 end},
     {"one that flicks it to its end", 0.06, 0, function(t) return 0, t > 0.05 and t < 0.25 and -1 or 0 end},
     {"one that leaves it over, and it springs back", 0.9, -0.2, function(t) return 0.9 * math.max(0, 1 - 12 * t), 0 end},
+    {"one that taps at it", 0, 0, function(t) return t < 0.6 and t % 0.16 < 0.09 and 0.7 or 0, 0 end},
     {"one that leans on it all the way", 0.3, 0.2, function() return 0.3, 0.2 end, 0.8},
   }
   for _, T in ipairs(thumbs) do
@@ -93,6 +94,17 @@ test("the stick isn't still as R3 is let go of: no look, and the view goes all t
     local at = pushes(w, T[4], T[5] or 2.5)
     if at then error(T[1] .. ": a look " .. at .. " s after he let go") end
   end
+end)
+
+test("the game paused while he looks behind, and R3 let go of under it: the view still goes all the way back", function()
+  -- (his log, 3:53 PM: two and a half minutes, and the stick 0.36 over on the first frame after)
+  local w = start({drift_cam = true})
+  fake.pad_state.rs = true
+  w.step(30, 1)
+  fake.now = fake.now + 150000
+  fake.pad_state.rs, fake.pad_state.rx = false, 0.36
+  local at = pushes(w, function(t) return t < 0.2 and 0.4 or 0, 0 end, 1.5)
+  if at then error("a look " .. at .. " s after the pause") end
 end)
 
 test("pushed well over for a moment the stick is his on the way back too, and once the view is ahead as ever", function()
