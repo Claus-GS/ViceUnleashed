@@ -894,6 +894,66 @@ int main() {
         CHECK(e.jolt < 2 && !r.changed && r.g.begun() == 1, "the new camera hops 0.8 m on its second frame: glided over with the change (%.2f m/s a frame at the most, the hop is 49)", double(e.jolt));
     }
 
+    // ---- the new camera looks elsewhere on its first frame than on its second (his log, Jan 1, 4:03 AM: the game's first
+    // person in a helicopter, 7 degrees, with the picture still 22 m off): that turn is part of the change as well. It
+    // swung the picture 2.9 m in one frame, and had it turn for seven more.
+    for (const bool told : {true, false}) {
+        Run r;
+        Even e;
+        Vec craft{0, 0, 100};
+        const float v = 17;
+        Cam a, b;
+        a.pitch = -9 / 57.3f, b.lens = 58;
+        const auto fly = [&] { craft.x += v * dt, a.at = craft + Vec{-21.9f, 0, 3}, b.at = craft + Vec{0.5f, 0, 1}; };
+        for (int i = 0; i < 30; i++) fly(), r.frame(a, dt, NONE), e.see(r, dt);
+        fly(), b.pitch = 7.4f / 57.3f, b.yaw = -3 / 57.3f, r.frame(b, dt, ARRIVE), e.see(r, dt);
+        b.pitch = b.yaw = 0;
+        for (int i = 0; i < 120; i++) fly(), r.frame(b, dt, told && i < 12 ? ARRIVE : NONE), e.see(r, dt);
+        CHECK(e.jolt < 5 && e.twist < 0.5f && !r.changed && r.g.begun() == 1 && length(r.out - b.at) == 0,
+              "the new camera looks 8 degrees elsewhere on its first frame, 22 m from the picture%s: one glide (its going changes by %.2f m/s a frame at the most, its turning by %.2f radians a second)",
+              told ? "" : " (and the mod's leave is over by then)", double(e.jolt), double(e.twist));
+    }
+    // (him looking behind is to be there at once, glide or not)
+    {
+        Run r;
+        Cam a, b;
+        a.at = {-6, 0, 1.5f};
+        for (int i = 0; i < 30; i++) r.frame(a, dt, NONE);
+        for (int i = 0; i < 12; i++) r.frame(b, dt, ARRIVE);
+        const bool gliding = r.changed;
+        b.yaw = 3.14159f;
+        r.frame(b, dt, ARRIVE);
+        CHECK(gliding && degrees(r.forward, b.forward()) < 12, "he looks behind him in the middle of it: that view is there at once (%.1f degrees off)", double(degrees(r.forward, b.forward())));
+    }
+    // (a hop back is no going: what goes the other way after it isn't taken for more of the same)
+    {
+        Run r;
+        Even e;
+        Cam a, b;
+        a.at = {-6, 0, 1.5f};
+        float car = 0;
+        const auto at = [&](float x, float z) { return Vec{car + x, 0, z}; };
+        const auto drive = [&] { car += 15 * dt, a.at = at(-6, 1.5f); };
+        for (int i = 0; i < 30; i++) drive(), r.frame(a, dt, NONE), e.see(r, dt);
+        drive(), b.at = at(-0.8f, 0), r.frame(b, dt, EVEN), e.see(r, dt);
+        for (int i = 0; i < 2; i++) drive(), b.at = at(0, 0), r.frame(b, dt, EVEN), e.see(r, dt);
+        for (int i = 0; i < 120; i++) drive(), b.at = at(-1, 0), r.frame(b, dt, i < 12 ? EVEN : NONE), e.see(r, dt);
+        CHECK(e.jolt < 4 && !r.changed && length(r.out - b.at) == 0, "0.8 m off on its first frame, and another view 1 m the other way two frames later: even all the way (%.2f m/s a frame at the most)", double(e.jolt));
+    }
+    // ---- the first frames that are looked at: how the camera goes isn't known yet, and is no change of view
+    for (const float v : {8.f, 30.f, 90.f, 115.f}) {
+        Run r;
+        Cam a;
+        bool touched = false;
+        for (int i = 0; i < 40; i++) a.at.x += v * dt, r.frame(a, dt, EVEN), touched = touched || r.changed;
+        CHECK(!touched && r.g.begun() == 0, "looked at from a start at %.0f m/s, a change announced: none seen", double(v));
+        const Vec was = r.out;
+        Cam b;
+        b.at = a.at + Vec{5 + v * dt, 0, 0};
+        r.frame(b, dt, EVEN);
+        CHECK(r.g.begun() == 1 && std::fabs(r.out.x - was.x - v * dt) < 0.1f, "and the change that comes then is, at that speed (%.3f m off)", double(std::fabs(r.out.x - was.x - v * dt)));
+    }
+
     // ---- the view turns as it changes, and the new one doesn't (or the other way round): the picture goes on turning
     for (const bool first : {true, false}) {
         Run r;

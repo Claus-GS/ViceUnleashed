@@ -1006,6 +1006,81 @@ int main() {
             c.kind = 0, c.say(), g_testNow += 1200, scriptTick(g_testNow);
         }
 
+        // ---- the game's own camera while flying, and then first person. His log, Jan 1, 4:03 AM: two seconds after the air
+        // camera was switched off at the most it came up whole for the three frames before first person was there (5.6 m
+        // back in one frame), and then the game's first person looked 7 degrees elsewhere on its first frame than on its
+        // second, which swung the picture 2.9 m in one frame and had it turn for seven more.
+        {
+            const auto mode_ = [](int32_t m) { memcpy(g_view + kViewMode, &m, 4); };
+            const auto asked = [] { int32_t r; memcpy(&r, g_view + kViewRequest, 4); return r; };
+            ULONGLONG next = 0;
+            double v = 17, fps = 47;
+            Pose was{}, is{};
+            Vec goes{}, turns{};
+            float jolt = 0, twist = 0;
+            // One frame, and the script whenever its own wait is over; how evenly the picture goes
+            const auto run = [&] {
+                g_headAt[0] = float(c.x + 0.5), g_headAt[1] = float(c.y), g_headAt[2] = float(c.z + 0.8), g_headThere = true;
+                c.frame(v, 0, 1 / fps);
+                if (g_testNow >= next) next = g_testNow + scriptTick(g_testNow);
+                memcpy(&is, g_frame, sizeof(is));
+                const Vec to = between(was.at, is.at) * float(fps), by = turning(was, is, float(1 / fps));
+                jolt = std::max(jolt, airfx::length(to - goes)), twist = std::max(twist, airfx::length(by - turns));
+                was = is, goes = to, turns = by;
+            };
+            const auto fly = [&](double seconds) { for (int i = 0; i < int(seconds * fps); i++) run(); };
+            const auto level = [&] { jolt = twist = 0; };
+            g_fed = false, g_flies = true;
+            const float seconds = g_glideSeconds.load();
+            viceGlideSet(0.55f);
+            struct Case { double v, fps, away; int late; } const cases[] = {{17, 47, 0.9, 3}, {17, 47, 5, 3}, {60, 47, 3, 1}, {40, 60, 1.5, 4}, {17, 30, 5, 2}};
+            for (const Case& t : cases) {
+                v = t.v, fps = t.fps;
+                mode_(0), c.camDist = 17, c.camPitch = -4 * kDeg, c.kind = 1, c.extra.clear(), c.ms = s.ms = std::max(c.ms, s.ms) + 5000, c.say();
+                fly(4);
+                CHECK(g_flight.on && g_share.load() > 0.95f && !c.untouched(), "(flying at %.0f m/s, the air camera up)", v);
+                c.kind = 0;
+                fly(t.away);
+                CHECK(!g_flight.on && c.untouched(), "the game's own camera for %.1f s", t.away);
+                const uint32_t led = g_glideLed.load(), begun = g_glideBegun.load();
+                level(), c.kind = 1, c.extra = ",\"first\":1";
+                int n = 0;
+                while (asked() != 2 && n++ < 60) run();
+                const float gone = airfx::length(between(c.game.at, is.at));
+                for (int i = 0; i < t.late; i++) run();
+                CHECK(n < 50 && gone > 5 && g_tally.by[PLACED].load() == 0 && g_tally.by[FIRST_PERSON].load() > 5,
+                      "first person: the picture sets off from the game's own camera (%.1f m in as the game is asked), and the air camera stays away", double(gone));
+                mode_(2), c.camDist = -0.5f, c.camPitch = 4 * kDeg, c.camYaw = 2 * kDeg;
+                run(), c.camPitch = -4 * kDeg, c.camYaw = 0;
+                fly(1.2);
+                // (a way off and in gently changes its pace by no more than this a frame)
+                const float T = glidefx::leadTime(0.55f, 17), even = 6 * 17 / (T * T) / float(fps);
+                CHECK(g_glideLed.load() == led + 1 && g_glideBegun.load() == begun + 1 && jolt < even && twist < 0.5f && c.untouched(),
+                      "and is at his eyes in one even move: its going changed by %.1f m/s a frame at the most (%.1f), its turning by %.2f radians a second",
+                      double(jolt), double(even), double(twist));
+                mode_(0), c.camDist = 17, c.extra.clear(), c.kind = 0;
+                fly(2);
+            }
+            // (first person that never comes: the air camera comes up after all)
+            v = 17, fps = 47, c.kind = 1, c.extra = ",\"first\":1", level();
+            fly(1.2);
+            const uint32_t early = g_tally.by[PLACED].load();
+            fly(2);
+            CHECK(early == 0 && g_share.load() > 0.95f && jolt < 12, "first person never comes: the picture goes back out, and the air camera comes up after a second and a half");
+            // (switched off and on again within two seconds: it comes up as it does on any flight)
+            c.extra.clear(), c.kind = 0;
+            fly(1);
+            c.kind = 1, level();
+            for (int i = 0; i < 20 && !g_flight.on; i++) run();
+            run(), run();
+            const float share = g_share.load();
+            fly(2);
+            CHECK(share < 0.1f && g_share.load() > 0.95f && jolt < 2, "the air camera switched off and on again within a second: it eases in from the game's own picture (%.1f m/s a frame at the most)", double(jolt));
+            viceGlideSet(seconds);
+            c.kind = 0, c.say(), g_testNow += 1200, scriptTick(g_testNow);
+            c.camDist = 10, s.ms = std::max(c.ms, s.ms) + 100;
+        }
+
         // ---- what it costs
         {
             const int kN = 40000, kGoes = 5;

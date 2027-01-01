@@ -98,6 +98,11 @@
   changes in a row, and between two views from opposite sides it goes round the car. On the way out of the in-car view
   the turned head, the hood's place and a bike's level horizon stay until the game itself has left first person. A
   change that wasn't even is in the log from now on, frame by frame ("a change of view wasn't even").
+- **From the game's own camera into first person in an aircraft is one move.** The air camera came up for three frames on
+  the way there, so the picture hopped back 5 m before it went in. It stays out of it now, and the picture sets off for
+  the pilot's eyes straight from the game's camera. The game's first person also looks a little elsewhere on its very
+  first frame, in any vehicle; that is glided over too, where it swung the picture 3 m in one frame. And the air camera
+  switched off and on again within two seconds eases in like it does on any flight.
 - The inertia's own numbers (how far the head lags, leans, tilts, nods and dips, and how slowly the neck gives) can be
   changed while the game runs: `neck_tune` in `config.lua`. As you leave the in-car view the log says how far each
   part of the head went, how evenly the view turned next to the car's nose, and what the game's own view did.

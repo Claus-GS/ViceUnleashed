@@ -308,6 +308,13 @@ std::atomic<ULONGLONG> g_stateAt{0}, g_driftAt{0};  // when the mod last spoke; 
 std::atomic<uint8_t*> g_craft{nullptr};             // the CVehicle the player flies, from the script thread
 std::atomic<ULONGLONG> g_craftAt{0};                // when that was last looked up
 std::atomic<bool> g_first{false};                   // the game is in first person
+// Each flight begins with the game's own camera. His log, Jan 1, 4:03 AM: with the game's own camera picked, and first
+// person two seconds later at the most, the air camera came up whole for the three frames before first person was there:
+// the picture hopped back 5 m. It was the flight before's. So each one is counted, and has the air camera begin anew;
+// and one that begins on the way into first person doesn't bring it up at all, unless first person never comes.
+std::atomic<uint32_t> g_flights{0};
+std::atomic<bool> g_wantFirst{false};               // the mod wants first person
+std::atomic<ULONGLONG> g_airWaits{0};               // and until then the air camera doesn't come up on the way there
 std::atomic<bool> g_fed{false};                     // our camera came back in as the game's own: not again this flight
 constexpr ULONGLONG kVouchMs = 200;                 // looked up no longer ago than this: it is there
 
@@ -357,7 +364,7 @@ struct Flyer {  // the game's camera thread's own (g_busy)
     airfx::Rule rule;
     uint8_t* craft = nullptr;
     Packed was{};
-    uint32_t ms = 0, wordCount = 0;
+    uint32_t ms = 0, wordCount = 0, flight = 0;
     float gap = 0, ground = 0;
     bool live = false, ground_ = false;
     Peek atCraft, atDirector;
@@ -379,7 +386,8 @@ Why placeCamera(uint8_t* frame, uintptr_t from) {
     const uintptr_t at = from - reinterpret_cast<uintptr_t>(base);
     if (at != kManagerCall + 5 && at < kImageSize) return OTHER_CALL;
     uint8_t* const craft = g_craft.load(std::memory_order_acquire);
-    if (craft != k.craft) k.stop(), k.craft = craft, k.atCraft = Peek{};
+    const uint32_t flight = g_flights.load(std::memory_order_relaxed);
+    if (craft != k.craft || flight != k.flight) k.stop(), k.craft = craft, k.flight = flight, k.atCraft = Peek{};
     const Word w = word();
     uint32_t ms;
     float step, lens;
@@ -417,6 +425,8 @@ Why placeCamera(uint8_t* frame, uintptr_t from) {
     else if (!gameplay) why = NOT_SHOWN;
     else if (!behind) why = BEHIND_IT_NOT;
     else if (GetTickCount64() - g_driftAt.load(std::memory_order_relaxed) < 1000) why = DRIFT_CAM;
+    else if (!(k.rule.weight() > 0) && g_wantFirst.load(std::memory_order_relaxed) &&
+             GetTickCount64() < g_airWaits.load(std::memory_order_relaxed)) why = FIRST_PERSON;
     if (k.live && (first || inside)) k.stop(), k.craft = craft;
 
     // the time since the last frame: the game's own step, or its timer when a frame was missed in between
@@ -567,7 +577,7 @@ Drift drift() {
 // which sets it free again.
 constexpr int kTraceRows = 128, kTraceLead = 8;
 struct TraceRow {
-    uint16_t ms = 0;    // the frame's length
+    uint16_t ms = 0;    // the frame's length, as the glide was told it
     float gap = -1;     // metres the game's own picture was off the drift camera's; -1: not looked at
     float turn = 0;     // ... and degrees
     float step = 0;     // metres the picture went on this frame, as it left here
@@ -781,7 +791,7 @@ void glideFrame(uint8_t* frame, uintptr_t from, ULONGLONG now) {
     }
     // (for the log: how the picture went on this frame as it leaves here, and how evenly)
     if (passed || f.fresh) {
-        row.ms = static_cast<uint16_t>(std::min<uint32_t>(passed, 65535));
+        row.ms = static_cast<uint16_t>(std::clamp(f.dt * 1000.f + 0.5f, 0.f, 65535.f));
         row.began = k.glide.begun() != glides || k.glide.led() != leads;
         const bool gliding = k.glide.on() || k.glide.leading() || row.began || k.beganWas;
         bool jolted = false;
@@ -1025,7 +1035,7 @@ double field(const char* json, const char* key, double fallback) {
     return end != p + strlen(k) && std::isfinite(v) ? v : fallback;
 }
 
-std::atomic<bool> g_say{false}, g_wantFirst{false};
+std::atomic<bool> g_say{false};
 std::atomic<int> g_kind{0};
 
 void sayHello() {
@@ -1112,15 +1122,16 @@ void glideAllow(int shape, ULONGLONG now, unsigned ms) {
     g_glideShape.store(shape, std::memory_order_relaxed);
     g_glideAllow.store(now + ms, std::memory_order_relaxed);
 }
+// Changes of view are glided over at all; and the frames are looked at, so that a picture can be put on its way.
+bool glideOn() { return g_hookIn && g_glideSeconds.load(std::memory_order_relaxed) > 0; }
+bool glideSees(ULONGLONG now) { return now - g_glideSeen.load(std::memory_order_relaxed) <= 150; }
 // First person is about to be asked for in the vehicle at BODY: the picture sets off for the player's eyes there, and
 // the game is asked when leadAsks says so. False when there is no way in (the glide is off, the frames aren't seen,
 // the head isn't told): ask at once.
 bool leadIn(uint8_t* body, ULONGLONG now) {
     g_leadAsk.store(false, std::memory_order_relaxed);
     leadSet(Lead{});
-    if (!body || !(g_glideSeconds.load(std::memory_order_relaxed) > 0) || !g_hookIn ||
-        now - g_glideSeen.load(std::memory_order_relaxed) > 150)
-        return false;
+    if (!body || !glideOn() || !glideSees(now)) return false;
     const Ent me = playerPed();
     Vec head;
     Pose car;
@@ -1151,6 +1162,7 @@ void leadOff() { leadSet(Lead{}); }
 struct View {  // (script thread)
     bool ours = false, there = false, left = false;
     bool leading = false, asked = false;  // on the way in: the picture is, and the game was asked
+    bool waits = false;                   // and before that: until the frames are looked at
     int32_t was = kNoRequest;
     ULONGLONG backBy = 0, goneAt = 0, from = 0, askedAt = 0;
 } g_viewing;
@@ -1179,8 +1191,15 @@ void viewTick(ULONGLONG now, bool flying) {
             // the picture sets off for his eyes first (not when the game is in first person already)
             v.from = now, v.asked = false, v.askedAt = 0;
             v.leading = mode != kFirst && leadIn(g_craft.load(std::memory_order_relaxed), now);
+            // (with the game's own camera the frames aren't looked at. They are from now on: a frame or two)
+            v.waits = mode != kFirst && !v.leading && glideOn() && !glideSees(now);
         }
         v.backBy = 0;
+        if (v.waits) {
+            if (mode != kFirst && !glideSees(now) && now - v.from < 250) return;
+            v.waits = false;
+            if (mode != kFirst) v.leading = leadIn(g_craft.load(std::memory_order_relaxed), now), v.from = now;
+        }
         if (mode == kFirst) v.there = true, v.goneAt = 0;
         else if (v.there && !v.goneAt) v.goneAt = now;
         if (v.goneAt && now - v.goneAt > 300) {
@@ -1195,6 +1214,7 @@ void viewTick(ULONGLONG now, bool flying) {
         }
     }
     if (v.leading) v.leading = false, leadOff();
+    v.waits = false;
     if (!v.backBy) v.backBy = now + 3000;
     if (view && mode != kThird && now < v.backBy) {
         if (v.backBy - now > 1500) glideAllow(glidefx::LEAVE, now, 300);
@@ -1358,7 +1378,11 @@ void flyTick(ULONGLONG now) {
         }
         g_first.store(body && firstPerson(), std::memory_order_relaxed);
     }
-    if (body && !g_flight.on) g_tally.clear(), g_flight.on = true, g_fed = g_flight.saidFed = false;
+    if (body && !g_flight.on) {
+        g_tally.clear(), g_flight.on = true, g_fed = g_flight.saidFed = false;
+        g_airWaits.store(now + kLeadMostMs + 800, std::memory_order_relaxed);
+        g_flights.fetch_add(1, std::memory_order_relaxed);
+    }
     if (body) g_glideLive.store(now + 2000, std::memory_order_relaxed);  // (flying: the glide looks at the frames)
     if (!body) land();
     g_craftAt.store(now, std::memory_order_relaxed);
@@ -1478,7 +1502,8 @@ void traceTick(ULONGLONG now) {
     ULONGLONG& framesAt = framesAtOf[t.jolted];
     if (said < kTraceSaid || now - framesAt > 600000) {
         said++, framesAt = now;
-        // (from kTraceLead frames before it, marked |, to the record's end: 24 frames a line; *: a glide began there)
+        // (from kTraceLead frames before it, marked |, to the record's end: 24 frames a line; *: a glide began there; @:
+        // a frame's length, where it is less than half the usual or more than one and a half times that)
         for (int from = 0; from < t.rows; from += 24) {
             char off[400], went[480];
             size_t a = 0, b = 0;
@@ -1488,14 +1513,17 @@ void traceTick(ULONGLONG now) {
                 const char* const mark = i == t.lead ? "| " : "";
                 if (r.gap < 0) a += snprintf(off + a, sizeof(off) - a, "%s- ", mark);
                 else a += snprintf(off + a, sizeof(off) - a, "%s%.2f%s ", mark, double(r.gap), r.put ? "" : "="), looked = true;
-                b += snprintf(went + b, sizeof(went) - b, "%s%.3f/%.1f%s ", mark, double(r.step), double(r.spin), r.began ? "*" : "");
+                char took[12] = "";
+                if (r.ms && (2 * r.ms < usual || 2 * r.ms > 3 * usual)) snprintf(took, sizeof(took), "@%u", unsigned(r.ms));
+                b += snprintf(went + b, sizeof(went) - b, "%s%.3f/%.1f%s%s ", mark, double(r.step), double(r.spin), r.began ? "*" : "", took);
                 if (a > sizeof(off) - 16 || b > sizeof(went) - 24) break;
             }
             const int first = from - t.lead, last = std::min(t.rows, from + 24) - t.lead - 1;
             if (looked)
                 log("  frames %d to %d: the game's own picture off the drift camera's, metres (=: left as it came; -: not "
                     "looked at): %s", first, last, off);
-            log("  frames %d to %d: how the picture went, metres/degrees a frame (*: a glide began): %s", first, last, went);
+            log("  frames %d to %d: how the picture went, metres/degrees a frame (*: a glide began; @: ms the frame took, where "
+                "that isn't the usual): %s", first, last, went);
         }
     }
     g_trace.state.store(0, std::memory_order_release);
@@ -1519,7 +1547,7 @@ DWORD scriptTick(ULONGLONG now) {
         flyTick(now);
         viewTick(now, g_flight.on);
         // (on the way into first person: every frame, to ask the game in time; and with something in the camera's way)
-        return g_viewing.leading || g_airScout.scout.room().arm < 1 ? 0 : 50;
+        return g_viewing.leading || g_viewing.waits || g_airScout.scout.room().arm < 1 ? 0 : 50;
     }
     land();
     viewTick(now, false);

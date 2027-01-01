@@ -81,11 +81,13 @@ it run out over about half a second. So the same few lines do the drift camera, 
 the way out of a car, and a jump nobody announced (a cutscene, a respawn) stays a cut. What it adds is kept in the new
 view's own axes, so it rides along with the car while it runs out. How fast the picture went and turned as the change came is
 carried on and runs out with it, so nothing stops or starts from one frame to the next. And a camera that is only turned fast
-is no change: the drift camera says on every frame that it is still the same one.
+is no change: the drift camera says on every frame that it is still the same one. What the new camera does on its first two
+frames, a hop or a turn on the spot, still belongs to the change.
 
 The way into first person goes the other way round, because the game hides the head there: the picture first moves in to
 the head while the game still shows third person, the game is asked to switch only when it is nearly there, and the rest runs
-out at the speed it came in with. If the game doesn't switch, the picture goes back out.
+out at the speed it came in with. If the game doesn't switch, the picture goes back out. In an aircraft the air camera doesn't
+come up on that way when it wasn't up before.
 
 Nothing is looked at while no vehicle is driven or flown, and a frame costs a fraction of a microsecond when it is.
 
