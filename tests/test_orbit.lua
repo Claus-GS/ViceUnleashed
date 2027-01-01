@@ -51,90 +51,154 @@ test("R3 looks behind, and the stick does nothing meanwhile", function()
   w.step(3, 1)
   eq(sent(w).orb, 1)
   fake.pad_state.rx = 1
-  w.step(3, 1)
-  eq(sent(w).sx, 1, "let go of both: the stick is his again")
+  w.step(20, 1)
+  eq(sent(w).sx, 1, "let go of both, and pushed again: the stick is his again")
 end)
 
 -- claus, Jan 1, 2:41 PM: "once you're done holding R3, it should instantly come back and recenter smoothly." The thumb
--- that clicks R3 has the stick, which is still a little way over as the click is let go of. Taken for a look of his own it
--- held the view behind him for a second or two, and for good standing still.
-test("the stick still over as R3 is let go of is no look: the view sets off back at once", function()
-  for _, at in ipairs({{0.2, 0.1}, {-0.45, 0.3}, {0.9, -0.2}, {1, 0}}) do
+-- that clicks R3 has the stick, and that isn't still as the click is let go of. Taken for a look of his own it held the
+-- view behind him for a second or two, and for good standing still. And 3:33 PM, with the stick his again once it was at
+-- rest: "it's angled on a side and it's not self-centered, but it seems to happen a lot less".
+-- HOW: where the stick is, by the seconds since R3 was let go of; FOR: this long. Does the plugin hear of a push?
+local function click(w, x, y, frames)
+  fake.pad_state.rx, fake.pad_state.ry, fake.pad_state.rs = x, y, true
+  w.step(frames or 30, 1)
+  fake.pad_state.rs = false
+end
+local function pushes(w, how, secs)
+  local t0, at = fake.now, nil
+  while fake.now - t0 < secs * 1000 do
+    fake.pad_state.rx, fake.pad_state.ry = how((fake.now - t0) / 1000)
+    w.step(1, 1)
+    eq(sent(w).look, 0, "the way back from the first frame on")
+    eq(sent(w).orb, 1, "(looking round)")
+    if sent(w).sx ~= 0 or sent(w).sy ~= 0 then at = at or (fake.now - t0) / 1000 end
+  end
+  return at
+end
+
+test("the stick isn't still as R3 is let go of: no look, and the view goes all the way back at once", function()
+  local thumbs = {
+    -- (his own, 3:31 PM: 0.06 to 0.14 over as he let go, and past 0.12 within a fifth of a second)
+    {"a thumb that lies on it", 0.09, 0, function(t) return 0.1 + 0.06 * math.sin(9 * t), 0.03 end},
+    {"one that slips off it", 0.08, 0.02, function(t) return t < 0.06 and 0.08 or t < 0.22 and 0.45 or 0, 0 end},
+    {"one that flicks it to its end", 0.06, 0, function(t) return 0, t > 0.05 and t < 0.25 and -1 or 0 end},
+    {"one that leaves it over, and it springs back", 0.9, -0.2, function(t) return 0.9 * math.max(0, 1 - 12 * t), 0 end},
+    {"one that leans on it all the way", 0.3, 0.2, function() return 0.3, 0.2 end, 0.8},
+  }
+  for _, T in ipairs(thumbs) do
     fake.reset()
     local w = start({drift_cam = true})
-    fake.pad_state.rx, fake.pad_state.ry, fake.pad_state.rs = at[1], at[2], true
-    w.step(30, 1)
-    fake.pad_state.rs = false
-    for i = 1, 6 do  -- (the stick springs back to its middle within a tenth of a second)
-      w.step(1, 1)
-      eq(sent(w).look, 0, "the way back from the first frame")
-      -- (under 0.12 of its way the stick is at rest: orbitfx.h)
-      if (sent(w).sx ^ 2 + sent(w).sy ^ 2) ^ 0.5 >= 0.12 then error("frame " .. i .. ": a look: " .. sent(w).sx) end
-      eq(sent(w).orb, 1, "(looking round, with the stick at rest)")
-      fake.pad_state.rx, fake.pad_state.ry = at[1] * (1 - i / 6), at[2] * (1 - i / 6)
-    end
-    fake.pad_state.rx, fake.pad_state.ry = 0, 0
-    w.step(2, 1)
-    fake.pad_state.rx = 0.3
-    w.step(2, 1)
-    eq(sent(w).sx, 0.3, "let go of once, the stick is his again, pushed ever so little")
+    click(w, T[2], T[3])
+    local at = pushes(w, T[4], T[5] or 2.5)
+    if at then error(T[1] .. ": a look " .. at .. " s after he let go") end
   end
 end)
 
-test("the log has the first few times the stick was over as R3 was let go of, and how he got it back", function()
+test("pushed well over for a moment the stick is his on the way back too, and once the view is ahead as ever", function()
+  for _, T in ipairs({{"from rest", 0, 0.1}, {"over all along", 1, 0}, {"the other way", -0.5, 0.05}}) do
+    fake.reset()
+    local w = start({drift_cam = true})
+    click(w, T[2], 0)
+    local at = pushes(w, function(t) return t >= T[3] and 0.8 or T[2], 0 end, 0.7)
+    ok(at and at - T[3] > 0.2 and at - T[3] < 0.32, T[1] .. ": his after a quarter of a second: " .. tostring(at))
+    eq(sent(w).sx, 0.8)
+    click(w, 0.8, 0)  -- (behind again, with the stick still where it was)
+    at = pushes(w, function() return 0.8, 0 end, 0.7)
+    ok(at and at > 0.2 and at < 0.32, T[1] .. ", once more: " .. tostring(at))
+  end
+  for _, tilt in ipairs({0.3, 0.45}) do  -- (a light push: once the view is back. 0.45 s of Smooth switching: 0.67 s)
+    fake.reset()
+    local w = start({drift_cam = true})
+    click(w, 0, 0)
+    local at = pushes(w, function(t) return t > 0.1 and tilt or 0, 0 end, 1.5)
+    ok(at and at > 0.85 and at < 1, tilt .. ": his once the view is ahead: " .. tostring(at))
+    eq(sent(w).sx, tilt)
+  end
+end)
+
+test("a thumb that only lies on the stick begins no look at any time; one begun goes on till it is let go of", function()
+  local w = start({drift_cam = true})
+  w.step(60, 1)
+  for i = 1, 200 do
+    fake.pad_state.rx, fake.pad_state.ry = 0.14 * math.sin(i / 7), 0.16
+    w.step(1, 1)
+    if sent(w).sx ~= 0 or sent(w).sy ~= 0 then error("frame " .. i .. ": the thumb turned the view") end
+  end
+  fake.pad_state.rx, fake.pad_state.ry = 0, 0.26
+  w.step(1, 1)
+  eq(sent(w).sy, 0.26, "a push is there on its first frame")
+  fake.pad_state.ry = 0.13
+  w.step(5, 1)
+  eq(sent(w).sy, 0.13, "and as fine as he likes from there")
+  fake.pad_state.ry = 0.1
+  w.step(1, 1)
+  eq(sent(w).sy, 0, "let go of")
+  fake.pad_state.ry = 0.2
+  w.step(5, 1)
+  eq(sent(w).sy, 0)
+end)
+
+test("with a weapon out he aims as finely as before, and R3 then holds nothing either", function()
+  local w = start({drift_cam = true}, nil, true)
+  fake.pad_state.rx = 0.13
+  w.step(2, 1)
+  eq(sent(w).orb, 2) eq(sent(w).sx, 0.13)
+  fake.pad_state.rs = true
+  w.step(20, 1)
+  fake.pad_state.rs = false
+  for i = 1, 30 do
+    w.step(1, 1)
+    if sent(w).sx ~= 0 then error("frame " .. i .. " of the way back") end
+  end
+  w.step(40, 1)
+  eq(sent(w).sx, 0.13, "once the view is ahead")
+end)
+
+test("R1 + R3 to the drift camera: the thumb's slip on the stick doesn't turn it aside", function()
+  local w = start({drift_cam = false, cam_inside = false})
+  fake.pad_state.rb = true
+  w.step(5, 1)
+  fake.pad_state.rs, fake.pad_state.rx = true, 0.1
+  w.step(6, 1)
+  ok(w.camOn(), "the drift camera is on")
+  fake.pad_state.rs, fake.pad_state.rb = false, false
+  for i = 1, 12 do
+    fake.pad_state.rx = 0.4
+    w.step(1, 1)
+    eq(sent(w).orb, 1)
+    if sent(w).sx ~= 0 then error("frame " .. i .. ": a look") end
+  end
+  local at = pushes(w, function() return 1, 0 end, 0.5)
+  ok(at and at > 0.2 and at < 0.32, "pushed well over it is his: " .. tostring(at))
+  fake.pad_state.rx = 0
+  w.step(60, 1)
+  fake.pad_state.rx = 0.4
+  w.step(1, 1)
+  eq(sent(w).sx, 0.4, "and a moment later the stick is his as ever")
+end)
+
+test("the log says what the stick did after R3 was let go of, a dozen times", function()
   local w = start({drift_cam = true})
   local function lines(what)
     local n = 0
     for _, l in ipairs(fake.logs) do if l:find(what, 1, true) then n = n + 1 end end
     return n
   end
-  for i = 1, 9 do
-    fake.pad_state.rx, fake.pad_state.ry, fake.pad_state.rs = 0.4, 0.3, true
-    w.step(10, 1)
-    fake.pad_state.rs = false
-    w.step(3, 1)
-    fake.pad_state.rx, fake.pad_state.ry = i == 2 and 1 or 0, 0
-    w.step(3, 1)
-    fake.pad_state.rx = 0
-    w.step(30, 1)
+  for i = 1, 15 do
+    click(w, 0.08, 0, 10)
+    w.step(2, 1)
+    fake.pad_state.rx, fake.pad_state.ry = 0.3, i == 2 and 1 or 0.4
+    w.step(i == 2 and 20 or 6, 1)
+    fake.pad_state.rx, fake.pad_state.ry = 0, 0
+    w.step(70, 1)
   end
-  eq(lines("R3 let go of with the stick 0.50 over: no look of the player's."), 6, "six times and no more")
-  eq(lines("(it is at rest)"), 5) eq(lines("(it is pushed anew)"), 1)
-  fake.pad_state.rs = true
-  w.step(10, 1)
-  fake.pad_state.rs = false
-  w.step(10, 1)
-  eq(lines("R3 let go of"), 6, "and the stick at rest all along is nothing to say")
-end)
-
-test("after R3 a stick that stays a little over does nothing; pushed anew, or held well over, it turns the view", function()
-  local w = start({drift_cam = true})
-  local function click(x, y)
-    fake.pad_state.rx, fake.pad_state.ry, fake.pad_state.rs = x, y, true
-    w.step(20, 1)
-    fake.pad_state.rs = false
-  end
-  click(0.3, 0)
-  for i = 1, 300 do
-    w.step(1, 1)
-    if sent(w).sx ~= 0 then error("frame " .. i .. ": the thumb resting on the stick turned the view") end
-  end
-  fake.pad_state.rx = 0.7
-  w.step(1, 1)
-  eq(sent(w).sx, 0.7, "pushed on from there: his at once")
-  click(0.5, 0)
-  fake.pad_state.rx = -0.6
-  w.step(1, 1)
-  eq(sent(w).sx, -0.6, "pushed the other way: his at once")
-  click(1, 0)
-  local after = 0
-  for _ = 1, 60 do
-    if sent(w).sx ~= 0 then break end
-    w.step(1, 1)
-    after = after + 1
-  end
-  ok(after >= 10 and after <= 27, "held at its end all along: his after 0.4 s: " .. after .. " frames")
-  eq(sent(w).sx, 1)
+  eq(lines("R3 let go of with the stick 0.08 over; in the "), 12)
+  eq(lines("0.50 at the most: no look of the player's"), 11)
+  eq(lines("pushed on purpose, the view is the player's from here"), 1)
+  click(w, 0.05, 0, 10)
+  w.step(90, 1)
+  eq(lines("R3 let go of"), 12, "and a stick at rest all along is nothing to say")
 end)
 
 test("a weapon fired as R3 is let go of doesn't hold the view behind: it does once the view is ahead again", function()

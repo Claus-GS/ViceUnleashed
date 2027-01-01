@@ -871,8 +871,9 @@ HAND.ORBIT = {WHEEL_MS = 150, LOOK_MS = 200, word = {}, made = {},
   TUNE = {"yaw", "pitch", "curve", "gunyaw", "gunpitch", "guncurve", "boost", "boostin", "dead", "up", "down", "wait",
     "gunwait", "back", "lift", "level", "zoom"},
   BUILT = {yaw = 170, pitch = 95, gunyaw = 75, gunpitch = 45, boost = 65},
-  -- (the stick after R3, HAND.orbitSay: of its way, at rest and pushed; how far it is moved from where it was; ms)
-  REST = 0.12, OVER = 0.5, MOVED = 0.35, CLICK_MS = 400, said = 0}
+  -- (HAND.orbitSay, of the stick's way: at rest, and pushed for a look. On the way back from a look behind, and HOME_MS
+  -- more, a look of his own is a push of OVER for PUSH_MS)
+  REST = 0.12, TAKE = 0.25, OVER = 0.5, PUSH_MS = 250, HOME_MS = 250, clicks = 0}
 function HAND.orbitOn() return C.pluginInfo ~= nil and C.pluginInfo.orbit == true end
 -- Is the weapon the player's to keep out with the drift camera up? (Not with L1 the clutch: he couldn't put it away.
 -- Nor without a pad: the mouse doesn't turn this camera.)
@@ -924,17 +925,24 @@ function HAND.gunTick(me, now, pad)
   end
 end
 -- What the plugin is told: the stick (right, up) and what it is for. BEHIND: R3 is held, and looks behind.
--- R3 is clicked with the thumb that has the stick, and as it is let go the stick is still a little way over. Taken for
--- a look of his own, that kept the view where it was, behind him, for a second or two, and standing still for good
--- (claus, Jan 1: "once you're done holding R3, it should instantly come back"). So after a look behind the stick does
--- nothing until it has been let go of, or is pushed anew from where it was, or is still well over a moment later.
+-- R3 is clicked with the thumb that has the stick, and the stick isn't still as it is let go of. Any push is a look of
+-- his own to the plugin, and that keeps the view where it is, here behind him, for a second or two, and standing still
+-- for good (claus, Jan 1, 2:41 PM: "once you're done holding R3, it should instantly come back"; and 3:33 PM, with the
+-- stick his again as soon as it was at rest: "it's angled on a side and it's not self-centered, but it seems to happen
+-- a lot less". His log: 3 looks behind in 14 stayed where they were. The stick was 0.06 to 0.09 over as R3 was let go
+-- of, at rest, and went past 0.12 within the next fifth of a second). So until the view is ahead again the stick does
+-- nothing, unless it is pushed well over and held there. The same after an R3 that changed the camera.
+-- And at any time a look begins with a push that turns the view: a thumb that only lies on the stick tips it by 0.1 or
+-- 0.15, which turns nothing, but it held the view in the world while the car turned away under it.
 -- Nor does a shot on the way back hold the view where it has got to: it does once that is ahead again.
 function HAND.orbitSay(pad, now, behind)
   local O = HAND.ORBIT
   local sx, sy = pad and tonumber(pad.rx) or 0, pad and tonumber(pad.ry) or 0
-  if behind then
-    O.clicked, O.click, O.clickX, O.clickY, O.tilt = true, now, sx, sy, (sx * sx + sy * sy) ^ 0.5
-    return 0, 0, 0
+  local over = (sx * sx + sy * sy) ^ 0.5
+  if behind or O.quickAt then
+    O.clicked, O.click, O.last, O.tilt, O.most, O.tipped = true, behind and now or O.quickAt, now, over, 0, 0
+    O.quickAt, O.pushAt = nil, nil
+    if behind then return 0, 0, 0 end
   end
   local mode = 1
   if O.out then
@@ -942,22 +950,24 @@ function HAND.orbitSay(pad, now, behind)
     if mode == 3 and O.click and now - O.click < HAND.behindS(true) * 1000 then mode = 2 end
   end
   if O.clicked then
-    -- (what it is moved by counts from where it has come back to: on its way to its middle it isn't pushed)
-    local over, was = (sx * sx + sy * sy) ^ 0.5, (O.clickX * O.clickX + O.clickY * O.clickY) ^ 0.5
-    if over <= was and sx * O.clickX + sy * O.clickY > 0 then O.clickX, O.clickY = sx, sy end
-    local moved = ((sx - O.clickX) ^ 2 + (sy - O.clickY) ^ 2) ^ 0.5
-    if over < O.REST or over >= O.OVER and (moved > O.MOVED or now - O.click >= O.CLICK_MS) then
+    local since = now - O.click
+    if over >= O.REST then O.most, O.tipped = math.max(O.most, over), O.tipped + now - O.last end
+    O.last, O.pushAt = now, over >= O.OVER and (O.pushAt or now) or nil
+    local pushed = O.pushAt ~= nil and now - O.pushAt >= O.PUSH_MS
+    if pushed or since >= HAND.behindS(true) * 1000 + O.HOME_MS then
       O.clicked = nil
-      if O.tilt >= 0.05 and O.said < 6 then
-        O.said = O.said + 1
-        local why = over < O.REST and "at rest" or moved > O.MOVED and "pushed anew" or "held well over"
-        vh.log(string.format("%s: R3 let go of with the stick %.2f over: no look of the player's. The stick turns " ..
-          "the view again from %.2f s later (it is %s)", TAG, O.tilt, (now - O.click) / 1000, why))
+      if O.most > 0 and O.clicks < 12 then
+        O.clicks = O.clicks + 1
+        vh.log(string.format("%s: R3 let go of with the stick %.2f over; in the %.2f s since it was tipped for " ..
+          "%.2f s, %.2f at the most: %s", TAG, O.tilt, since / 1000, O.tipped / 1000, O.most,
+          pushed and "pushed on purpose, the view is the player's from here" or "no look of the player's"))
       end
     else
-      sx, sy = 0, 0
+      sx, sy, over = 0, 0, 0
     end
   end
+  O.looks = over >= (O.looks and O.REST or O.TAKE)
+  if mode == 1 and not O.looks then sx, sy = 0, 0 end
   -- (an arrow held, or L1 held to pick a weapon: the stick is the game's. The view stays as he left it)
   local wheel = O.lbAt and now - O.lbAt >= O.WHEEL_MS and mode ~= 3
   if not pad or C.navLook or wheel then return 0, 0, mode end
@@ -4217,7 +4227,10 @@ function HAND.quick(V, combo, pad, now)
     V.go("its button")
   end
   if V.mine then C.arrowHide = (C.arrowHide or 0) | bit end
-  if V.its then pad[name] = false end  -- (this frame's own copy: HAND.pad)
+  if V.its then
+    pad[name] = false  -- (this frame's own copy: HAND.pad)
+    if name == "rs" then HAND.ORBIT.quickAt = now end  -- (its thumb is on the stick: HAND.orbitSay)
+  end
 end
 -- Once a frame, after HAND.shy (core.lua has made C.arrowHide for this frame: the buttons' bits join it).
 function HAND.quickTick(now)
