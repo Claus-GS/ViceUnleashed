@@ -448,6 +448,8 @@ return {
     --   lens = 6,           -- degrees wider than the game's lens,
     --   swing = 50,         -- how far the view falls behind (0 %: least, 100 %: loose; more in stunts),
     --   fixed = 0,          -- 1: bolted to the aircraft, the horizon turns with every move,
+    --   stunt_view = 1,     -- 1: in a stunt the view stays level behind you and you see it turn over. 0: it goes round
+    --                          with the aircraft (a plane has 0),
     --   height_lock = 100}, -- 100 %: the aircraft keeps its height in the picture; lower: it rises and sinks in it
     -- extra_helicopters = {"name"}, extra_planes = {"name"},  -- aircraft from other mods (ViceHook.log names them)
   },
