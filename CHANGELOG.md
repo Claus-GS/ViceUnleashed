@@ -34,9 +34,10 @@
   from the first frame. It takes about a second now, sets off softly and comes in softly, and the view when backing up
   does the same. It starts back the moment you let go and goes all the way, also with your thumb still on the stick: that
   held the view behind you, or at an angle to one side. On the way back a look of yours is a push well over for a quarter
-  of a second, and a thumb that only rests on the stick doesn't take hold of the view at any time. In first person, on the hood and the bumper and behind an aircraft the game cut to its view behind and back; the
-  picture turns round to it now, over the right shoulder, and back the same way. **Smooth switching** sets its pace too.
-  The log says how the picture turned each time ("R3 held", "R3 let go of").
+  of a second, and a thumb that only rests on the stick doesn't take hold of the view at any time. In first person, on the
+  hood and the bumper and behind an aircraft the game cut to its view behind and back; the picture turns round to it now,
+  over the right shoulder, and back the same way. **Smooth switching** sets its pace too. The log says how the picture
+  turned each time ("R3 held", "R3 let go of").
 - **The cameras keep out of the world.** The drift camera, the bike and boat cameras, the drag wheelie camera and the
   aircraft camera no longer go through walls, roofs or the ground. With a wall behind you the camera slides forward at
   its own height and ends over the roof, never inside the car. Under a low ceiling it comes down. A wall right beside
