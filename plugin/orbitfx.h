@@ -46,6 +46,8 @@ struct In {
     Mode mode = OFF;
     float speed = 0;              // the vehicle's, metres a second
     float low = -0.9f, high = 0.3f;  // the pitch the player may look at
+    float carry = 0;              // how much of PITCH's change since the last frame his view goes along with (radians)
+    float keep = 1;               // and the share of how far up or down of the rule's it is that stays, on this frame
 };
 
 class Orbit {
@@ -75,7 +77,7 @@ public:
         }
         // how the rule's view turns
         const float turns = known_ ? std::clamp(wrap(in.yaw - was_) / dt, -6.f, 6.f) : 0.f;
-        const float nods = known_ ? std::clamp((in.pitch - wasUp_) / dt, -3.f, 3.f) : 0.f;
+        const float nods = known_ ? std::clamp((in.pitch - in.carry - wasUp_) / dt, -3.f, 3.f) : 0.f;
         if (!known_) yaw_ = wrap(in.yaw), pitch_ = in.pitch;
         turns_ = turns;
         known_ = true, was_ = in.yaw, wasUp_ = in.pitch;
@@ -97,6 +99,12 @@ public:
         }
         bool just = false;  // (let go of on this very frame, which has been gone already)
         if (held_) {
+            // (a weapon comes out or goes away: the camera rises over the roof or sinks back, and the view tips with it
+            // as the rule's does, so that it is no lower on the way than at either end. His word, Jan 1, 2:54 AM: "once you
+            // put the gun away ... it brings the camera down a little bit, and then it brings it back up")
+            // ... nor does what he aimed up or down by stay as the camera sinks: it goes with the weapon.
+            pitch_ += in.carry;
+            pitch_ = in.pitch + (pitch_ - in.pitch) * in.keep;
             const auto follow = [&](float& r, float to) {
                 const float s = std::fabs(to) >= std::fabs(r) && to * r >= 0 ? t.up : t.down;
                 r += (to - r) * (1 - std::exp(-dt / std::max(s, 0.005f)));
@@ -126,6 +134,7 @@ public:
                 if (std::fabs(x) < 2e-4f && std::fabs(v) < 2e-3f) x = v = 0;
             };
             spring(off_, offV_), spring(offUp_, offUpV_);
+            offUp_ *= in.keep, offUpV_ *= in.keep;
             yaw_ = wrap(in.yaw + off_), pitch_ = in.pitch + offUp_;
         }
         const float to = held_ ? 1.f : 0.f;

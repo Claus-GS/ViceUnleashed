@@ -1902,6 +1902,7 @@ float orbitHere(Chaser& k, const ChaseView& v, bool wanted, bool begins, uint32_
     const orbitfx::Mode mode = wanted && v.rule ? v.orbit : orbitfx::OFF;
     const float to = mode >= orbitfx::GUN ? 1.f : 0.f;
     if (begins) k.orbit.reset(), k.gun.set(to);
+    const float was = std::clamp(k.gun.at(), 0.f, 1.f);
     float g = k.gun.step(to, kGunIn, dt);
     if (std::fabs(g - to) < 5e-4f) k.gun.set(to), g = to;
     g = std::clamp(g, 0.f, 1.f);
@@ -1912,7 +1913,9 @@ float orbitHere(Chaser& k, const ChaseView& v, bool wanted, bool begins, uint32_
     };
     orbitfx::In in;
     in.yaw = std::atan2(f.y, f.x), in.pitch = std::asin(std::clamp(f.z, -1.f, 1.f));
-    in.pitch += (v.orb.level * orbitfx::kDeg + std::atan(rise(in.yaw)) - in.pitch) * g;
+    const float tip = v.orb.level * orbitfx::kDeg + std::atan(rise(in.yaw)) - in.pitch;
+    in.pitch += tip * g, in.carry = tip * (g - was);
+    if (mode < orbitfx::GUN && g < was) in.keep = g / was;
     if (ms - v.ms <= kStickFreshMs) in.sx = v.sx, in.sy = v.sy;
     in.mode = mode, in.speed = std::hypot(v.tvx, v.tvy);
     const bool gun = mode >= orbitfx::GUN;

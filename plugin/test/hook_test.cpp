@@ -5,6 +5,7 @@
 // And the in-car view: the same image with the call that finishes the game's first-person camera at its place, made
 // for real through the plugin's thunk, a car driven past it frame by frame, and a stand-in for the game's view.
 //   g++ -std=c++17 -I plugin/test plugin/test/hook_test.cpp -o build/hook_test && build/hook_test
+#include <string>
 #include <vector>
 #include <cstddef>
 #include <cstdio>
@@ -2365,6 +2366,23 @@ static void chaseTests() {
             CHECK(drive(",\"orb\":3,\"top\":1", 240, 20, 60) < 1 && std::fabs(std::remainder(looks() - aimed, 2 * kPi)) * kRad < 0.1,
                   "firing while the car turns 60 degrees a second: the aim stands still in the world");
             CHECK(drive(",\"orb\":1,\"top\":1", 500, 20) < 1 && ours(noseYaw(d)), "the weapon away: back to the rule's");
+            for (const char* aims : {"", ",\"sx\":0.6", ",\"sx\":0.5,\"sy\":0.7", ",\"sy\":-0.7"}) {
+                // the weapon put away, whichever way he aimed: no dip on the way back
+                const std::string gun = ",\"orb\":2,\"top\":0.75,\"half\":1";
+                settle(0);
+                drive(",\"orb\":1,\"top\":0.75,\"half\":1", 30, 20);
+                const double rest = fromCar().z;
+                drive(gun.c_str(), 90, 20), drive((gun + aims).c_str(), 40, 20), drive(gun.c_str(), 20, 20);
+                const double from = fromCar().z;
+                double least = from, was = from, up = 0, down = 0;
+                for (int i = 0; i < 400; i++) {
+                    drive(",\"orb\":1,\"top\":0.75,\"half\":1", 1, 20);
+                    const double z = fromCar().z;
+                    least = std::min(least, z), up += std::max(z - was, 0.0), down += std::max(was - z, 0.0), was = z;
+                }
+                printf("     the weapon away (aimed%s): the camera from %.2f m to %.2f, the least %.2f\n", aims, from, rest, least);
+                CHECK(least > std::min(from, rest) - 0.06 && std::min(up, down) < 0.06, "the weapon put away: the camera doesn't sink and come back up");
+            }
             drive(",\"orb\":1,\"sx\":-1", 30);
             rule(0, 0, ",\"orb\":1,\"sx\":-1"), frame();
             for (int i = 0; i < 12; i++) frame();
