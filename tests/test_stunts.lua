@@ -14,7 +14,7 @@ test("a helicopter does a backflip and comes out upright", function()
   flip(a)
   ok(notes():find("Backflip,", 1, true), "says so: " .. notes())
   upright(a) eq(a.bad, nil, "pushes")
-  ok(200 - a.low < 45, "height lost: " .. 200 - a.low)
+  ok(200 - a.low < 50, "height lost: " .. 200 - a.low)
   ok(a.jolt() < 450, "no jolt: " .. a.jolt())
   ok(a.F.x > 0.6 and a.F.y > 0.6, "still on its heading")
 end)
@@ -256,4 +256,73 @@ test("the air camera is told of a stunt, from its first move to its last", funct
   a.stick(0, -1) a.secs(0.2) eq(said(), 1, "at once")
   a.secs(2) eq(said(), 1, "all the way")
   a.let() a.secs(5) eq(a.S.st, nil, "over") eq(said(), 0, "and told so")
+end)
+
+-- A stunt flown with so much momentum: metres lost, speed at its end, how long it took
+local function flown(momentum, speed, x, y, more)
+  fake.reset()
+  local o = {high = 400, speed = speed, config = "stunt_momentum = " .. momentum}
+  for k, v in pairs(more or {}) do o[k] = v end
+  local a, t = H.start(o), 3.5
+  a.stick(x, y) a.secs(3.5) a.let()
+  while a.S.st and t < 12 do a.step(1) t = t + 1 / 60 end
+  local v = math.sqrt(a.v.x ^ 2 + a.v.y ^ 2)
+  a.secs(3) upright(a, "momentum " .. momentum)
+  return o.high - a.low, v, t, a
+end
+
+test("momentum: a helicopter's stunts cost speed and height, less height at speed, and turn as quickly as before", function()
+  for _, c in ipairs({{0, -1, "flip"}, {1, 0, "roll"}}) do
+    local sunk = {}
+    for _, speed in ipairs({0.5, 12, 25, 40}) do
+      local free, v0, t0, a0 = flown(0, speed, c[1], c[2])
+      local half, v1 = flown(50, speed, c[1], c[2])
+      local all, v2, t2 = flown(100, speed, c[1], c[2])
+      local what = string.format("%s at %.0f m/s: %.0f, %.0f, %.0f m; %.0f, %.0f, %.0f m/s; %.1f and %.1f s", c[3], speed,
+        free, half, all, v0, v1, v2, t0, t2)
+      ok(free < half and half < all and v0 > v1 and v1 > v2, what) ok(math.abs(t2 - t0) < 0.3, what)
+      eq(a0.down + a0.braked, 0, "0: nothing of it")
+      sunk[#sunk + 1] = all - free
+    end
+    ok(sunk[4] < 0.5 * sunk[1], "from a hover it sinks far more: " .. table.concat(sunk, ", "))
+  end
+end)
+
+test("momentum: near the ground it takes no height, and nothing ever in a plane", function()
+  local a = H.start({high = 400, config = "stunt_momentum = 100"})
+  fake.natives["ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND"] = function() return 18 end
+  flip(a) ok(notes():find("Backflip", 1, true), notes()) eq(a.down, 0, "18 m up")
+  fake.reset()
+  a = H.start({kind = "plane", high = 500, config = "stunt_momentum = 100"})
+  a.stick(0, -1) a.secs(6) a.let() a.secs(2) eq(a.centre, 0, "a plane")
+end)
+
+test("G-force: rumble and a shaking view in hard pulls, and for a moment after the stunt", function()
+  local function fly(strength, kind)
+    fake.reset()
+    local a = H.start({high = 400, kind = kind, config = "stunt_gforce = " .. strength})
+    local r = {n = 0, most = 0, late = 0, a = a}
+    fake.natives["PAD::SET_CONTROL_SHAKE"] = function(_, ms, n)
+      ok(ms <= 150 and n >= 1 and n <= 180 and math.type(n) == "integer", "rumble " .. ms .. " " .. n)
+      r.n, r.most, r.late = r.n + 1, math.max(r.most, n), a.S.st and r.late or r.late + 1
+    end
+    a.secs(1) eq(r.n, 0, "none in level flight")
+    local from = #fake.emitted + 1
+    flip(a) local n = r.n a.secs(3) eq(r.n, n, "over, and quiet")
+    r.g, r.last, r.steps = 0, 0, 0
+    for i = from, #fake.emitted do
+      local e = fake.emitted[i]
+      if e.name == "viceunleashed:air_state" then
+        local g = fake.mod_vh.json.decode(e.json).g
+        r.g, r.steps, r.last = math.max(r.g, g), r.steps + (g ~= r.last and 1 or 0), g
+      end
+    end
+    eq(r.last, 0, "the view is told that it is over")
+    return r
+  end
+  local all, some, none = fly(100), fly(30), fly(0)
+  ok(all.n > 20 and all.g > 0.5 and all.steps > 8, all.n .. " " .. all.g .. " " .. all.steps)
+  ok(some.g > 0 and some.g <= 0.3 and some.most < all.most, some.g .. " " .. some.most)
+  eq(none.n, 0, "off") eq(none.g, 0, "off, the view")
+  eq(fly(100, "plane").n, 0, "a plane")
 end)

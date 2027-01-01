@@ -290,7 +290,7 @@ constexpr uint32_t kStaleMs = 500;  // of the game's time: a word older than thi
 struct Word {
     int kind = 0;  // 1 a helicopter, 2 a plane
     bool on = false, looking = false, stunt = false;
-    float height = -1;
+    float height = -1, load = 0;
     uint32_t ms = 0, count = 0;  // the game's time when it came; which one it is
     airfx::Settings set;
 };
@@ -432,7 +432,7 @@ Why placeCamera(uint8_t* frame, uintptr_t from) {
     // between two of them.
     if (w.count != k.wordCount) k.wordCount = w.count, k.ground_ = w.height >= 0, k.ground = body.at.z - w.height;
     f.height = k.ground_ ? std::max(body.at.z - k.ground, 0.f) : -1.f;
-    f.looking = w.looking, f.stunt = w.stunt, f.wanted = why == PLACED;
+    f.looking = w.looking, f.stunt = w.stunt, f.load = w.load, f.wanted = why == PLACED;
 
     const airfx::Shot o = k.rule.step(f, w.set);
     if (k.rule.fed()) g_fed.store(true, std::memory_order_relaxed);
@@ -1042,6 +1042,7 @@ void onState(const char*, const char* json, void*) {
     w.kind = kind == 1 || kind == 2 ? kind : 0;
     w.on = w.kind && field(json, "on", 0) > 0, w.looking = field(json, "look", 0) > 0, w.stunt = field(json, "stunt", 0) > 0;
     w.height = static_cast<float>(std::clamp(field(json, "high", -1), -1.0, 5000.0));
+    w.load = static_cast<float>(std::clamp(field(json, "g", 0), 0.0, 1.0));
     if (pGameBase) memcpy(&w.ms, static_cast<uint8_t*>(pGameBase()) + kGameMs, 4);
     if (w.kind) w.set = g_set[w.kind - 1];
     while (g_wordLock.test_and_set(std::memory_order_acquire)) {}

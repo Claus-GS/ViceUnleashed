@@ -29,7 +29,7 @@ function H.start(opts)
   local a = {car = fake.vehicle(KEY, {x = 2000, y = -1500, z = opts.high or 200}, 0),
     F = norm(opts.F or {x = 1, y = 1, z = 0}),
     U = {x = 0, y = 0, z = 1}, w = {x = 0, y = 0, z = 0}, pushes = 0, centre = 0,
-    up = 0, spins = 0, most = 0, bad = nil, ms = 0,
+    up = 0, down = 0, braked = 0, spins = 0, most = 0, bad = nil, ms = 0,
     hit = false, dead = false, cam = true, seat = true, low = 1e9, others = 0, controls = {}, gt = 0, trace = {}}
   a.R = cross(a.F, a.U)
   a.v = mul(a.F, opts.speed or (heli and 25 or 55))
@@ -72,11 +72,13 @@ function H.start(opts)
     spinBody(cross({x = dot(at, a.R), y = dot(at, a.F), z = dot(at, a.U)}, v))
   end
   N["ENTITY::APPLY_FORCE_TO_ENTITY_CENTER_OF_MASS"] = function(e, k, v, _, rel, byMass)
-    if e ~= a.car or k ~= 1 or rel or not byMass or v.x ~= 0 or v.y ~= 0 or v.z < 0 then
+    if e ~= a.car or k ~= 1 or rel or not byMass or v.x ~= v.x or v.y ~= v.y or v.z ~= v.z then
       a.bad = "a centre push"
       return
     end
-    a.centre, a.up, a.v = a.centre + 1, a.up + v.z, add(a.v, v)
+    a.centre, a.up, a.v = a.centre + 1, a.up + math.max(v.z, 0), add(a.v, v)
+    a.down, a.braked = a.down - math.min(v.z, 0), a.braked - (v.x * a.v.x + v.y * a.v.y) / math.max(0.1,
+      math.sqrt(a.v.x * a.v.x + a.v.y * a.v.y))
   end
   N["ENTITY::SET_ENTITY_ANGULAR_VELOCITY"] = function(e, w)
     a.spins = a.spins + 1

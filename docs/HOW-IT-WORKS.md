@@ -66,6 +66,12 @@ with small pushes at the rate the stick asks for, gathered and lost gently. It n
 be in the air by the game's word and 3 m up, or 15 m up where the game doesn't say. The drones (`dzy...`) are left alone. With a
 separate Vice Stunts there it rests, or each push would be made twice.
 
+A helicopter's stunts cost it something (`spend`, `stunt_momentum`): a soft push at its middle takes what it has over the
+speed it may keep, which falls with every degree turned, and draws it down while it is upside down, less the more of that
+speed is left. The speed is only taken on the way out of a turn: on the way over the rotor pushes back and then ahead by
+as much, and holding one of the two would leave the other. How hard it pulls (`feel`, `stunt_gforce`) comes from how its
+speed changes, until three seconds after the stunt: from 1.5 g the pad rumbles and `airfx.h` shakes the view.
+
 ## From one view to the next
 
 A change of view is a cut in the game: the picture is somewhere else in the next frame. With **Smooth switching** on, the
