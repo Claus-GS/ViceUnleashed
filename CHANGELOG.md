@@ -30,6 +30,9 @@
   newer. How far it stays off things, how far ahead it looks, how fast it moves and which kinds of thing count can be
   changed while the game runs: `cam_walls_tune` in `config.lua`. The log says what was in the camera's way, and
   whether a hedge is a plant to the game.
+- **The aircraft camera is calmer.** It no longer jumps nearer in a single frame as you get out, or as a wall pushes the
+  game's own camera in. A look round stays where you left it for a moment from any angle and comes back softly; in a hover
+  it stays. Skimming the edge of a roof no longer kicks the camera up, and the landing view comes in more slowly over roofs.
 - **The in-car view moves by inertia.** A new preset, **Inertia**, and the one the mod comes with now. Your head is a
   weight on your neck: it comes round after the car, further behind the harder the car is swung, leans out of a corner,
   goes forward under braking and back under power, and dips over bumps. In a slide the view swings to where the car

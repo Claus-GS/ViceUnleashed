@@ -220,6 +220,24 @@ int main() {
             if (w[i].t > 22.1f) jump = std::max(jump, std::fabs(w[i].ours.pitch - w[i - 1].ours.pitch) * 60);
         CHECK(jump < 40 * kDeg && near(when(w, 38).ours.pitch, -9 * kDeg, 0.3f * kDeg),
               "a look the game leaves where it is comes back at %.0f degrees a second at most", jump / kDeg);
+        // let go of at any angle it stays for a moment, and sets off back softly; in a hover it stays as long as the game's
+        for (const float side : {30.f, 55.f, 65.f, 100.f}) {
+            const auto let = [&](float speed) {
+                return fly(Stock(), helicopter(), 32, [&](float t) {
+                    Flying a;
+                    a.speed = speed, a.looking = t >= 20 && t < 22, a.lookSide = t >= 20 ? side * kDeg * smooth(t - 20) : 0.f;
+                    return a;
+                });
+            };
+            const auto off = [&](const Seen& x) { return std::fabs(std::atan2(x.shot.forward.y, x.shot.forward.x)) / kDeg; };
+            const auto l = let(28), hover = let(1);
+            float pull = 0;
+            for (size_t i = 22 * 60 + 2; i < l.size(); i++)
+                pull = std::max(pull, std::fabs(off(l[i]) - 2 * off(l[i - 1]) + off(l[i - 2])) * 3600);
+            CHECK(off(when(l, 23)) > side - 2 && off(when(l, 31)) < 2 && pull < 290 && off(when(hover, 31)) > side - 2,
+                  "a look %.0f aside let go of: %.0f a second later, %.1f in the end, %.0f degrees/s2 at most; %.0f in a hover",
+                  side, off(when(l, 23)), off(when(l, 31)), pull, off(when(hover, 31)));
+        }
         // (looking as the ride begins: the look stays a look)
         const auto x = fly(Stock(), helicopter(), 8, [](float) {
             Flying a;
@@ -605,8 +623,38 @@ int main() {
         Rule rule;
         fly(s, helicopter(), 10, [](float) { return Flying(); }, 60, &rule);
         s.begun = false, s.dist = 3;  // a wall behind: the game's camera pulled in
-        const auto v = fly(s, helicopter(), 0.05f, [](float) { return Flying(); }, 60, &rule);
-        CHECK(v.back().ours.dist < 3.05f, "the game's camera pulled in to 3 m: ours is at %.2f", v.back().ours.dist);
+        const auto v = fly(s, helicopter(), 1.5f, [](float) { return Flying(); }, 60, &rule);
+        float most = 0;
+        for (size_t i = 1; i < v.size(); i++) most = std::max(most, std::fabs(v[i].ours.dist - v[i - 1].ours.dist));
+        CHECK(most < 1.8f, "and it goes there over a few frames, %.2f m in one at most (it was all of it)", most);
+        CHECK(v.back().ours.dist < 3.35f, "the game's camera pulled in to 3 m: ours is at %.2f", v.back().ours.dist);
+        // the game's camera closing in: a plane's own never goes out for it
+        {
+            Rule near1;
+            Stock st;
+            st.dist = 17;
+            const auto at = [](float) { Flying a; a.speed = 60; return a; };
+            fly(st, plane(), 10, at, 60, &near1);
+            float out = 0, one = 0, was = 0;
+            for (int i = 0; i < 40; i++) {
+                st.dist = std::max(6.f, 17 - 0.6f * i);
+                const float d = fly(st, plane(), 0.016f, at, 60, &near1).back().ours.dist;
+                if (i) out = std::max(out, d - was), one = std::max(one, was - d);
+                was = d;
+            }
+            CHECK(out < 0.1f && one < 0.6f, "the game's camera closing in from 17 m to 6: a plane's goes out by %.2f m in a frame at most, in by %.2f", out, one);
+        }
+        // over the edge of a roof, climbing: the camera is lifted over it, not put there
+        {
+            const auto e = fly(Stock(), plane(), 12, [](float t) {
+                Flying a;
+                a.speed = 40, a.climb = 10, a.pitch = 14 * kDeg, a.height = t > 8 && t < 8.7f ? 1.3f : 60;
+                return a;
+            });
+            float step = 0;
+            for (size_t i = 120; i < e.size(); i++) step = std::max(step, length(e[i].shot.to - e[i - 1].shot.to));
+            CHECK(step < 0.12f, "over the edge of a roof the camera moves by %.2f m in a frame at most", step);
+        }
         const auto g = fly(Stock(), plane(), 12, [](float) {
             Flying a;
             a.speed = 60, a.climb = 60 * std::tan(28 * kDeg), a.height = 3;

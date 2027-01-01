@@ -56,7 +56,9 @@ or a steep climb it goes round with the aircraft, and changes back to the level 
 some 20 to 40 degrees behind a stunt: the further behind, the harder it is pulled along, so it never builds up a swing. The
 mod tells the plugin when it flies a stunt, so the view goes along from the first move and has nothing to catch up. The
 game's camera itself falls up to 130 degrees behind over the top of a flip; only the right stick, or a cut to a view well
-off the nose, counts as the player looking elsewhere (`Rule::looksAway`). First person is the game's own, asked for in the same component the in-car view uses.
+off the nose, counts as the player looking elsewhere (`Rule::looksAway`). A look let go of stays a moment, from any
+angle, and as long as the game's own in a hover. The distance follows the game's camera in over a few frames when that one is
+pulled in (a wall, getting out), and the ground under the aircraft lifts the camera softly, since a roof has an edge. First person is the game's own, asked for in the same component the in-car view uses.
 
 `stuntfly.lua` is Vice Stunts 0.2.0 without its recorder, `stunts.lua` joins it. While the button is held it turns the aircraft
 with small pushes at the rate the stick asks for, gathered and lost gently. It never starts on the ground: the aircraft must
