@@ -1,6 +1,6 @@
 -- The airboat: quicker, easier to steer, at home on land as well, and once round like a jet boat on water.
--- boatdrive.lua does the driving; this file is what joins it to the mod: the button, the Airboats page and when it
--- keeps out.
+-- boatdrive.lua does the driving; this file is what joins it to the mod: the button, the Boats and Airboats pages and
+-- when it keeps out.
 --
 -- X (Cross) and Space have no work of the mod's in a boat, and are kept from nothing. core.lua takes a boat for
 -- "other": no key, no kick, no gears and no clutch, so L1 does nothing of the mod's here either.
@@ -9,7 +9,8 @@ local SET = require("settings")
 local menu = require("menu")
 local row, cfg = menu.row, SET.cfg
 
-local M = {tip = "The airboat: speed, steering, land, 360 spins"}
+local M = {tip = "Motorboats that plane, and the airboat",
+  motor = nil}  -- motor: the motorboats' side (motorboat.lua), given by main.lua
 local GOOD, WARN = 0x7DF5B0FF, 0xFFB000FF
 
 -- What the button is called: X on a PlayStation pad, as players say it (claus, 2026-12-28), A on an Xbox pad
@@ -63,7 +64,7 @@ function M.frame(now)
   if twice and other() then return end
   P.frame(now, P.driving() and C.pad() or nil)
 end
-M.stop, M.inside, M.here = P.rest, P.inside, P.driving
+M.stop, M.inside = P.rest, P.inside
 
 -- ---- the pages -----------------------------------------------------------------------------------------------------
 
@@ -80,7 +81,12 @@ local function speed(key, text, tip)
 end
 
 M.pages = {}
-M.pages.boats = {title = "Airboats", status = status, draw = function()
+M.pages.boats = {title = "Boats", draw = function()
+  local motor = M.motor
+  if motor then row.page("motorboat", "Motorboats", "Bow up, planing, weight in the turns", motor.sum()) end
+  row.page("airboat", "Airboats", "Speed, steering, land, 360 spins", M.own())
+end}
+M.pages.airboat = {title = "Airboats", up = "boats", status = status, draw = function()
   row.switch("airboat", "Better airboat", "Quicker, turns better, runs on land. Off: the game's")
   if not cfg.airboat then return end
   row.switch("airboat_spins", "360 spins", "On water at speed: stick hard over, hold " .. button())
@@ -91,14 +97,25 @@ M.pages.boats = {title = "Airboats", status = status, draw = function()
   row.slider("airboat_steering", "Steering", "How quickly the nose turns")
   row.slider("airboat_grip", "Grip", "Higher: it slides less in a turn")
 end}
-M.pages.spins = {title = "360 spins", up = "boats", status = status, draw = function()
+M.pages.spins = {title = "360 spins", up = "airboat", status = status, draw = function()
   row.slider("airboat_spin_speed", "Spin speed", "110: once round in 4 s. 65: as slow as a real one")
   row.slider("airboat_spin_cost", "Speed lost", "How much of its speed a spin costs the boat")
 end}
 
-function M.sum() return twice and "Resting" or cfg.airboat and "On" or "Off" end
+function M.own() return twice and "Resting" or cfg.airboat and "On" or "Off" end
+-- (beside Boats on the first page: which of the two are on)
+function M.sum()
+  local motor = M.motor and M.motor.sum() == "On"
+  local own = M.own()
+  if own == "Resting" then return own end
+  return motor and own == "On" and "All on" or motor and "Motorboats" or own == "On" and "Airboats" or "Off"
+end
+function M.here() return P.driving() or M.motor ~= nil and M.motor.here() end
 -- The line at the top, for a vehicle that is an airboat (V: core.lua's word on it)
 function M.status(v)
+  local says, color
+  if M.motor then says, color = M.motor.status(v) end
+  if says then return says, color end
   if not (v.name and boats[v.name:lower()]) then return nil end
   if twice then return status() end
   local on = not rests()

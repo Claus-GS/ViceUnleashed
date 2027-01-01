@@ -66,8 +66,12 @@
 #include <cstring>
 
 #include "chasefx.h"
+#include "glidefx.h"
 #include "flight/ViceFlight.h"
 #include "neckfx.h"
+#include "orbitfx.h"  // the player's own look round the vehicle, and his aim
+#include "riderfx.h"
+#include "roomfx.h"
 #include "version.h"
 
 namespace {
@@ -104,6 +108,10 @@ using HookInstallFn = int (*)(HMODULE, void*, void*, void**, const void*, int);
 using HookRemoveFn = BOOL (*)(int);
 using GameVersionFn = uint32_t (*)();
 using GameBuildNameFn = int (*)(char*, int);
+struct Vector3 { float x, y, z, w; };
+struct RayHit { Vector3 pos, normal; Ent entity; };  // ViceHook's VhRayHit
+static_assert(sizeof(RayHit) == 48, "as ViceHook has it");
+using RaycastFn = int (*)(const Vector3*, const Vector3*, int, Ent, int, RayHit*);
 
 ScriptRegisterFn pScriptRegister;
 ScriptUnregisterFn pScriptUnregister;
@@ -126,6 +134,7 @@ HookInstallFn pHookInstall;
 HookRemoveFn pHookRemove;
 GameVersionFn pGameVersion;
 GameBuildNameFn pGameBuildName;
+RaycastFn pRaycast;  // (since ViceHook 0.32.0; null: the drift camera doesn't look for walls)
 
 HMODULE g_module;
 constexpr uint32_t kSpeedCap = 0x03F0E258u;  // VH_HANDLING_SPEED_CAP (ViceHook 0.24.0)
@@ -932,6 +941,7 @@ constexpr int32_t kThird = 0, kFirstPerson = 2, kNoRequest = -1;
 constexpr uint32_t kLookRestMs = 1500;  // after the player's own look the head stays the game's this long
 // The hood and bumper views, from the driver's eyes: metres ahead of them and below them (mountShift)
 constexpr float kHoodAhead = 0.85f, kHoodDown = 0.05f, kBumperAhead = 2.6f, kBumperDown = 0.65f;
+constexpr float kBowDown = 0.3f;  // a boat's bow view: below the driver's eyes (how far ahead, the mod says)
 
 #define VS_MS_ABI __attribute__((ms_abi))  // (the game's calling convention; the tests run this on Linux)
 
@@ -956,7 +966,32 @@ std::atomic<float> g_optLean{1.f}, g_optTilt{1.f}, g_optPush{1.f}, g_optBumps{1.
 std::atomic<float> g_optUp{0.f}, g_optFwd{0.f};                                      // the head from the seat's place, m
 std::atomic<float> g_optSlidePace{1.f}, g_optSteerPace{1.f}, g_optRoadPace{1.f};     // how fast each look follows
 std::atomic<float> g_optSlideFrom{1.f};                                              // NeckFX's dead zone, the share kept
-std::atomic<int> g_optView{0};                                                       // 0 the seat, 1 the hood, 2 the bumper
+std::atomic<float> g_optSmooth{1.f}, g_optInertia{0.f};                              // neckfx::Settings: smooth, inertia
+// The head by inertia's own numbers, when the mod says any (neck_tune in config.lua, for dialling it in while the game
+// runs): neckfx::Tune's, in its order. Not a number: the built-in one.
+constexpr struct { const char* name; float neckfx::Tune::* at; float low, high; } kTune[] = {
+    {"qswing", &neckfx::Tune::swing, 0.f, 0.4f},   {"qhold", &neckfx::Tune::hold, 0.f, 1.f},
+    {"qrest", &neckfx::Tune::rest, 0.1f, 5.f},     {"qlean", &neckfx::Tune::lean, 0.f, 0.06f},
+    {"qtilt", &neckfx::Tune::tilt, 0.f, 0.1f},     {"qbrake", &neckfx::Tune::brake, 0.f, 0.08f},
+    {"qpower", &neckfx::Tune::power, 0.f, 0.05f},  {"qnod", &neckfx::Tune::nod, 0.f, 0.08f},
+    {"qbob", &neckfx::Tune::bob, 0.f, 0.05f},      {"qneck", &neckfx::Tune::neck, 0.01f, 0.5f},
+    {"qspring", &neckfx::Tune::spring, 0.01f, 0.5f}};
+constexpr size_t kTunes = sizeof(kTune) / sizeof(kTune[0]);
+std::atomic<float> g_tune[kTunes];
+std::atomic<bool> g_tuneSaid{false};
+// The rider's view on a bike (riderfx.h): its numbers as the mod says them (bike_neck_tune in config.lua), riderfx::Tune's.
+// "rider" is the share of all of it and is 0 unless the mod says otherwise, which it does on a bike; not a number
+// for one of the others: the built-in one.
+constexpr struct { const char* name; float riderfx::Tune::* at; float low, high; } kRide[] = {
+    {"rider", &riderfx::Tune::on, 0.f, 1.f},        {"rlevel", &riderfx::Tune::level, 0.f, 1.f},
+    {"rpitch", &riderfx::Tune::pitch, 0.f, 1.f},    {"rcalm", &riderfx::Tune::calm, 0.f, 2.f},
+    {"rsoft", &riderfx::Tune::soft, 0.f, 2.f},      {"rfirm", &riderfx::Tune::firm, 0.005f, 0.5f},
+    {"rstill", &riderfx::Tune::still, 0.f, 2.f},    {"rhang", &riderfx::Tune::hang, 0.f, 1.f},
+    {"rreach", &riderfx::Tune::reach, 0.f, 1.f},    {"rdrift", &riderfx::Tune::drift, 0.f, 1.f}};
+constexpr size_t kRides = sizeof(kRide) / sizeof(kRide[0]);
+std::atomic<float> g_ride[kRides];
+std::atomic<int> g_optView{0};                                                       // 0 the seat, 1 the hood, 2 the bumper, 3 a boat's bow
+std::atomic<float> g_optBow{2.f}, g_optBowUp{0.f};                                   // the bow: metres ahead of the boat's middle
 std::atomic<float> g_neckUp{0.f}, g_neckFwd{0.f};                                              // the head from the seat, m
 std::atomic<ULONGLONG> g_neckAt{0};                      // and when
 std::atomic<uint8_t*> g_neckCar{nullptr};                // the player's CVehicle while the view is wanted
@@ -1001,11 +1036,12 @@ public:
     // The lean for this frame, at the game's time MS with a frame STEP seconds long. LOOK: the head may turn. REACH: how
     // many metres ahead the road look goes.
     neckfx::Lean at(const Pose& car, uint32_t ms, float step, bool look, const neckfx::Settings& s, float reach) {
-        if (known_ && ms == ms_) return lean_;  // the same frame again, or the game is paused: as it is
+        if (known_ && ms == ms_) return kind_ = kAgain, lean_;  // the same frame again, or the game is paused: as it is
         const uint32_t gap = ms - ms_;
         if (!known_ || gap > 350) {  // the first frame, or the first after a break
             *this = Head();
-            known_ = true, ms_ = ms, was_ = car.at, rightWas_ = car.right.vec(), mix_ = look ? 1.f : 0.f;
+            known_ = true, ms_ = ms, was_ = car.at, mix_ = look ? 1.f : 0.f, kind_ = kBegan;
+            ride_.start(car.right.vec());
             return lean_;
         }
         // the time since the last frame: the game's own step, or its timer when a frame was missed in between
@@ -1013,61 +1049,42 @@ public:
         if (float(gap) > dt * 1500.f + 1.5f) dt = float(gap) * 0.001f;
         ms_ = ms;
 
-        const neckfx::Vec right = car.right.vec(), forward = car.forward.vec(), up = car.up.vec();
-        neckfx::Vec v{(car.at.x - was_.x + 32.f * float(car.at.sx - was_.sx)) / dt,
-                      (car.at.y - was_.y + 32.f * float(car.at.sy - was_.sy)) / dt, (car.at.z - was_.z) / dt};
-        was_ = car.at;
-        neckfx::Car c;
-        c.dt = dt;
-        if (neckfx::dot(v, v) > 200.f * 200.f) {  // no car goes 720 km/h: it was put somewhere else
-            c.teleported = true, moving_ = false;
-            v = {};
-        } else {
-            const neckfx::Vec a = moving_ ? (v + v_ * -1.f) * (1.f / dt) : neckfx::Vec{};
-            const auto g = [](float ms2) { return std::clamp(ms2 / 9.81f, -6.f, 6.f); };
-            c.side = neckfx::dot(v, right), c.speed = std::sqrt(neckfx::dot(v, v));
-            c.gSide = g(neckfx::dot(a, right)), c.gUp = g(neckfx::dot(a, up)), c.gForward = g(neckfx::dot(a, forward));
-            const float ahead = neckfx::dot(v, forward);
-            road(c, ahead, reach);
-            wheels(c, ahead, neckfx::dot(forward, rightWas_) / dt);
-            moving_ = true;
-        }
-        v_ = v, rightWas_ = right;
-
+        const neckfx::Vec moved{car.at.x - was_.x + 32.f * float(car.at.sx - was_.sx),
+                                car.at.y - was_.y + 32.f * float(car.at.sy - was_.sy), car.at.z - was_.z};
+        was_ = car.at, kind_ = kNew, dt_ = dt, moved_ = moved;
+        car_ = ride_.car(moved, car.right.vec(), car.forward.vec(), car.up.vec(), dt, reach, s.smooth);
         mix_ = std::clamp(mix_ + (look ? dt / 0.7f : -dt / 0.15f), 0.f, 1.f);
-        c.lookMix = mix_ * mix_ * (3 - 2 * mix_);
-        return lean_ = neck_.step(c, s);
+        car_.lookMix = mix_ * mix_ * (3 - 2 * mix_);
+        fresh_ = true;
+        return lean_ = neck_.step(car_, s);
     }
     void reset() { *this = Head(); }
+    // For the log: the car as the head had it on the frame just worked out, once (NULL: the frame was no new one)
+    const neckfx::Car* fresh() {
+        const bool was = fresh_;
+        fresh_ = false;
+        return was ? &car_ : nullptr;
+    }
+    const neckfx::Neck& neck() const { return neck_; }
+    // What the last call of at() was: the frame before once more, the first frame (or the first after a break), or a
+    // new frame, DT seconds after the one before with the car MOVED so far since (metres, in the world).
+    enum Kind { kAgain, kBegan, kNew };
+    Kind kind() const { return kind_; }
+    float dt() const { return dt_; }
+    neckfx::Vec moved() const { return moved_; }
 
 private:
-    // The road ahead. GTA VI has no racing line to look along, so it is taken to be the bend the car is on now,
-    // carried on for as far as NeckFX looks ahead.
-    static void road(neckfx::Car& c, float ahead, float reach) {
-        const float v = std::hypot(c.side, ahead);
-        if (v <= 1.5f) return;
-        const float curve = (c.gSide * ahead - c.gForward * c.side) * 9.81f / (v * v * v);  // 1 / the bend's radius
-        const float way = std::atan2(c.side, ahead) + std::clamp(curve * reach / 2, -1.f, 1.f);
-        c.roadSide = std::sin(way), c.roadForward = std::cos(way);
-    }
-    // The front wheels' angle, for the steering look: the way the front axle goes over the ground, which is where a
-    // driver holds them, in a bend and against a slide. TURN: the nose's turning, radians a second, + to the right.
-    static void wheels(neckfx::Car& c, float ahead, float turn) {
-        const float axle = 1.35f, lock = 0.663f;  // metres ahead of the car's middle; 38 degrees
-        c.tyreSide = 0;  // (rolling, so not slipping)
-        const float side = c.side + std::clamp(turn, -10.f, 10.f) * axle;
-        const float angle = std::atan(side / std::max(std::fabs(ahead), 0.5f));
-        c.steer = std::clamp(ahead < -0.5f ? -angle : angle, -lock, lock);
-        c.tyreSpeed = std::hypot(side, ahead);
-    }
-
+    Kind kind_ = kAgain;
+    float dt_ = 0;
+    neckfx::Vec moved_;
+    neckfx::Ride ride_;  // (the car's speeds and pushes from its places, the road ahead: neckfx.h)
     neckfx::Neck neck_;
     neckfx::Lean lean_;
-    neckfx::Vec v_, rightWas_;
+    neckfx::Car car_;
     Packed was_{};
     uint32_t ms_ = 0;
     float mix_ = 0;
-    bool known_ = false, moving_ = false;
+    bool known_ = false, fresh_ = false;
 };
 Head g_head;
 std::atomic_flag g_headBusy = ATOMIC_FLAG_INIT;
@@ -1106,31 +1123,228 @@ bool centreView(Pose& pose, const Pose& car, bool looking, float step) {
     return true;
 }
 
+// ---- a weapon out in the other views (his word, Jan 1, 2:53 AM, of the drift camera's: "make this change to all the
+// other cameras for every other vehicle so the gun is available to use, because it's perfect")
+// The same look and aim (orbitfx.h) in the views from inside, and behind an aircraft. The mod says it ("viceunleashed:aim")
+// on every one of its frames while a weapon is out, and once as it is away; without that word nothing here is run.
+struct AimWord {
+    orbitfx::Mode mode = orbitfx::OFF;
+    float sx = 0, sy = 0;      // the right stick: right, up
+    float top = 0, high = -1;  // metres: the vehicle's top over its middle (0: not known); its height over the ground (under 0: not known)
+    bool air = false;          // in an aircraft, behind it
+    orbitfx::Tune orb;
+    uint32_t ms = 0;           // the game's time when it came
+};
+AimWord g_aimWord;
+std::atomic_flag g_aimLock = ATOMIC_FLAG_INIT;
+std::atomic<ULONGLONG> g_aimAt{0};        // when it came last with a weapon out
+std::atomic<uint8_t*> g_airCar{nullptr};  // the aircraft's CVehicle, while that is wanted
+constexpr uint32_t kAimStaleMs = 400, kAimStickMs = 150;  // of the game's time
+AimWord aimWord() {
+    while (g_aimLock.test_and_set(std::memory_order_acquire)) {}
+    const AimWord w = g_aimWord;
+    g_aimLock.clear(std::memory_order_release);
+    return w;
+}
+// For the log (aimTick): the camera placed last with a weapon out, where it looks, and when that was
+std::atomic<uint8_t*> g_outCam{nullptr};
+std::atomic<float> g_outYaw{0.f}, g_outUp{0.f};
+std::atomic<ULONGLONG> g_outAt{0};
+void sayOut(uint8_t* cam, neckfx::Vec f) {
+    g_outYaw.store(std::atan2(f.y, f.x), std::memory_order_relaxed);
+    g_outUp.store(std::asin(std::clamp(f.z, -1.f, 1.f)), std::memory_order_relaxed);
+    g_outCam.store(cam, std::memory_order_relaxed), g_outAt.store(GetTickCount64(), std::memory_order_relaxed);
+}
+inline float smooth01(float x) { return x = std::clamp(x, 0.f, 1.f), x * x * (3 - 2 * x); }
+
+// In the views from inside. The camera stays where the view has it and turns there. Until he touches the stick, or
+// fires, the view is the one without a weapon, held on the nose: what the game's own view does under the same stick is
+// turned out of it (NOSE), or it would turn twice. A camera on the hood, at the bumper or on a bow has the whole vehicle
+// behind it: as he turns round it goes up and back to over the roof, so that his shot doesn't meet his own car.
+struct InAim {
+    orbitfx::Orbit orbit;
+    bool in = false;  // a weapon is out, or the view is on its way back from it
+    float nose = 0, gun = 0, speed = 0;
+} g_inAim;
+constexpr float kInLow = -35, kInHigh = 35;  // degrees the view may look up, from the vehicle's own level
+constexpr float kRoundFrom = 0.8f, kRoundOver = 1.7f;  // radians off the nose: the way to over the roof, from and for
+constexpr float kHoodUp = 0.2f, kRoofUp = 0.35f;  // metres: the hood's view higher with a weapon out; over the roof
+
+// A view fixed to the car (the hood, the bumper, a boat's bow) looks where the nose points, always (his word, Dec 31:
+// "the hood cam and the front bumper one shouldn't have any of the swings. It should just be a fixed cam so that when
+// you turn, it doesn't swing left or right"). The head no longer turns there (neckfx.h); and whatever the game's own
+// first-person view does against the car on its own, coming round late after a turn or looking where it looked before,
+// is turned back onto the nose, about the car's up axis. The player's own look round is his: while he looks, and for
+// kLookRestMs after, the view is let go over a quarter of a second, and taken back over half a second. A view far off
+// the nose (looking behind) is let go at once: the game cuts there, and so does this.
+struct Fixed {
+    float share = 1;
+} g_fixed;
+constexpr float kFixedMost = 0.6f;  // radians off the nose: further is a look of the game's or the player's
+bool fixView(Pose& pose, const Pose& car, bool looking, float step, bool whole = false) {  // (WHOLE: however far off)
+    Fixed& k = g_fixed;
+    const neckfx::Vec f = pose.forward.vec();
+    const float off = std::atan2(neckfx::dot(f, car.right.vec()), neckfx::dot(f, car.forward.vec()));
+    const float d = std::isfinite(step) ? std::clamp(step, 0.f, 0.1f) : 0.f;
+    if (std::fabs(off) > kFixedMost && !whole) k.share = 0;
+    else k.share = std::clamp(k.share + (looking ? -d / 0.25f : d / 0.5f), 0.f, 1.f);
+    const float angle = off * k.share * k.share * (3 - 2 * k.share);
+    if (!(std::fabs(angle) > 1e-5f)) return false;
+    const neckfx::Vec up = car.up.vec();
+    pose.forward.set(neckfx::unit(turnedRound(f, up, angle)));
+    pose.right.set(neckfx::unit(turnedRound(pose.right.vec(), up, angle)));
+    pose.up.set(neckfx::unit(turnedRound(pose.up.vec(), up, angle)));
+    return true;
+}
+
+// What the in-car view did, for the log (it can't be seen from here, so the log has to say how it went): gathered on
+// the camera's thread, a frame at a time, and put every 32 frames where the script's thread reads it when the view
+// is given back.
+enum {
+    kInMs, kInLongest, kInLook, kInSwing, kInLean, kInTilt, kInForward, kInBack, kInDown, kInUp, kInBob, kInOff,
+    kInAcross, kInAlong, kInFromBelow, kInCar, kInView, kInInertia, kInSmooth, kInWhich, kInCount
+};
+std::atomic<float> g_inCar[kInCount];
+std::atomic<bool> g_inCarAgain{false};  // the script's thread read it: start afresh
+struct InCar {
+    uint32_t frames = 0;
+    double seconds = 0, heading = 0;
+    float most[kInCount] = {};
+    float was[3] = {}, changed[3] = {};
+    float inertia = 0, smooth = 0, which = 0;  // as they were on the last frame: by the time the log is written the mod has said "in 0"
+    neckfx::Uneven car, view;
+    void add(const neckfx::Lean& l, const neckfx::Car& c, const neckfx::Neck& neck, const neckfx::Settings& s, float off,
+             bool looking, int viewNow) {
+        const auto raise = [this](int at, float v) { most[at] = std::max(most[at], v); };
+        const float deg = 57.29578f;
+        inertia = s.inertia, smooth = s.smooth, which = float(viewNow);
+        if (frames++) {
+            const float g[3] = {c.gSide, c.gForward, c.gUp};
+            for (int i = 0; i < 3; i++) changed[i] += std::fabs(g[i] - was[i]);
+        }
+        was[0] = c.gSide, was[1] = c.gForward, was[2] = c.gUp;
+        seconds += c.dt;
+        raise(kInLongest, c.dt * 1000.f);
+        raise(kInLook, std::fabs(std::atan(neck.look())) * deg), raise(kInSwing, std::fabs(std::atan(neck.swing())) * deg);
+        raise(kInLean, std::fabs(l.moveSide) * 1000.f), raise(kInTilt, std::fabs(std::atan(l.tiltSide)) * deg);
+        raise(kInForward, (l.moveForward - s.seatForward) * 1000.f), raise(kInBack, (s.seatForward - l.moveForward) * 1000.f);
+        raise(kInDown, -std::atan(l.lookUp) * deg), raise(kInUp, std::atan(l.lookUp) * deg);
+        raise(kInBob, std::fabs(l.moveUp - s.seatUp) * 1000.f);
+        if (!looking) raise(kInOff, std::fabs(off) * deg);
+        // how evenly the world goes past: the car's own heading, and the view's (the car's and the head's look)
+        if (c.teleported) car.rest(), view.rest();
+        heading += double(c.turn) * c.dt * deg;
+        car.add(heading, c.dt), view.add(heading + std::atan(l.lookSide) * deg, c.dt);
+        if (frames % 32 == 0) say();
+    }
+    void say() const {
+        const float n = float(frames > 1 ? frames - 1 : 1);
+        for (int i = kInLongest; i <= kInOff; i++) g_inCar[i].store(most[i], std::memory_order_relaxed);
+        g_inCar[kInMs].store(float(seconds * 1000.0 / std::max(frames, 1u)), std::memory_order_relaxed);
+        for (int i = 0; i < 3; i++) g_inCar[kInAcross + i].store(changed[i] / n, std::memory_order_relaxed);
+        g_inCar[kInCar].store(car.rough(), std::memory_order_relaxed);
+        g_inCar[kInView].store(view.rough(), std::memory_order_relaxed);
+        g_inCar[kInInertia].store(inertia, std::memory_order_relaxed), g_inCar[kInSmooth].store(smooth, std::memory_order_relaxed);
+        g_inCar[kInWhich].store(which, std::memory_order_relaxed);
+    }
+} g_inCarNow;  // (the camera's thread)
+
+// The rider's view on a bike (riderfx.h): the one camera's thread works it out, and what it did goes where the script's
+// thread reads it for the log, every 32 frames, as the in-car view's does.
+riderfx::Rider g_rider;
+enum {
+    kRodeFrames, kRodeSeconds, kRodeLevel, kRodeGameShare, kRodeGameOff, kRodeLow, kRodeHigh = kRodeLow + 3,
+    kRodeBehind = kRodeHigh + 3, kRodeSlip, kRodeMoved, kRodeLean, kRodeNose, kRodeLeanPace, kRodeRollPace, kRodeNoseRough,
+    kRodeHeadingRough, kRodeBikeRough, kRodeHorizonRough, kRodeCount
+};
+std::atomic<float> g_rode[kRodeCount];
+std::atomic<bool> g_rodeAgain{false};  // the script's thread read it: start afresh
+void sayRode(float level) {
+    const riderfx::Seen& n = g_rider.seen();
+    const auto put = [](int at, float v) { g_rode[at].store(v, std::memory_order_relaxed); };
+    put(kRodeFrames, float(n.frames)), put(kRodeSeconds, float(n.seconds)), put(kRodeLevel, level);
+    put(kRodeGameShare, n.share()), put(kRodeGameOff, n.gameOff);
+    for (int i = 0; i < 3; i++) put(kRodeLow + i, n.low[i]), put(kRodeHigh + i, n.high[i]);
+    put(kRodeBehind, n.behind), put(kRodeSlip, n.slip), put(kRodeMoved, n.moved), put(kRodeLean, n.leanMost), put(kRodeNose, n.noseMost);
+    put(kRodeLeanPace, n.leanPace), put(kRodeRollPace, n.rollPace);
+    put(kRodeNoseRough, n.nose.rough()), put(kRodeHeadingRough, n.heading.rough());
+    put(kRodeBikeRough, n.bike.rough()), put(kRodeHorizonRough, n.horizon.rough());
+}
+
 // The hood and bumper views (his word, Dec 23: "one front hood mounted, like Gran Turismo maybe, and then another like
 // in front of the bumper"). The game's first-person camera is kept, with its own looking round, and moved from the
 // driver's eyes to a place on the car's middle line: over the hood just ahead of the windscreen, or ahead of the
 // bumper, low. The game gives a plugin no car sizes, so the place is measured from the driver's eyes, which sit
 // much the same way behind the windscreen in every car; the menu's height and forward move it.
-// How far to move the camera, in the world's axes. VIEW: 1 the hood, 2 the bumper.
-neckfx::Vec mountShift(const Pose& cam, const Pose& car, int view) {
+// How far to move the camera, in the world's axes. VIEW: 1 the hood, 2 the bumper, 3 the bow of a boat:
+// BOW metres ahead of its middle (the mod knows its length) and BOWUP over the usual height, with the whole boat between
+// the driver and there.
+neckfx::Vec mountShift(const Pose& cam, const Pose& car, int view, float bow = 0, float bowUp = 0) {
     const neckfx::Vec right = car.right.vec(), forward = car.forward.vec(), up = car.up.vec();
     const neckfx::Vec eyes{cam.at.x - car.at.x + 32.f * float(cam.at.sx - car.at.sx),
                            cam.at.y - car.at.y + 32.f * float(cam.at.sy - car.at.sy), cam.at.z - car.at.z};
-    if (!(neckfx::dot(eyes, eyes) < 5.f * 5.f)) return {};  // (not a seat in this car: left where it is)
+    const float reach = view == 3 ? 30.f : 5.f;
+    if (!(neckfx::dot(eyes, eyes) < reach * reach)) return {};  // (not a seat in this car: left where it is)
+    if (view == 3) return right * -neckfx::dot(eyes, right) + forward * (bow - neckfx::dot(eyes, forward)) + up * (bowUp - kBowDown);
     const float ahead = view == 2 ? kBumperAhead : kHoodAhead, down = view == 2 ? kBumperDown : kHoodDown;
     return right * -neckfx::dot(eyes, right) + forward * ahead + up * -down;
+}
+
+// POSE: the view as it is without a weapon; turned to where he looks and, a mounted one, moved for it.
+void aimInside(Pose& pose, const Pose& car, const AimWord& w, bool gun, int view, uint32_t ms, float dt, neckfx::Vec went) {
+    InAim& a = g_inAim;
+    const bool begins = !a.in;
+    if (begins) a.orbit.reset(), a.gun = 0, a.in = true;
+    if (dt > 0) a.speed = std::min(std::sqrt(neckfx::dot(went, went)) / dt, 100.f);
+    a.gun = std::clamp(a.gun + (gun ? dt : -dt) / 0.6f, 0.f, 1.f);
+    const neckfx::Vec f = pose.forward.vec(), n = car.up.vec();
+    if (f.x * f.x + f.y * f.y < 1e-3f) return;
+    const float heading = std::atan2(car.forward.y, car.forward.x);
+    orbitfx::In in;
+    in.yaw = std::atan2(f.y, f.x), in.pitch = std::asin(std::clamp(f.z, -1.f, 1.f));
+    in.mode = gun ? w.mode : orbitfx::LOOK, in.over = !gun, in.speed = a.speed;
+    if (gun && ms - w.ms <= kAimStickMs) in.sx = w.sx, in.sy = w.sy;
+    // (he was looking aside as he took it out: the view stays there, as if he had turned it with the stick)
+    if (begins && gun && std::fabs(chasefx::wrap(in.yaw - heading)) > 0.15f) in.mode = orbitfx::AIM;
+    const float yawNow = a.orbit.active() ? a.orbit.yaw() : in.yaw;
+    const float hill = n.z > 0.3f ? std::atan(std::clamp(-(n.x * std::cos(yawNow) + n.y * std::sin(yawNow)) / n.z, -1.f, 1.f)) : 0.f;
+    in.low = kInLow * orbitfx::kDeg + hill, in.high = kInHigh * orbitfx::kDeg + hill;
+    a.orbit.step(in, dt > 0 ? dt : begins ? 1e-3f : 0.f, w.orb);
+    if (!gun && !a.orbit.active() && !(a.gun > 0)) return void(a.in = false);
+    float round = 0;
+    if (a.orbit.active()) {
+        const float yaw = a.orbit.yaw(), up = a.orbit.pitch(), m = a.orbit.mix();
+        // the horizon comes level with it, as far as the view is his
+        const auto level = [](float y) { return neckfx::Vec{std::sin(y), -std::cos(y), 0}; };
+        const neckfx::Vec r0 = level(in.yaw), u0 = neckfx::cross(r0, f), side = pose.right.vec();
+        const float roll = std::atan2(neckfx::dot(side, u0), neckfx::dot(side, r0)) * (1 - m);
+        const neckfx::Vec to{std::cos(yaw) * std::cos(up), std::sin(yaw) * std::cos(up), std::sin(up)};
+        const neckfx::Vec r1 = level(yaw), u1 = neckfx::cross(r1, to);
+        pose.forward.set(to);
+        pose.right.set(neckfx::unit(r1 * std::cos(roll) + u1 * std::sin(roll)));
+        pose.up.set(neckfx::unit(u1 * std::cos(roll) + r1 * -std::sin(roll)));
+        round = smooth01((std::fabs(chasefx::wrap(yaw - heading)) - kRoundFrom) / kRoundOver);
+    }
+    if (view == 0) return;
+    const neckfx::Vec at{pose.at.x - car.at.x + 32.f * float(pose.at.sx - car.at.sx),
+                         pose.at.y - car.at.y + 32.f * float(pose.at.sy - car.at.sy), pose.at.z - car.at.z};
+    const float ahead = neckfx::dot(at, car.forward.vec()), was = neckfx::dot(at, n);
+    const float up = was + (view == 1 ? kHoodUp * smooth01(a.gun) : 0.f), turn = round * 1.5707963f;  // (up first, then back)
+    const float roof = std::max(up, (w.top > 0 ? w.top : 0.9f) + kRoofUp);
+    const neckfx::Vec by = n * (up + (roof - up) * std::sin(turn) - was) + car.forward.vec() * (-ahead * (1 - std::cos(turn)));
+    if (neckfx::dot(by, by) < 900.f) pose.at = moved(pose.at, by);
 }
 
 void leanCamera(uint8_t* cam) {
     auto* base = static_cast<uint8_t*>(pGameBase());
     uint8_t* car = g_neckCar.load(std::memory_order_acquire);
-    if (!car) return g_centre = Centre(), g_head.reset();
+    if (!car) return g_centre = Centre(), g_fixed = Fixed(), g_inAim = InAim(), g_rider.reset(), g_head.reset();
     struct { uint64_t vtable; uint8_t between[0x18]; Pose pose; } c;
     Pose p;
     static Peek atCamera, atCar, atHelper, atLooked;  // (the camera's thread)
     if (!carVouched()) atCar = Peek{};
     if (!peek(atCamera, cam, &c, sizeof(c)) || c.vtable != reinterpret_cast<uint64_t>(base + kFirstPersonVtable)) return;
-    if (!peek(atCar, car + 0x40, &p, sizeof(p)) || !sound(p) || !sound(c.pose)) return g_head.reset();
+    if (!peek(atCar, car + 0x40, &p, sizeof(p)) || !sound(p) || !sound(c.pose)) return g_rider.reset(), g_head.reset();
     uint32_t ms;
     float step;
     memcpy(&ms, base + kGameMs, 4), memcpy(&step, base + kGameStep, 4);
@@ -1142,7 +1356,39 @@ void leanCamera(uint8_t* cam) {
                        helper == reinterpret_cast<uint64_t>(base + kLookVtable) &&
                        peek(atLooked, cam + kLookedAt, &looked, 5);
     if (look && known) look = !looked.now && !(looked.at && ms - looked.at < kLookRestMs);
-    const bool centred = centreView(c.pose, p, !g_neckLook.load(std::memory_order_relaxed) || (known && looked.now), step);
+    const int view = g_optView.load(std::memory_order_relaxed);
+    const neckfx::Vec gameLooks = c.pose.forward.vec();
+    const float off = std::atan2(neckfx::dot(gameLooks, p.right.vec()), neckfx::dot(gameLooks, p.forward.vec()));
+    // (a weapon out: aimInside, further down)
+    InAim& a = g_inAim;
+    const AimWord w = aimWord();
+    const bool gun = !w.air && w.mode >= orbitfx::GUN && ms - w.ms <= kAimStaleMs, aims = gun || a.in;
+    bool nosed = false;
+    if (aims || a.nose > 0) {
+        // (the game's view is taken onto the nose over 0.4 s, and given back once it is there itself or he looks round)
+        const bool own = looked.now || std::fabs(off) < (view != 0 ? 0.5f : 0.05f);
+        const float by = aims ? 1.f : own || a.nose < 1 ? -1.f : 0.f;
+        a.nose = std::clamp(a.nose + by * std::clamp(step, 0.f, 0.1f) / 0.4f, 0.f, 1.f);
+        const neckfx::Vec up = p.up.vec();
+        for (Axis* x : {&c.pose.forward, &c.pose.right, &c.pose.up})
+            x->set(neckfx::unit(turnedRound(x->vec(), up, off * smooth01(a.nose))));
+        nosed = true;
+    }
+    // The seat's view on a bike is the rider's (riderfx.h), when the mod says so: built from the bike, further down
+    riderfx::Tune ride;
+    ride.on = 0;
+    if (view == 0)
+        for (size_t i = 0; i < kRides; i++) {
+            const float v = g_ride[i].load(std::memory_order_relaxed);
+            if (std::isfinite(v)) ride.*kRide[i].at = std::clamp(v, kRide[i].low, kRide[i].high);
+        }
+    const bool riding = ride.on > 0.001f;
+    // (a view fixed to the car is held on the nose throughout; the seat's is put there once, as it starts)
+    bool centred = false;
+    if (view != 0) centred = fixView(c.pose, p, !look && !aims, step, nosed), g_centre.armed = false;
+    else if (riding) g_centre.armed = false, g_fixed = Fixed();
+    else centred = centreView(c.pose, p, !g_neckLook.load(std::memory_order_relaxed) || aims || (known && looked.now), step), g_fixed = Fixed();
+    centred = centred || nosed;
 
     neckfx::Settings s;
     s.slideLook = g_neckSlide.load(std::memory_order_relaxed), s.roadLook = g_neckTrack.load(std::memory_order_relaxed);
@@ -1154,17 +1400,57 @@ void leanCamera(uint8_t* cam) {
     s.steerSpeed = g_optSteerPace.load(std::memory_order_relaxed);
     s.roadSpeed = g_optRoadPace.load(std::memory_order_relaxed);
     s.slideFrom = g_optSlideFrom.load(std::memory_order_relaxed);
-    const int view = g_optView.load(std::memory_order_relaxed);
+    s.smooth = g_optSmooth.load(std::memory_order_relaxed), s.inertia = g_optInertia.load(std::memory_order_relaxed);
+    if (g_tuneSaid.load(std::memory_order_relaxed))
+        for (size_t i = 0; i < kTunes; i++) {
+            const float v = g_tune[i].load(std::memory_order_relaxed);
+            if (std::isfinite(v)) s.tune.*kTune[i].at = std::clamp(v, kTune[i].low, kTune[i].high);
+        }
     s.rigid = view != 0;
-    const neckfx::Lean l = g_head.at(p, ms, step, look, s, g_neckFar.load(std::memory_order_relaxed));
-    const neckfx::Vec mount = view != 0 ? mountShift(c.pose, p, view) : neckfx::Vec{};
+    const neckfx::Lean l = g_head.at(p, ms, step, look && !aims, s, g_neckFar.load(std::memory_order_relaxed));
+    if (g_inCarAgain.exchange(false, std::memory_order_relaxed)) g_inCarNow = InCar();
+    const neckfx::Car* const now = g_head.fresh();
+    if (now) g_inCarNow.add(l, *now, g_head.neck(), s, off, !look || aims, view);
+    // The rider's view: the game's camera is turned to it and moved to its place, and the head's own few millimetres
+    // (the push of braking, a knock from below) go on top as in a car.
+    bool rode = false;
+    if (g_rodeAgain.exchange(false, std::memory_order_relaxed)) g_rider.forget();
+    if (riding) {
+        const riderfx::Axes bike{p.right.vec(), p.forward.vec(), p.up.vec()};
+        const riderfx::Axes game{c.pose.right.vec(), c.pose.forward.vec(), c.pose.up.vec()};
+        const neckfx::Vec head{c.pose.at.x - p.at.x + 32.f * float(c.pose.at.sx - p.at.sx),
+                               c.pose.at.y - p.at.y + 32.f * float(c.pose.at.sy - p.at.sy), c.pose.at.z - p.at.z};
+        // (his own look round: while he looks, and for kLookRestMs after; and his aim, which the mod tells by
+        // saying that the head may not turn: the shot goes where the game's own view looks, so the view has to)
+        const bool his = !aims && (!g_neckLook.load(std::memory_order_relaxed) ||
+                         (known && (looked.now || (looked.at && ms - looked.at < kLookRestMs))));
+        riderfx::View v;
+        const Head::Kind kind = g_head.kind();
+        if (kind == Head::kAgain) v = g_rider.again();
+        else {
+            if (kind == Head::kBegan) g_rider.restart();
+            const bool first = kind == Head::kBegan;
+            v = g_rider.step(bike, game, head, first ? neckfx::Vec{} : g_head.moved(), first ? 1 / 60.f : g_head.dt(), his,
+                             now && now->teleported, ride);
+            if (g_rider.seen().frames % 32 == 0) sayRode(ride.level);
+        }
+        if (v.changed) {
+            c.pose.right.set(v.axes.right), c.pose.forward.set(v.axes.forward), c.pose.up.set(v.axes.up);
+            c.pose.at = moved(c.pose.at, v.shift);
+            rode = true;
+        }
+    } else if (g_rider.known()) {
+        g_rider.reset();
+    }
+    const neckfx::Vec mount = view != 0 ? mountShift(c.pose, p, view, g_optBow.load(std::memory_order_relaxed),
+                                                         g_optBowUp.load(std::memory_order_relaxed)) : neckfx::Vec{};
     const bool mounted = neckfx::dot(mount, mount) > 1e-8f;
     if (mounted) c.pose.at = moved(c.pose.at, mount);
     g_neckFrames.fetch_add(1, std::memory_order_relaxed);
     const float most = std::max({std::fabs(l.lookSide), std::fabs(l.lookUp), std::fabs(l.tiltSide),
                                  std::fabs(l.moveSide), std::fabs(l.moveUp), std::fabs(l.moveForward)});
     const bool leaning = most > 1e-6f;
-    if (!leaning && !centred && !mounted) return;  // nothing to add (standing), or not a number
+    if (!leaning && !centred && !mounted && !rode && !aims) return;  // nothing to add (standing), or not a number
     neckfx::Vec shift;
     if (leaning) {
         neckfx::Vec right, forward = c.pose.forward.vec(), up = c.pose.up.vec();
@@ -1172,7 +1458,9 @@ void leanCamera(uint8_t* cam) {
         c.pose.right.set(right), c.pose.forward.set(forward), c.pose.up.set(up);
         c.pose.at = moved(c.pose.at, shift);
     }
+    if (aims) aimInside(c.pose, p, w, gun, view, ms, g_head.kind() == Head::kNew ? g_head.dt() : 0.f, g_head.moved());
     if (!sound(c.pose)) return;
+    if (gun) sayOut(cam, c.pose.forward.vec());
     memcpy(cam + 0x20, &c.pose, sizeof(Pose));  // (the camera the game is working on: alive and its own)
     raise(g_neckTurn, std::fabs(l.lookSide));
     raise(g_neckLean, std::sqrt(neckfx::dot(shift, shift)));
@@ -1278,20 +1566,60 @@ void requestView(uint8_t* view, int32_t mode) {
 }
 
 // Each tick after the view was ours: third person first (the game's own "no request" never switches back), then the
-// request the component had.
-void giveViewBack(ULONGLONG now) {
-    if (!g_viewOurs) return;
+// request the component had. True: the game has been asked just now, and still shows first person.
+bool giveViewBack(ULONGLONG now) {
+    if (!g_viewOurs) return false;
     if (!g_viewBackBy) {
         g_viewBackBy = now + 3000;
+        const unsigned frames = static_cast<unsigned>(g_neckFrames.exchange(0));
         log("the in-car view is given back: %u frames, the head turned up to %.0f degrees and moved up to %.0f mm",
-            static_cast<unsigned>(g_neckFrames.exchange(0)), std::atan(g_neckTurn.exchange(0.f)) * 57.29578f,
-            g_neckLean.exchange(0.f) * 1000.f);
+            frames, std::atan(g_neckTurn.exchange(0.f)) * 57.29578f, g_neckLean.exchange(0.f) * 1000.f);
+        const auto in = [](int at) { return double(g_inCar[at].load(std::memory_order_relaxed)); };
+        if (frames >= 64) {
+            log("the in-car view's head (view %d, inertia %.0f %%, smoothing %.0f %%): it looked up to %.1f degrees with the "
+                "slide and %.1f by inertia, leaned %.0f mm, tilted %.1f degrees, went %.0f mm forward and %.0f back, nodded "
+                "%.1f degrees down and %.1f up, bobbed %.1f mm", int(in(kInWhich)), in(kInInertia) * 100, in(kInSmooth) * 100,
+                in(kInLook), in(kInSwing), in(kInLean), in(kInTilt), in(kInForward), in(kInBack), in(kInDown), in(kInUp),
+                in(kInBob));
+            log("the in-car view's frames: %.1f ms, the longest %.0f. The car's nose turned unevenly by %.3f degrees a frame, "
+                "the view by %.3f. The car's push changed from one frame to the next by %.2f G across, %.2f along and %.2f "
+                "from below. The game's own view was up to %.1f degrees off the nose while he didn't look round",
+                in(kInMs), in(kInLongest), in(kInCar), in(kInView), in(kInAcross), in(kInAlong), in(kInFromBelow), in(kInOff));
+        }
+        // The rider's view on a bike: what it did, and what the game's own did under it, which is what its numbers are
+        // to be set from (how much of the lean the game's horizon takes, how far the rider's head goes on the bike)
+        const auto rode = [](int at) { return double(g_rode[at].load(std::memory_order_relaxed)); };
+        if (rode(kRodeFrames) >= 64) {
+            const double deg = 57.29578;
+            log("the rider's view on the bike, %.0f frames in %.0f s: the bike leaned up to %.0f degrees at up to %.0f degrees a "
+                "second, the horizon took %.0f %% of that at up to %.0f degrees a second; the nose was up to %.0f degrees up or "
+                "down; the bike's way was up to %.0f degrees off its nose as the view had it, and the view up to %.1f degrees "
+                "behind where it was going to; the camera was moved up to %.0f mm from the game's place", rode(kRodeFrames),
+                rode(kRodeSeconds), rode(kRodeLean) * deg, rode(kRodeLeanPace) * deg, rode(kRodeLevel) * 100,
+                rode(kRodeRollPace) * deg, rode(kRodeNose) * deg, rode(kRodeSlip) * deg, rode(kRodeBehind) * deg,
+                rode(kRodeMoved) * 1000);
+            log("  the game's own view under it: its horizon took %.0f %% of the bike's lean, it was up to %.1f degrees off the "
+                "bike's heading while he didn't look round, and the rider's head was %.2f to %.2f m to the right of the bike's "
+                "middle, %.2f to %.2f m ahead of it and %.2f to %.2f m over it", rode(kRodeGameShare) * 100, rode(kRodeGameOff) * deg,
+                rode(kRodeLow), rode(kRodeHigh), rode(kRodeLow + 1), rode(kRodeHigh + 1), rode(kRodeLow + 2), rode(kRodeHigh + 2));
+            log("  how unevenly it went, in degrees a frame: the nose's heading %.3f and the view's %.3f, the bike's lean %.3f and "
+                "the horizon %.3f", rode(kRodeNoseRough), rode(kRodeHeadingRough), rode(kRodeBikeRough), rode(kRodeHorizonRough));
+        }
+        for (auto& r : g_rode) r.store(0.f, std::memory_order_relaxed);
+        g_rodeAgain.store(true, std::memory_order_relaxed);
+        g_inCarAgain.store(true, std::memory_order_relaxed);
     }
     uint8_t* view = viewState();
     int32_t mode = kThird;
     static Peek atMode;
     if (view && !peek(atMode, view + kViewMode, &mode, 4)) view = nullptr;
-    if (view && mode != kThird && now < g_viewBackBy) return requestView(view, kThird);
+    if (view && mode != kThird && now < g_viewBackBy) {
+        // (the game's cut back out: glided over; only the seat's view and the rider's begin inside his head)
+        if (g_viewBackBy - now > 1500)
+            viceGlideAllow(g_optView.load(std::memory_order_relaxed) == 0 ? VICE_GLIDE_LEAVE : VICE_GLIDE_EVEN, 300);
+        requestView(view, kThird);
+        return g_viewBackBy - now > 2600;
+    }
     if (view) requestView(view, g_viewWas);
     // (his report, Dec 23, 12:28 AM: "I'm stuck on first person", with the in-car view off and the drift camera
     // unticked. Said in the log from now on, and to the mod, whose drift camera waits for this word before it covers
@@ -1301,18 +1629,28 @@ void giveViewBack(ULONGLONG now) {
     if (pEmit) pEmit("viceunleashed:view", view && mode != kThird ? "{\"ok\":true,\"first\":true,\"back\":true}"
                                                                 : "{\"ok\":true,\"first\":false,\"back\":true}");
     g_viewOurs = false, g_viewBackBy = 0;
+    return false;
 }
 
 void neckTick(Ent car, bool driving, ULONGLONG now) {
     static ULONGLONG sentAt, leftFrom;
     static bool saidFirst, fought;
     static int left;
+    // The way in (ViceFlight.h): since when the view is wanted, whether the picture is on its way to his eyes with the
+    // game not asked yet, and when the game was asked.
+    static ULONGLONG wantFrom, askedAt;
+    static bool leading;
     const bool want = driving && g_neckWant.load(std::memory_order_relaxed) &&
                       now - g_neckAt.load(std::memory_order_relaxed) < 1000;
     if (!want) {
-        g_neckCar.store(nullptr, std::memory_order_release);
         sentAt = 0, saidFirst = false, left = 0, fought = false;
-        return giveViewBack(now);
+        if (leading) leading = false, viceGlideLeadOff();  // (not wanted after all: the picture goes back out)
+        wantFrom = askedAt = 0;
+        // The game takes three or four frames to go out of first person, and shows it until then. So the view stays as
+        // it is for those: the hood's place, a level horizon on a bike that leans and a head turned into a slide would
+        // all be gone in one frame, with the change itself still to come.
+        if (!giveViewBack(now) || !driving) g_neckCar.store(nullptr, std::memory_order_release);
+        return;
     }
     // Something else that switches the view (his log, Dec 23, 12:23 AM: the game went in and out of first person 348
     // times in 47 s with this plugin asking for it all the while): after the fourth time in three seconds the in-car
@@ -1333,15 +1671,29 @@ void neckTick(Ent car, bool driving, ULONGLONG now) {
     if (!why) {
         body = static_cast<uint8_t*>(reinterpret_cast<GuidToVehicleFn>(static_cast<uint8_t*>(pGameBase()) +
                                                                        kGuidToVehicle)(&car));
-        if (!g_viewOurs) {
-            int32_t was = kNoRequest;
-            ask(view + kViewRequest, &was, 4);
-            g_viewWas = was == kThird || was == kFirstPerson ? kNoRequest : was;  // (a request some mod left there)
-        }
-        g_viewOurs = true, g_viewBackBy = 0;
-        requestView(view, kFirstPerson);
         static Peek atMode;
         peek(atMode, view + kViewMode, &mode, 4);
+        // Wanted anew, from third person: the picture sets off for his eyes before the game is asked, so that he is
+        // never seen from behind without his head (the seat's view alone: the hood's and the bumper's cameras aren't
+        // where his head is, and get the glide after the game's cut).
+        if (!wantFrom) {
+            wantFrom = now, askedAt = 0;
+            // (what the log says of a stay in the view begins here: the last one ran on for a few frames after its lines)
+            g_neckFrames.store(0), g_neckTurn.store(0.f), g_neckLean.store(0.f), g_inCarAgain.store(true), g_rodeAgain.store(true);
+            leading = mode != kFirstPerson && g_optView.load(std::memory_order_relaxed) == 0 && viceGlideLead(body);
+        }
+        if (!(leading && mode != kFirstPerson && !viceGlideAsks(wantFrom))) {
+            if (!askedAt) askedAt = now, viceGlideAsked(250);
+            leading = false;
+            if (!g_viewOurs) {
+                int32_t was = kNoRequest;
+                ask(view + kViewRequest, &was, 4);
+                g_viewWas = was == kThird || was == kFirstPerson ? kNoRequest : was;  // (a request some mod left there)
+            }
+            g_viewOurs = true, g_viewBackBy = 0;
+            if (mode != kFirstPerson && now - askedAt < 1500) viceGlideAllow(VICE_GLIDE_ARRIVE, 300);  // (the game's cut)
+            requestView(view, kFirstPerson);
+        }
     }
     if (body) g_carVouchedAt.store(now, std::memory_order_relaxed);
     g_neckCar.store(body, std::memory_order_release);
@@ -1391,6 +1743,7 @@ constexpr uintptr_t kFollowCallA = 0x00FBCEB5, kFollowCallB = 0x03223153;  // th
 const uint8_t kFollowBytesA[5] = {0xE8, 0xB6, 0x00, 0x00, 0x00}, kFollowBytesB[5] = {0xE8, 0x18, 0x9E, 0xD9, 0xFD};
 constexpr uintptr_t kDirector = 0x099FECE8;  // a pointer to the gameplay director; the camera that shows at +0x238
 constexpr size_t kDirectorActive = 0x238;
+constexpr size_t kDirectorFrame = 0x180;     // ... and the frame it made last: the picture, before anything of ours
 constexpr uintptr_t kLensStore = 0x053AFAC5;  // vmovss [rcx+50h], xmm0: the frame's field of view, degrees
 const uint8_t kLensBytes[5] = {0xC5, 0xFA, 0x11, 0x41, 0x50};
 constexpr uint32_t kChaseStaleMs = 400;  // of the game's time: the mod's word older than this is no longer followed
@@ -1398,6 +1751,7 @@ constexpr uint32_t kChaseBreakMs = 250;  // not placed for this long (another ca
 constexpr float kChaseEase = 0.35f;      // seconds from the game's own camera to ours, and back
 constexpr float kChaseAhead = 0.1f;      // the yaw is carried on at its turning speed for this long at most
 constexpr float kChaseFar = 60.f;        // metres: further than this from the game's own camera, something is wrong
+constexpr float kHeaveMost = 1.5f;       // metres: a boat's camera is never further than this off the height it rides at
 constexpr float kChaseGrade = 0.6f;      // (the mod's GRADE_MAX)
 
 struct ChaseView {  // the mod's word
@@ -1410,7 +1764,16 @@ struct ChaseView {  // the mod's word
     chasefx::Settings set;
     float look = 0, looks = 0, tvx = 0, tvy = 0;  // (looks: seconds the view takes to swing round to a look; 0: a cut)
     float glide = 0;  // seconds the distance and the height take to get to what is asked for (0: there at once)
+    float heave = 0;  // seconds the camera takes to follow the vehicle's own height: a boat on waves (0: it rides along)
+    // The camera keeps out of the world (roomfx.h): wanted, and how high the vehicle's top is over its middle (0: not
+    // said; for the arm, which begins over the roof)
+    bool walls = false;
+    float top = 0, half = 0;  // (and how far its roof goes ahead of its middle and behind, for a view that aims over it)
     int anew = 0;
+    // The player's own look (orbitfx.h): the right stick (right, up), what he may do with it now, and its numbers
+    float sx = 0, sy = 0;
+    orbitfx::Mode orbit = orbitfx::OFF;
+    orbitfx::Tune orb;
     uint32_t ms = 0;  // the game's time when it came
 };
 ChaseView g_chaseView;
@@ -1440,12 +1803,60 @@ struct Chaser {  // (the thread the game works its camera out on)
     // the mod's count of new beginnings
     chasefx::Rule rule;
     chasefx::Look look;  // the player's look on top of it, as far round as it has swung
-    chasefx::Place dist, height;  // and how far off and how high the camera is, on its way to the mod's
+    // Coming in: how far round from that look the view still is (it began where the picture looked, and comes to
+    // nothing), seconds that swing takes (0: none under way), and where it began, round from the rule's
+    chasefx::Look swing;
+    float arrive = 0, arriveFrom = 0;
+    bool coming = false;             // ... and the view is still eased over from the game's, which is carried round with it
+    // The way in (placeCamera): it waits for the finished frames to be looked at, since WAITMS; meanwhile the vehicle's
+    // going (CARGOES, metres a second) and the picture's heading and turning (PICRATE, radians a second) are taken
+    // from the frames as they come. WHOLE: it came in whole, the change glided over on the finished frame.
+    bool waits = false, whole = false;
+    uint8_t* cam = nullptr;  // (the follow camera it was placed in last: the game has two, a walker's and a vehicle's)
+    uint32_t waitMs = 0, carMs = 0, picMs = 0;
+    int carN = 0, picN = 0;
+    Packed carWas{};
+    neckfx::Vec carGoes;
+    float picYaw = 0, picRate = 0, picRateWas = 0;
+    chasefx::Place level;         // the height a boat rides at, without its waves
+    chasefx::Place dist, height, aim;  // and how far off and how high the camera is, and looks, on its way to the mod's
     uint32_t ruleMs = 0;
     Packed was{};
     int anew = -1;
     float nose = 0;
+    orbitfx::Orbit orbit;  // the player's own look, over the rule's and the looks' (orbitfx.h)
+    float lookWas = 0;     // the look asked for on the frame before
+    chasefx::Place gun;    // how much of the view is the one for a weapon out (0 to 1)
+    roomfx::Fit fit;  // the camera brought in for what is in its way
+    uint32_t rigs = 0;
 } g_chaser;
+
+// The camera keeps out of the world (roomfx.h). His word, Dec 30, 9:08 PM: "just implement something so the camera
+// doesn't clip with the objects around the world. Let's fix that. Spend some time on it." The drift camera (the
+// bike's, the boat's and the drag wheelie's are the same one) was put where its rule said, wall or no wall.
+// The camera's thread says the arm it wants on every frame (g_rig: from the point looked at, inside the vehicle, up to
+// over the roof, and from there to the camera's place); the script's thread, the only one that may ask the game for a
+// ray, looks along it on each of its ticks (roomTick) and says what is free (g_room); the camera's thread brings the
+// camera in by that, quickly in and gently out. With nothing in the way the place is the rule's own to the last bit.
+constexpr float kOverRoof = 0.3f;   // metres over the vehicle's top the arm begins
+constexpr float kRoofGuess = 0.5f;  // metres over the point looked at the top is taken to be, when the mod doesn't say
+constexpr float kRootLeast = 0.3f;  // metres over the vehicle's middle the mast begins at the least (a car on its roof)
+constexpr float kLookPast = 2.f;    // metres past the car's middle the view looks on to, as the camera comes in
+// (metres off what is in the way, off what is beside it, a post's width; seconds looked ahead: with the script's
+// ticks and the frames as they come in his game, 0.1 let a fast swing within a hand's width of a wall, 0.12 doesn't)
+constexpr roomfx::Sizes kChaseRoom{0.35f, 0.45f, 0.6f, 0.12f};
+roomfx::Tune g_chaseTune{kChaseRoom};  // (those, and how fast it comes in and goes out, unless the mod says others)
+roomfx::Rig g_rig;
+roomfx::Room g_room;
+std::atomic_flag g_rigLock = ATOMIC_FLAG_INIT, g_roomLock = ATOMIC_FLAG_INIT;
+std::atomic<uint32_t> g_roomFrames{0}, g_roomIn{0};  // for the log: frames placed with the look on; with the camera in
+std::atomic<float> g_roomLeast{1.f};                 // and the least of its arm it had
+roomfx::Room room() {
+    while (g_roomLock.test_and_set(std::memory_order_acquire)) {}
+    const roomfx::Room r = g_room;
+    g_roomLock.clear(std::memory_order_release);
+    return r;
+}
 
 ChaseView chaseView() {
     while (g_chaseLock.test_and_set(std::memory_order_acquire)) {}
@@ -1487,26 +1898,175 @@ float ruleHere(Chaser& k, const ChaseView& v, const Pose& car, uint32_t ms, floa
     return k.rule.step(k.nose, m.x, m.y, dt, v.set);
 }
 
+// Coming in. His word, Dec 31, 1:47 PM, on getting into a car from the foot camera: "it seems to be twitchy and very
+// aggressive", while "coming out of the drift camera into the foot camera, it is very smooth". His log of that
+// drive: the drift camera comes a tenth of a second to a second after the foot camera lets go, and it came from
+// wherever the game's own view looked to behind the car in kChaseEase: a quarter turn in a third of a second when
+// he got in at the door, and in one frame when the two looked opposite ways (he walked up to the car's nose). What
+// was left of the foot camera's own glide was carried round with that turn.
+// Now the view begins looking the way the game's own looks, whatever way that is, so that only its place is eased
+// over; and from there it swings round the car to where the rule has it as a held look does (chasefx::Look), in
+// kArrive seconds and kArriveTurn more for half a turn, times how long a change of view is set to take over
+// glidefx::kSeconds. The camera is the rule's own all the way round: on the car, and out of the walls. While its
+// place is still eased over from the game's, the game's view is carried round the car with the swing (placeCamera):
+// the picture turns at the swing's own pace from the first frame, with no second turn from one view to the other
+// in it.
+// With smooth switching off (0), or a mod that says no "looks", it comes in as it did.
+//
+// His word on that, Dec 31, 5:06 PM: "the foot to drift isnt smooth enought yet". His log of those drives: the swing
+// was calm, but the camera's place still went over inside the game's follow camera in kChaseEase, and one frame of
+// each had the picture half a metre from where the frame before left it. And when he asked for a look meanwhile
+// (the view behind as he backed out of a parking spot, a touch of the right stick), all that was left of the swing
+// went at that look's own quick pace: 87 degrees round a boat at 518 degrees a second.
+// So now the drift camera comes in WHOLE, on one frame, and that frame is glided over where getting out is: on the
+// finished frame (ViceFlight.h, viceChaseFrame), from wherever the picture is, at the speed it has. For that the
+// finished frames must be looked at already, and the picture's own going known: the camera waits for it, a few
+// frames (kSeenLeastMs; no longer than kArriveWaitMs, after which it comes in the old way; kArriveDeadMs where the
+// finished frames aren't looked at at all: the hand-off couldn't be led through this plugin). While it waits it takes
+// the vehicle's going and the picture's turning from the frames: the glide sets off from the first, and the swing
+// round the car from the second, so that nothing stops or starts as the view changes.
+// The swing itself is apart from the player's look now (Chaser::swing): it goes to its end at its own pace whatever
+// is asked meanwhile, and a look asked for goes round at that look's pace on top of it.
+// His log of Jan 1, 2:46 AM: on a muscle car the picture twitched for a third of a second as it came in, 9 degrees in
+// one frame. He was turning the view with the stick just then. The camera began where the picture had looked a frame
+// ago, and the stick's turning from nothing. So now it begins where the picture will be on this very frame, and with
+// the stick still held it goes on turning as the picture did (orbitfx.h).
+constexpr float kArrive = 0.7f, kArriveTurn = 1.f;
+constexpr float kArriveLeast = 0.1f;   // radians: nearer than this to where it is going there is no swing to speak of
+constexpr uint32_t kSeenLeastMs = 60, kArriveWaitMs = 250;  // of the game's time
+constexpr uint32_t kArriveDeadMs = 120;  // ... and no longer than this where the finished frames aren't looked at at all
+constexpr float kArriveTimes = 2.f;    // getting in, the change is glided over in this many times the usual length ...
+constexpr DWORD kSatMs = 4000;         // ... for this long after he sat down at the wheel; a view come back to: once
+constexpr float kTurnsMost = 3.f;      // radians a second: no more of the picture's turning than this is taken on
+constexpr float kPlaceLeast = 0.6f;    // seconds a new distance, height or aim takes at the least, once the camera is in
+std::atomic<float> g_smoothS{0.f};     // seconds a change of view takes, as the mod says (onSmooth); 0: cuts
+std::atomic<float> g_arriveSaid{NAN}, g_arriveTurnSaid{NAN};  // the two as the mod says them, for tuning (onSmooth)
+std::atomic<float> g_arriveTimesSaid{NAN};  // ... and kArriveTimes
+std::atomic<ULONGLONG> g_satAt{0};     // when he sat down at the wheel (the script's thread)
+std::atomic<uint32_t> g_arrived{0};    // for the log: how often it came in with a swing, and the last one
+std::atomic<float> g_arrivedRound{0.f}, g_arrivedTook{0.f};
+inline float arriveTime(float round, float smooth) {
+    const float base = g_arriveSaid.load(std::memory_order_relaxed), turn = g_arriveTurnSaid.load(std::memory_order_relaxed);
+    return ((std::isfinite(base) ? std::clamp(base, 0.1f, 3.f) : kArrive) +
+            (std::isfinite(turn) ? std::clamp(turn, 0.f, 4.f) : kArriveTurn) * round / 3.14159265f) *
+           std::clamp(smooth / glidefx::kSeconds, 0.5f, 2.5f);
+}
+
 // The player's look on top of the rule's direction RULE (behind, to a side; the view behind while backing up): how
 // far round it is on this frame. It is no cut: swung round to on every drawn frame (chasefx::Look), in about the
 // seconds the mod says ("looks"; none: at once, as before Dec 23). While the view is whole it goes to the look
-// asked for. Coming from the game's own view it starts where that view looks (behind the car, or behind as well:
-// the game's own look behind) and waits there until the view is whole; going back to the game's own view (the mod
-// stands aside, or is silent) it swings to where that view looks first.
-float lookHere(Chaser& k, const ChaseView& v, const Pose& game, float rule, float dt, bool wanted, bool begins) {
+// asked for. Coming from the game's own view it starts where that view looks and swings round from there (above; as
+// it was, with smooth switching off: behind the car, or behind as well for the game's own look behind, waiting
+// there until the view is whole); going back to the game's own view (the mod stands aside, or is silent) it swings
+// to where that view looks first.
+float lookHere(Chaser& k, const ChaseView& v, const Pose& game, float rule, float dt, bool wanted, bool begins,
+               float turns = 0, float since = 0) {
     const neckfx::Vec g = game.forward.vec();
     const auto along = [&g](float yaw) { return g.x * std::cos(yaw) + g.y * std::sin(yaw); };
     const bool gameLooks = v.look != 0 && along(rule + v.look) > along(rule);  // (the game's own view looks that way too)
+    const float smooth = g_smoothS.load(std::memory_order_relaxed);
+    const float lean = chasefx::wrap(rule - k.nose);
     float to = v.look;
     if (!wanted) {
         to = gameLooks ? v.look : 0.f;
+        k.coming = false;
+    } else if (smooth > 0 && v.looks > 0) {
+        if (begins) {
+            // where the picture looks (GAME, SINCE seconds ago; TURNS: and how it turns, radians a second), round from
+            // the rule's (a view that looks straight down looks no way). The look asked for is there from the first
+            // frame; what is between it and the picture is the swing in.
+            const bool flat = g.x * g.x + g.y * g.y > 0.04f;
+            const float from = flat ? chasefx::wrap(std::atan2(g.y, g.x) + turns * since - rule) : gameLooks ? v.look : 0.f;
+            const float round = std::fabs(chasefx::wrap(from - to));
+            k.look.set(to);
+            k.arrive = round > 0.003f || std::fabs(turns) > 0.02f ? arriveTime(round, smooth) : 0.f;
+            // (straight across, the view goes on round the side it already leans to, as a look does)
+            float off = chasefx::wrap(from - to);
+            if (round > 3.14159265f - 0.05f) off = lean >= 0 ? -round : round;
+            k.swing.set(k.arrive > 0 ? off : 0.f, k.arrive > 0 ? turns : 0.f);
+            k.arriveFrom = from, k.coming = true;
+            if (round > kArriveLeast) {
+                g_arrivedRound.store(round, std::memory_order_relaxed), g_arrivedTook.store(k.arrive, std::memory_order_relaxed);
+                g_arrived.fetch_add(1, std::memory_order_relaxed);
+            }
+        }
+        if (k.w >= 1) k.coming = false;
     } else if (!(k.w >= 1)) {
-        if (begins) k.look.set(gameLooks ? v.look : 0.f);
+        if (begins) k.look.set(gameLooks ? v.look : 0.f), k.swing.set(0), k.arrive = 0;
         to = k.look.at();
+        k.coming = false;
     }
-    if (!(v.looks > 0)) return k.look.set(to), k.look.at();
+    // (the swing in goes on to its end, wanted or not: it ends where its own spring says it is there)
+    if (k.arrive > 0) {
+        if (dt > 0) k.swing.step(0, k.arrive, dt, lean);
+        if (k.swing.at() == 0 && k.swing.rate() == 0) k.arrive = 0;
+    }
+    if (!(v.looks > 0)) return k.look.set(to), k.look.at() + k.swing.at();
     // (straight across with nothing else to go by, the look goes on round the side the view already leans to)
-    return dt > 0 ? k.look.step(to, v.looks, dt, chasefx::wrap(rule - k.nose)) : k.look.at();
+    return (dt > 0 ? k.look.step(to, v.looks, dt, lean) : k.look.at()) + k.swing.at();
+}
+
+// The player's own look, and his aim (orbitfx.h). With the stick left alone and no weapon out nothing here changes OFF
+// or F. Otherwise the camera is on an arm as long as the rule's behind the point the view turns about: the one the rule
+// looks at, or with a weapon out one over the roof, so that the middle of the picture, where the game aims, isn't on
+// his own car. The game takes a shot's way from this very camera (ViceHook mods that looked found it so), which is why
+// it is turned here, before the game finishes it, and not on the finished frame.
+constexpr float kOrbitLow = -50, kOrbitHigh = 12, kGunLow = -40, kGunHigh = 35;  // degrees the view may look up
+constexpr float kOrbitSteep = 48;         // and the most it looks up on a hill, from the level
+constexpr float kOrbitFloor = 0.1f, kOrbitFloorBoat = 0.8f;  // metres over the vehicle's middle: the camera is no lower
+constexpr float kGunIn = 0.6f;            // seconds the view takes to the one for a weapon out, and back
+constexpr uint32_t kStickFreshMs = 150;   // the stick as the mod said it longer ago than this is a stick let go of
+std::atomic<bool> g_outHeld{false};
+// How much of it is in the view now: 0, and nothing was changed.
+float orbitHere(Chaser& k, const ChaseView& v, bool wanted, bool begins, uint32_t ms, float dt, neckfx::Vec& aim,
+                neckfx::Vec& off, neckfx::Vec& f) {
+    const orbitfx::Mode mode = wanted && v.rule ? v.orbit : orbitfx::OFF;
+    const float to = mode >= orbitfx::GUN ? 1.f : 0.f;
+    if (begins) k.orbit.reset(), k.gun.set(to);
+    const float was = std::clamp(k.gun.at(), 0.f, 1.f);
+    float g = k.gun.step(to, kGunIn, dt);
+    if (std::fabs(g - to) < 5e-4f) k.gun.set(to), g = to;
+    g = std::clamp(g, 0.f, 1.f);
+    const neckfx::Vec arm = aim + off * -1.f;
+    const float length = std::sqrt(neckfx::dot(arm, arm));
+    const auto rise = [&v](float yaw) {  // the road's, for each metre along YAW
+        return std::clamp(v.gx * std::cos(yaw) + v.gy * std::sin(yaw), -kChaseGrade, kChaseGrade);
+    };
+    orbitfx::In in;
+    in.yaw = std::atan2(f.y, f.x), in.pitch = std::asin(std::clamp(f.z, -1.f, 1.f));
+    const float tip = v.orb.level * orbitfx::kDeg + std::atan(rise(in.yaw)) - in.pitch;
+    in.pitch += tip * g, in.carry = tip * (g - was);
+    if (mode < orbitfx::GUN && g < was) in.keep = g / was;
+    if (ms - v.ms <= kStickFreshMs) in.sx = v.sx, in.sy = v.sy;
+    in.mode = mode, in.speed = std::hypot(v.tvx, v.tvy);
+    const bool gun = mode >= orbitfx::GUN;
+    // (up and down is meant from the road he is on)
+    const float hill = std::atan(rise(k.orbit.active() ? k.orbit.yaw() : in.yaw));
+    in.low = (gun ? kGunLow : kOrbitLow) * orbitfx::kDeg + hill;
+    // (steeper up than that the camera, low behind him, would come into the vehicle)
+    in.high = std::min((gun ? kGunHigh : kOrbitHigh) * orbitfx::kDeg + hill, kOrbitSteep * orbitfx::kDeg);
+    const float roof = v.top > 0 ? v.top : v.aim + kRoofGuess, over = std::max(aim.z, roof + v.orb.lift);
+    const float pivot = aim.z + (over - aim.z) * g, overRoof = std::max(off.z, roof + kOverRoof);
+    if (k.fit.mast() < 0.999f) {  // (under a low roof the view isn't taken from higher than there is room)
+        const float root = std::max(aim.z, kRootLeast), room = root + (overRoof - root) * k.fit.mast();
+        in.low = std::max(in.low, std::min(-std::asin(std::clamp((room - pivot) / length, -0.2f, 1.f)), in.pitch));
+    }
+    k.orbit.step(in, dt, v.orb);
+    g_outHeld.store(k.orbit.held(), std::memory_order_relaxed);
+    if (!k.orbit.active() && !(g > 0)) return 0;
+    const float yaw = k.orbit.active() ? k.orbit.yaw() : in.yaw, up = k.orbit.active() ? k.orbit.pitch() : in.pitch;
+    // (aiming up or down over a long roof, the view turns about a point higher over it: the shot clears both its ends)
+    const float steep = std::fabs(std::tan(up - std::atan(rise(yaw)))) * v.half - v.orb.lift;
+    const float high = std::max(aim.z, over + std::clamp(steep, 0.f, 4.f));
+    const neckfx::Vec about = aim * (1 - g) + neckfx::Vec{0, 0, high} * g;
+    // No lower than a little over the road, wherever round the car it is; and while it is brought in for something in
+    // its way, higher by that: its arm begins over the roof and mustn't come down through the car
+    const float flat = off.z + std::hypot(off.x, off.y) * rise(std::atan2(f.y, f.x));
+    float floor = std::min(v.heave > 0 ? kOrbitFloorBoat : kOrbitFloor, flat) - length * std::cos(up) * rise(yaw);
+    if (!k.fit.whole()) floor += std::max(overRoof - floor, 0.f) * (1 - k.fit.arm());
+    const orbitfx::Spot s = orbitfx::spot(yaw, up, about.x, about.y, about.z, length, floor);
+    aim = about, off = {s.x, s.y, s.z}, f = {s.fx, s.fy, s.fz};
+    return std::max(k.orbit.mix(), g);
 }
 
 void placeCamera(uint8_t* cam) {
@@ -1520,10 +2080,11 @@ void placeCamera(uint8_t* cam) {
     memcpy(&ms, base + kGameMs, 4), memcpy(&step, base + kGameStep, 4);
     const bool wanted = v.on && car && ms - v.ms <= kChaseStaleMs;
     const auto none = [&k] {
-        k.w = 0, k.has = false, k.look.set(0);  // (a look begins from the game's own view, behind the car)
+        // (a look begins from the game's own view)
+        k.w = 0, k.has = false, k.look.set(0), k.swing.set(0), k.arrive = 0, k.coming = false, k.whole = false;
         g_chaseWeight.store(0.f, std::memory_order_relaxed);
     };
-    if (!car || (!wanted && !(k.w > 0))) return none();
+    if (!car || (!wanted && !(k.w > 0))) return k.waits = false, none();
     // only the camera the game shows (not in a cutscene, not the other follow camera)
     uint64_t director = 0, active = 0;
     static Peek atActive, atCamera, atCar;  // (one thread at a time: onFollow's guard)
@@ -1535,27 +2096,130 @@ void placeCamera(uint8_t* cam) {
     Pose game, p;
     if (!peek(atCamera, cam + 0x20, &game, sizeof(game)) || !sound(game)) return;
     if (k.has && memcmp(&game, &k.wrote, sizeof(Pose)) == 0) return;  // ours already: the second call of a frame
-    if (ms - k.ms > kChaseBreakMs) k.w = 0, k.rule.reset(), k.look.set(0);
+    if (ms - k.ms > kChaseBreakMs)
+        k.w = 0, k.rule.reset(), k.look.set(0), k.swing.set(0), k.arrive = 0, k.coming = false, k.waits = k.whole = false;
     k.ms = ms;
     const bool begins = !(k.w > 0);
     const float dt = step > 0 ? std::min(step, 0.1f) : 0.f;
-    k.w = std::clamp(k.w + (wanted ? dt : -dt) / kChaseEase, 0.f, 1.f);
-    if (!(k.w > 0) || !peek(atCar, car + 0x40, &p, sizeof(p)) || !sound(p)) return none();
+    if (!peek(atCar, car + 0x40, &p, sizeof(p)) || !sound(p)) return k.waits = false, none();
+    // The way in (above lookHere): whole, once the finished frames are looked at and the picture's going is known.
+    Pose pic = game;  // the picture as it is: the game's own follow camera, or better the frame its director made last
+    float turns = 0, apart = 0;
+    if (begins && wanted && g_smoothS.load(std::memory_order_relaxed) > 0 && v.rule && v.looks > 0) {
+        if (!k.waits) k.waits = true, k.waitMs = ms, k.carN = k.picN = 0, k.carGoes = {}, k.picRate = k.picRateWas = 0;
+        const auto since = [&](uint32_t was) {  // seconds since the frame at WAS
+            const float gap = float(ms - was) * 0.001f;
+            return std::isfinite(step) && step >= 0.0005f && step <= 0.25f && gap < step * 1.5f + 0.0015f ? step : gap;
+        };
+        if (k.carN > 0 && ms != k.carMs) {
+            neckfx::Vec went = between(k.carWas, p.at) * (1 / since(k.carMs));
+            if (!(neckfx::dot(went, went) < 90.f * 90.f)) went = {};  // (put somewhere else: that is no going)
+            k.carGoes = k.carN > 1 ? (k.carGoes + went) * 0.5f : went;
+        }
+        if (k.carN == 0 || ms != k.carMs) k.carWas = p.at, k.carMs = ms, k.carN++;
+        static Peek atShown;
+        Pose shown;
+        bool has = false;
+        if (peek(atShown, reinterpret_cast<uint8_t*>(director) + kDirectorFrame, &shown, sizeof(shown)) && sound(shown)) {
+            const neckfx::Vec off = between(p.at, shown.at), f = shown.forward.vec();
+            has = neckfx::dot(off, off) < kChaseFar * kChaseFar && f.x * f.x + f.y * f.y > 0.04f;
+        }
+        if (has) {
+            const neckfx::Vec f = shown.forward.vec();
+            const float heading = std::atan2(f.y, f.x);
+            if (k.picN > 0 && ms != k.picMs)
+                k.picRateWas = k.picRate, k.picRate = chasefx::wrap(heading - k.picYaw) / since(k.picMs);
+            if (k.picN == 0 || ms != k.picMs) k.picYaw = heading, k.picMs = ms, k.picN++;
+            pic = shown;
+            apart = std::acos(std::clamp(neckfx::dot(f, game.forward.vec()), -1.f, 1.f));
+        } else {
+            k.picN = 0;
+        }
+        const unsigned seen = viceGlideSeen();
+        if (!(seen >= kSeenLeastMs && k.carN >= 3) && ms - k.waitMs < (seen ? kArriveWaitMs : kArriveDeadMs)) return none();
+        k.whole = seen >= kSeenLeastMs;
+        // (its turning, where two frames in a row agree on it: a picture that cut in between turned at no speed)
+        if (k.whole && k.picN >= 3 &&
+            std::fabs(k.picRate - k.picRateWas) < 0.35f + 0.5f * std::max(std::fabs(k.picRate), std::fabs(k.picRateWas)))
+            turns = std::clamp((k.picRate + k.picRateWas) / 2, -kTurnsMost, kTurnsMost);
+        if (!k.whole) pic = game;
+    } else if (begins) {
+        k.whole = false;
+    }
+    k.waits = false;
+    if (begins && k.whole) k.w = 1;  // (whole: the change is glided over on the finished frame)
+    else k.w = std::clamp(k.w + (wanted ? dt : -dt) / kChaseEase, 0.f, 1.f);
+    if (!(k.w > 0)) return none();
     // where the mod's rule has the camera: behind the view's direction, in the world's axes, from the car's place now
     const float age = std::min(float(ms - v.ms) / 1000.f, kChaseAhead);
     float yaw = v.yaw + v.rate * age, took = 0;
     if (v.rule) {
         yaw = ruleHere(k, v, p, ms, step, &took);
-        yaw += lookHere(k, v, game, yaw, took, wanted, begins);
+        // (a look behind takes the view over from wherever the stick has turned it, and goes on from there the short
+        // way; so does any other look that comes while the view is on its way back from the stick's)
+        float round, turning;
+        if (!begins && wanted && (v.orbit == orbitfx::OFF || (!k.orbit.held() && v.look != k.lookWas)) &&
+            k.orbit.give(&round, &turning))
+            k.look.set(k.look.at() + round, k.look.rate() + turning);
+        k.lookWas = v.look;
+        yaw += lookHere(k, v, pic, yaw, took, wanted, begins, turns, dt);
     } else {
-        k.rule.reset(), k.look.set(0);
+        k.rule.reset(), k.look.set(0), k.swing.set(0), k.arrive = 0;
     }
     g_chaseRule.store(v.rule, std::memory_order_relaxed);
-    const float glide = v.rule && !begins ? v.glide : 0.f;
+    // (the distance, the height and the aim: there at once as it comes in; after that a new one is gone to, in the
+    // mod's time for it, or kPlaceLeast where it says none: a vehicle measured anew is no hop)
+    const float glide = v.rule && !begins ? (v.glide > 0 ? v.glide : kPlaceLeast) : 0.f;
     const float d = k.dist.step(v.dist, glide, took), height = k.height.step(v.height, glide, took);
+    const float aimUp = k.aim.step(v.aim, glide, took);
     neckfx::Vec off{-d * std::cos(yaw), -d * std::sin(yaw), 0};
     off.z = height + std::clamp(v.gx * off.x + v.gy * off.y, -kChaseGrade * d, kChaseGrade * d);
-    neckfx::Vec f = neckfx::unit(p.up.vec() * v.aim + off * -1.f);  // at the car's middle, AIM up
+    // A boat goes up and down with every wave, and rolls. The camera, and the point it looks at, keep to the height it
+    // rides at instead: a spring behind the boat's own, never further off it than kHeaveMost. So the horizon is still
+    // and the boat is what moves in the picture. (Not for a car: v.heave is 0, and nothing below differs.)
+    const bool steady = v.heave > 0;
+    if (!steady || begins || std::fabs(k.level.at() - p.at.z) > 10.f) k.level.set(p.at.z);
+    const float behind = steady ? k.level.step(p.at.z, v.heave, took) - p.at.z : 0.f;
+    neckfx::Vec aim = steady ? neckfx::Vec{0, 0, aimUp} : p.up.vec() * aimUp;
+    neckfx::Vec f = neckfx::unit(aim + off * -1.f);  // at the car's middle, AIM up
+    const float own = orbitHere(k, v, wanted, begins, ms, took, aim, off, f);  // the player's own look, and his aim
+    const float heave = steady ? kHeaveMost * std::tanh(behind / kHeaveMost) : 0.f;
+    off.z += heave;
+    // The world in the way (roomfx.h). With nothing in it, nothing below changes OFF or F.
+    const roomfx::Room found = room();
+    if (begins) k.fit.reset(found.count);  // (what was found for the drive before isn't this one's)
+    k.fit.step(found, dt, v.walls && wanted, g_chaseTune.pace());
+    if (v.walls || !k.fit.whole()) {
+        roomfx::Rig g;
+        g.root = {aim.x, aim.y, std::max(aim.z, kRootLeast) + heave};
+        g.top = {0, 0, std::max({height, (v.top > 0 ? v.top : aimUp + kRoofGuess) + kOverRoof, g.root.z - heave}) + heave};
+        g.place = {off.x, off.y, off.z};
+        const neckfx::Vec r = neckfx::unit(neckfx::cross(f, neckfx::Vec{0, 0, 1}));
+        g.right = {r.x, r.y, r.z};
+        g.mast = k.fit.mast(), g.arm = k.fit.arm(), g.count = ++k.rigs;
+        g_roomFrames.fetch_add(1, std::memory_order_relaxed);
+        if (v.walls) {
+            while (g_rigLock.test_and_set(std::memory_order_acquire)) {}
+            g_rig = g;
+            g_rigLock.clear(std::memory_order_release);
+        }
+        if (!k.fit.whole()) {
+            const roomfx::Vec c = k.fit.place(g);
+            off = {c.x, c.y, c.z};
+            if (own > 0) {  // (pushed down by a low ceiling as he looks down from over the roof: not into the roof)
+                const float out = std::hypot(off.x, off.y) - std::max(v.half, 1.f);
+                const float over = std::clamp(1 - out / 1.5f, 0.f, 1.f) * own;
+                off.z += std::max((v.top > 0 ? v.top : aimUp + kRoofGuess) + 0.12f - off.z, 0.f) * over;
+            }
+            // (the view looks on past the car's middle: it doesn't turn straight down as the camera comes over the roof)
+            // (the player's own view looks where he turned it, whatever is in the camera's way)
+            const neckfx::Vec past = neckfx::unit(aim + neckfx::Vec{0, 0, heave} + off * -1.f + f * kLookPast);
+            f = own > 0 ? neckfx::unit(past * (1 - own) + f * own) : past;
+            g_roomIn.fetch_add(1, std::memory_order_relaxed);
+            if (k.fit.arm() < g_roomLeast.load(std::memory_order_relaxed))
+                g_roomLeast.store(k.fit.arm(), std::memory_order_relaxed);
+        }
+    }
     const Packed ours = moved(p.at, off);
     const neckfx::Vec gap = between(game.at, ours);
     if (!(neckfx::dot(gap, gap) < kChaseFar * kChaseFar)) {
@@ -1564,25 +2228,141 @@ void placeCamera(uint8_t* cam) {
     }
     // Coming and going is eased between the game's own view and ours. Not while the two look opposite ways (a look
     // behind): there is nothing to ease between them, so ours stays whole until the look has swung back.
+    // Coming in softly (above lookHere), the game's view is the one eased from, carried round the car by as far as
+    // ours has swung since it came: FROM, and FROMAT its place.
+    neckfx::Vec from = game.forward.vec(), over = gap;
+    Packed fromAt = game.at;
+    if (k.coming && k.w < 1) {
+        const float by = chasefx::wrap(k.look.at() + k.swing.at() - k.arriveFrom), c = std::cos(by), s = std::sin(by);
+        const auto round = [c, s](neckfx::Vec a) { return neckfx::Vec{a.x * c - a.y * s, a.x * s + a.y * c, a.z}; };
+        from = round(from);
+        fromAt = moved(p.at, round(between(p.at, game.at)));
+        over = between(fromAt, ours);
+    }
     float e = k.w * k.w * (3 - 2 * k.w);
-    if (neckfx::dot(game.forward.vec(), f) < -0.5f) e = 1, k.w = 1;
-    if (e < 1) f = neckfx::unit(game.forward.vec() * (1 - e) + f * e);
+    if (neckfx::dot(from, f) < -0.5f && (begins || e > 0.98f || !k.orbit.held())) e = 1, k.w = 1;
+    if (e < 1) f = neckfx::unit(from * (1 - e) + f * e);
     const neckfx::Vec right = neckfx::unit(neckfx::cross(f, neckfx::Vec{0, 0, 1}));
     Pose out = game;
     out.right.set(right), out.forward.set(f), out.up.set(neckfx::cross(right, f));
-    out.at = e < 1 ? moved(game.at, gap * e) : ours;
+    out.at = e < 1 ? moved(fromAt, over * e) : ours;
     if (!sound(out)) return none();
     memcpy(cam + 0x20, &out, sizeof(Pose));  // (the camera the game is working on: alive and its own)
     k.wrote = out, k.has = true;
-    g_chaseLens.store(v.lens, std::memory_order_relaxed), g_chaseWeight.store(e, std::memory_order_relaxed);
+    const float lens = v.lens * (1 + (std::clamp(v.orb.zoom, 0.3f, 1.f) - 1) * std::clamp(k.gun.at(), 0.f, 1.f));
+    sayOut(cam, f);
+    {
+        // the finished frame's side of it (ViceFlight.h): this frame as it is, and whether the view changes on it
+        ViceChaseFrame c{};
+        memcpy(c.pose, &out, sizeof(Pose));
+        c.lens = lens >= 20 && lens <= 120 ? lens : 0.f, c.ms = ms;
+        c.whole = k.whole && wanted && e >= 1, c.arrives = begins && c.whole;
+        c.watch = !begins && c.whole && k.cam && k.cam != cam;
+        k.cam = cam;
+        const float times = g_arriveTimesSaid.load(std::memory_order_relaxed);
+        c.times = GetTickCount64() - g_satAt.load(std::memory_order_relaxed) < kSatMs
+                      ? (std::isfinite(times) ? std::clamp(times, 0.5f, 4.f) : kArriveTimes) : 1.f;
+        // (as it comes in it goes as the vehicle does, and round it with the swing)
+        const float round = c.arrives ? k.swing.rate() : 0.f;
+        c.goes[0] = k.carGoes.x - round * off.y, c.goes[1] = k.carGoes.y + round * off.x, c.goes[2] = k.carGoes.z;
+        c.off = apart * 57.29578f;
+        viceChaseFrame(c);
+    }
+    g_chaseLens.store(lens, std::memory_order_relaxed), g_chaseWeight.store(e, std::memory_order_relaxed);
     g_chaseWroteAt.store(GetTickCount64(), std::memory_order_relaxed);
     g_chaseFrames.fetch_add(1, std::memory_order_relaxed);
+}
+
+// Behind an aircraft. Its camera (ViceFlight.cpp) is worked out on the finished frame, which isn't what the game aims
+// from: with a weapon out it lets go, softly, and the game's own follow camera under it is turned here as the drift camera
+// is, about a point over the aircraft, as far off as the game has it. GUN is how much of the view that is.
+struct AirAim {
+    orbitfx::Orbit orbit;
+    chasefx::Place gun, far_;
+    uint8_t* craft = nullptr;
+    Pose wrote{};
+    Packed was{};
+    uint32_t ms = 0;
+    float nose = 0, off = 0, speed = 0;
+    bool in = false, has = false;
+} g_airAim;
+constexpr float kAirIn = 0.9f, kAirLow = -60, kAirHigh = 30, kAirLevel = -6, kAirClear = 1.2f;
+void aimAir(uint8_t* cam) {
+    AirAim& k = g_airAim;
+    const auto off = [&k] { k.in = k.has = false; };
+    uint8_t* const craft = g_airCar.load(std::memory_order_acquire);
+    if (!craft) return off();
+    auto* base = static_cast<uint8_t*>(pGameBase());
+    const AimWord w = aimWord();
+    uint32_t ms;
+    float step;
+    memcpy(&ms, base + kGameMs, 4), memcpy(&step, base + kGameStep, 4);
+    const bool gun = w.air && w.mode >= orbitfx::GUN && ms - w.ms <= kAimStaleMs;
+    if (!gun && !k.in) return;
+    uint64_t director = 0, active = 0;
+    static Peek atActive, atCamera, atCar;  // (one thread at a time: onFollow's guard)
+    if (!carVouched()) atCar = Peek{};
+    memcpy(&director, base + kDirector, 8);
+    if (director < 0x10000 || !peek(atActive, reinterpret_cast<uint8_t*>(director) + kDirectorActive, &active, 8) ||
+        active != reinterpret_cast<uint64_t>(cam))
+        return;
+    Pose game, p;
+    if (!peek(atCamera, cam + 0x20, &game, sizeof(game)) || !sound(game) || !peek(atCar, craft + 0x40, &p, sizeof(p)) || !sound(p))
+        return off();
+    if (k.has && memcmp(&game, &k.wrote, sizeof(Pose)) == 0) return;  // (the second call of a frame)
+    const neckfx::Vec to = between(p.at, game.at), f = game.forward.vec();  // (the camera from the aircraft)
+    const float away = -neckfx::dot(to, f);
+    if (!(f.x * f.x + f.y * f.y > 1e-3f) || !(away > 1) || !(neckfx::dot(to, to) < kChaseFar * kChaseFar)) return off();
+    const bool begins = !k.in || k.craft != craft || ms - k.ms > kChaseBreakMs;
+    const float dt = begins || ms == k.ms ? 0.f : step > 0 ? std::min(step, 0.1f) : 0.f;
+    if (begins) {
+        if (!gun) return off();
+        k = AirAim(), k.in = true, k.craft = craft, k.far_.set(away);
+    } else if (dt > 0) {
+        const neckfx::Vec went = between(k.was, p.at);
+        k.speed = std::min(std::sqrt(neckfx::dot(went, went)) / dt, 200.f);
+    }
+    k.ms = ms, k.was = p.at;
+    const float was = std::clamp(k.gun.at(), 0.f, 1.f), want = gun ? 1.f : 0.f;
+    float g = k.gun.step(want, kAirIn, dt);
+    if (std::fabs(g - want) < 5e-4f) k.gun.set(want), g = want;
+    g = std::clamp(g, 0.f, 1.f);
+    // the view without his look: from the game's own, which the same stick turns, to one behind the nose
+    if (p.forward.x * p.forward.x + p.forward.y * p.forward.y > 0.06f) k.nose = std::atan2(p.forward.y, p.forward.x);
+    orbitfx::In in;
+    const float yaw0 = std::atan2(f.y, f.x), pitch0 = std::asin(std::clamp(f.z, -1.f, 1.f));
+    k.off += chasefx::wrap(k.nose - yaw0 - k.off);  // (the short way at first, and then whichever way it has gone)
+    in.yaw = yaw0 + k.off * g;
+    const float tip = kAirLevel * orbitfx::kDeg - pitch0;
+    in.pitch = pitch0 + tip * g, in.carry = tip * (g - was);
+    if (!gun && g < was) in.keep = g / was;
+    in.mode = gun ? w.mode : orbitfx::LOOK, in.over = !gun, in.speed = k.speed;
+    if (gun && ms - w.ms <= kAimStickMs) in.sx = w.sx, in.sy = w.sy;
+    in.low = kAirLow * orbitfx::kDeg, in.high = kAirHigh * orbitfx::kDeg;
+    k.orbit.step(in, dt, w.orb);
+    if (!gun && !k.orbit.active() && !(g > 0)) return off();
+    const float yaw = k.orbit.active() ? k.orbit.yaw() : in.yaw, up = k.orbit.active() ? k.orbit.pitch() : in.pitch;
+    const neckfx::Vec about = (to + f * away) * (1 - g) + neckfx::Vec{0, 0, (w.top > 0 ? w.top : 2.f) + w.orb.lift} * g;
+    const float ground = w.high >= 0 ? std::min(kAirClear - w.high, to.z) : -1e3f;
+    const orbitfx::Spot s = orbitfx::spot(yaw, up, about.x, about.y, about.z, k.far_.step(away, 0.4f, dt), ground);
+    Pose out = game;
+    const neckfx::Vec look{s.fx, s.fy, s.fz}, right = neckfx::unit(neckfx::cross(look, neckfx::Vec{0, 0, 1}));
+    // (the game's own roll, if its camera has one, goes as the view comes)
+    const neckfx::Vec r0 = neckfx::unit(neckfx::cross(f, neckfx::Vec{0, 0, 1})), side = game.right.vec(), u = neckfx::cross(right, look);
+    const float roll = std::atan2(neckfx::dot(side, neckfx::cross(r0, f)), neckfx::dot(side, r0)) * (1 - g);
+    out.forward.set(look), out.right.set(right * std::cos(roll) + u * std::sin(roll)), out.up.set(u * std::cos(roll) + right * -std::sin(roll));
+    out.at = moved(p.at, neckfx::Vec{s.x, s.y, s.z});
+    if (!sound(out)) return off();
+    memcpy(cam + 0x20, &out, sizeof(Pose));  // (the camera the game is working on: alive and its own)
+    k.wrote = out, k.has = true;
+    if (gun) sayOut(cam, look);
 }
 
 VS_MS_ABI void onFollow(uint8_t* cam) {
     if (!cam || g_chaseBusy.test_and_set(std::memory_order_acquire)) return;
     const int64_t t0 = perfNow();
     placeCamera(cam);
+    if (!g_chaseCar.load(std::memory_order_relaxed)) aimAir(cam);
     g_spentCamera.add(perfNow() - t0);
     g_chaseBusy.clear(std::memory_order_release);
 }
@@ -1726,13 +2506,217 @@ const char* hookChase() {
     return nullptr;
 }
 
+// ---- the camera keeps out of the world (roomfx.h): the script thread's half, the only thread that may ask for a ray
+
+// What a ray met: the map (ViceHook gives no entity for it), another vehicle, a person, or a thing standing about.
+// (The game is asked which once for each one, and that is kept for two seconds.)
+roomfx::Kind kindOf(Ent e, ULONGLONG now) {
+    if (!e.valid()) return roomfx::MAP;
+    static Ent known[4];
+    static roomfx::Kind kinds[4];
+    static int next;
+    static ULONGLONG since;
+    if (now - since > 2000) {
+        since = now;
+        for (Ent& k : known) k = Ent{};
+    }
+    for (int i = 0; i < 4; i++)
+        if (known[i] == e) return kinds[i];
+    roomfx::Kind kind = roomfx::OBJECT;
+    pInit(0xA03313B33C26950Bull);  // ENTITY::IS_ENTITY_A_VEHICLE
+    pPush(e.a), pPush(e.b);
+    if ((pCall()[0] & 0xFFFFFFFFull) != 0) {
+        kind = roomfx::VEHICLE;
+    } else {
+        pInit(0xD225B15A307E896Eull);  // ENTITY::IS_ENTITY_A_PED
+        pPush(e.a), pPush(e.b);
+        if ((pCall()[0] & 0xFFFFFFFFull) != 0) kind = roomfx::PED;
+    }
+    known[next] = e, kinds[next] = kind, next = (next + 1) % 4;
+    return kind;
+}
+
+// Is it a plant? Which of the game's kinds of thing a ray meets is a number of bits, and nobody has measured in
+// this game which bit is what; in the games before it, 256 was the plants. A chase camera should go through a bush,
+// not come in for it. So for the log: every eighth time the map is met with every kind asked for, the same ray is
+// cast once more without that bit. If those go on past what was met, the bit is the plants' here too, and the mod
+// can leave it out (config.lua, cam_walls_tune's kinds) without the game being started again.
+constexpr int kNoPlants = ~0x100;
+struct Plants {  // (script thread)
+    uint32_t met = 0, tried = 0, past = 0;
+} g_plants;
+
+// The game's own ray from A to B, through everything of IGNORE's (the player's vehicle); glass stops it. KINDS: which
+// of the game's kinds of thing it meets (-1: all).
+roomfx::Hit rayIn(roomfx::Vec a, roomfx::Vec b, Ent ignore, ULONGLONG now, int kinds) {
+    const Vector3 from{a.x, a.y, a.z, 0}, to{b.x, b.y, b.z, 0};
+    RayHit hit{};
+    const int got = pRaycast(&from, &to, kinds, ignore, 4, &hit);
+    if (got == 0) return {};
+    if (got != 1) return {roomfx::FAILED, 0, 0};
+    const roomfx::Vec at{hit.pos.x, hit.pos.y, hit.pos.z};
+    const roomfx::Kind kind = kindOf(hit.entity, now);
+    const float way = roomfx::length(at - a);
+    if (kind == roomfx::MAP && kinds == -1 && ++g_plants.met % 8 == 0) {
+        RayHit other{};
+        const int again = pRaycast(&from, &to, kNoPlants, ignore, 4, &other);
+        if (again >= 0) {
+            g_plants.tried++;
+            const roomfx::Vec there{other.pos.x, other.pos.y, other.pos.z};
+            if (again == 0 || roomfx::length(there - a) > way + 0.3f) g_plants.past++;
+        }
+    }
+    return {kind, way, hit.entity.a ^ (hit.entity.b * 0x9E3779B97F4A7C15ull)};
+}
+
+struct Roomer {  // (script thread)
+    roomfx::Scout scout;
+    roomfx::Tally all;   // since the last line in the log
+    int64_t ticks = 0;   // the timer's, spent looking
+    uint32_t had = 0;    // the camera's thread's last arm looked along
+    ULONGLONG hadAt = 0, saidAt = 0;
+    Peek atBody;
+    uint8_t* body = nullptr;
+} g_roomer;
+
+// What it found, and what it cost: for the log, at most every 20 seconds while there is something to say, and as he
+// gets out.
+void roomSum(ULONGLONG now, bool over) {
+    Roomer& r = g_roomer;
+    if (!r.all.looks || (!over && now - r.saidAt < 20000)) return;
+    r.saidAt = now;
+    const uint32_t frames = g_roomFrames.exchange(0, std::memory_order_relaxed);
+    const uint32_t in = g_roomIn.exchange(0, std::memory_order_relaxed);
+    const float least = g_roomLeast.exchange(1.f, std::memory_order_relaxed);
+    if (g_perfHz <= 0) {
+        LARGE_INTEGER f;
+        if (QueryPerformanceFrequency(&f)) g_perfHz = f.QuadPart;
+    }
+    const double us = g_perfHz > 0 ? double(r.ticks) * 1e6 / double(g_perfHz) / r.all.looks : 0.0;
+    char failed[64] = "", plants[160] = "";
+    if (r.all.failed) snprintf(failed, sizeof(failed), "; %u of its %u rays couldn't run", r.all.failed, r.all.rays);
+    if (g_plants.tried)
+        snprintf(plants, sizeof(plants), "; of %u rays that met the map and were cast again without the game's bit 256 "
+                 "(the plants, in the games before), %u went on past it", g_plants.tried, g_plants.past);
+    g_plants = Plants();
+    log("the drift camera and the world: %u looks of %.1f rays and %.1f us each; in its way on these: the map %u, a "
+        "vehicle %u, a thing %u, people %u (never come in for), and %u a post that was looked past; the way to where "
+        "its end will be was looked along on %u, and was the shorter on %u; the camera was in on %u of %u frames, to "
+        "%.0f%% of its arm at the least%s%s", r.all.looks, double(r.all.rays) / r.all.looks, us, r.all.map,
+        r.all.vehicles, r.all.objects, r.all.people, r.all.posts, r.all.nexts, r.all.early, in, frames,
+        double(least) * 100, failed, plants);
+    r.all.clear(), r.ticks = 0;
+}
+
+void roomTick(Ent car, uint8_t* body, ULONGLONG now) {
+    Roomer& r = g_roomer;
+    if (body != r.body) r.body = body, r.atBody = Peek{}, r.scout.reset();
+    while (g_rigLock.test_and_set(std::memory_order_acquire)) {}
+    const roomfx::Rig g = g_rig;
+    g_rigLock.clear(std::memory_order_release);
+    if (g.count == r.had) {  // (the camera's thread placed no frame since: there is no arm to look along)
+        if (r.hadAt && now - r.hadAt > 1000) r.scout.reset(), r.hadAt = 0;
+        return roomSum(now, false);
+    }
+    r.had = g.count, r.hadAt = now;
+    Pose p;
+    if (!peek(r.atBody, body + 0x40, &p, sizeof(p)) || !sound(p)) return;
+    const roomfx::Vec at{p.at.x + 32.f * float(p.at.sx), p.at.y + 32.f * float(p.at.sy), p.at.z};
+    if (!r.scout.due(g, at, static_cast<uint32_t>(now))) return;
+    const int64_t t0 = perfNow();
+    const int kinds = g_chaseTune.kinds();
+    const roomfx::Room found =
+        r.scout.look(g, at, static_cast<uint32_t>(now), g_chaseTune.sizes(),
+                     [car, now, kinds](roomfx::Vec a, roomfx::Vec b) { return rayIn(a, b, car, now, kinds); });
+    r.ticks += perfNow() - t0;
+    while (g_roomLock.test_and_set(std::memory_order_acquire)) {}
+    g_room = found;
+    g_roomLock.clear(std::memory_order_release);
+    const roomfx::Tally& t = r.scout.tally();
+    r.all.looks += t.looks, r.all.rays += t.rays, r.all.failed += t.failed, r.all.map += t.map;
+    r.all.vehicles += t.vehicles, r.all.objects += t.objects, r.all.people += t.people, r.all.posts += t.posts;
+    r.all.nexts += t.nexts, r.all.early += t.early;
+    r.scout.counted();
+    roomSum(now, false);
+}
+
+// He begins to use a vehicle: the game names it as he gets in, a moment before he is at its wheel and the drift camera
+// (or an in-car view, or the air camera) comes in. Whatever the game's own camera does in that moment, a cut of its
+// own is glided over like any change of view: it goes from the walker's camera to the vehicle's there. (His word,
+// Dec 31, on the build before: "the foot to drift isnt smooth enought yet". The drift camera's own coming in is a
+// change of view the frame stage is told of, chaseFrame; this is for the third of a second before it.)
+constexpr unsigned kUsesMs = 1200;
+void usesTick(Ent car) {
+    static Ent used;
+    if (car.valid() && car != used) viceGlideAllow(VICE_GLIDE_EVEN, kUsesMs);
+    used = car;
+}
+
+// With a weapon out: does the game go on showing the camera placed here (it might have one of its own for aiming), and
+// does what was written get to the frame it aims from? For the log, as the weapon goes away and every 15 seconds.
+void aimTick(ULONGLONG now) {
+    static struct { ULONGLONG since; uint32_t looks, others; uint64_t other; float off; Peek at, atCam, atFrame; } a;
+    static const char* what = "";
+    const ChaseView v = chaseView();
+    const bool other = now - g_aimAt.load(std::memory_order_relaxed) < 500;
+    const bool gun = other || (v.on && v.orbit >= orbitfx::GUN && now - g_chaseAt.load(std::memory_order_relaxed) < 500);
+    if (a.since && (!gun || now - a.since > 15000)) {
+        if (a.looks > 10)
+            log("a weapon is out with %s up: on %u of %u looks the game showed another camera%s; its frame looked at most "
+                "%.1f degrees from where that camera does", what, a.others, a.looks,
+                a.others ? a.other ? " (its table is said below)" : " (none)" : "", double(a.off));
+        if (a.looks > 10 && a.other)
+            log("  that camera's table is at the game's +0x%llX", static_cast<unsigned long long>(
+                a.other - reinterpret_cast<uint64_t>(pGameBase())));
+        a = {};
+    }
+    if (!gun || !pGameBase || now - g_outAt.load(std::memory_order_relaxed) > 3000) return;
+    if (!a.since) {
+        constexpr const char* kViews[4] = {"the seat's view", "the hood's view", "the bumper's view", "the bow's view"};
+        a.since = now;
+        what = !other ? "the drift camera" : aimWord().air ? "the aircraft's camera" : kViews[g_optView.load(std::memory_order_relaxed) & 3];
+    }
+    uint64_t director = 0, active = 0, table = 0;
+    memcpy(&director, static_cast<uint8_t*>(pGameBase()) + kDirector, 8);
+    if (director < 0x10000 || !peek(a.at, reinterpret_cast<uint8_t*>(director) + kDirectorActive, &active, 8)) return;
+    a.looks++;
+    if (active != reinterpret_cast<uint64_t>(g_outCam.load(std::memory_order_relaxed))) {
+        a.others++;
+        if (active > 0x10000 && peek(a.atCam, reinterpret_cast<void*>(active), &table, 8)) a.other = table;
+        return;
+    }
+    // (only against a look of this very moment: an old one would say how far he has turned since)
+    if (now - g_outAt.load(std::memory_order_relaxed) > 50) return;
+    Pose shown;
+    if (!peek(a.atFrame, reinterpret_cast<uint8_t*>(director) + kDirectorFrame, &shown, sizeof(shown)) || !sound(shown)) return;
+    const float yaw = g_outYaw.load(std::memory_order_relaxed), up = g_outUp.load(std::memory_order_relaxed);
+    const neckfx::Vec f{std::cos(yaw) * std::cos(up), std::sin(yaw) * std::cos(up), std::sin(up)};
+    a.off = std::max(a.off, std::acos(std::clamp(neckfx::dot(f, shown.forward.vec()), -1.f, 1.f)) * 57.29578f);
+}
+
+// On the script thread: a weapon is out in an aircraft, and which one that is.
+void airAimTick(Ent car, bool driving, ULONGLONG now) {
+    uint8_t* body = nullptr;
+    // (for a while after the weapon is away the view is on its way back)
+    if (driving && now - g_aimAt.load(std::memory_order_relaxed) < 6000 && aimWord().air && !hookChase())
+        body = static_cast<uint8_t*>(reinterpret_cast<GuidToVehicleFn>(static_cast<uint8_t*>(pGameBase()) + kGuidToVehicle)(&car));
+    if (body) g_carVouchedAt.store(now, std::memory_order_relaxed);
+    g_airCar.store(body, std::memory_order_release);
+}
+
 // On the script thread: is it wanted, which car, and the mod is told twice a second how it goes.
 void chaseTick(Ent car, bool driving, ULONGLONG now) {
     static ULONGLONG sentAt;
     static bool saidPlaced;
     if (!driving || now - g_chaseAt.load(std::memory_order_relaxed) >= 1000) {  // (nothing asked, or not for a second)
+        // He got out with the drift camera up: it is let go on the next frame drawn, and the picture is the game's own
+        // from there. That cut is glided over.
+        if (!driving && g_chaseCar.load(std::memory_order_relaxed) && g_chaseWeight.load(std::memory_order_relaxed) > 0.05f &&
+            now - g_chaseWroteAt.load(std::memory_order_relaxed) < 200)
+            viceGlideAllow(VICE_GLIDE_EVEN, 400);
         g_chaseCar.store(nullptr, std::memory_order_release);
         sentAt = 0;
+        roomSum(now, true);
         return;
     }
     const char* why = hookChase();
@@ -1748,21 +2732,35 @@ void chaseTick(Ent car, bool driving, ULONGLONG now) {
     }
     if (body) g_carVouchedAt.store(now, std::memory_order_relaxed);
     g_chaseCar.store(body, std::memory_order_release);
+    if (body && pRaycast) roomTick(car, body, now);
     if (sentAt && now - sentAt < 500) return;
     sentAt = now;
     const uint32_t frames = g_chaseFrames.exchange(0, std::memory_order_relaxed);
     const uint32_t calls = g_chaseCalls.exchange(0, std::memory_order_relaxed);
+    {
+        static uint32_t said;
+        static ULONGLONG saidAt;
+        const uint32_t n = g_arrived.load(std::memory_order_relaxed);
+        if (n != said && now - saidAt >= 3000) {
+            log("the drift camera came in looking %.0f degrees round from where its rule has it, as the game's own view "
+                "did, and swings round the car from there in %.2f s (%u times since this was last said)",
+                double(g_arrivedRound.load(std::memory_order_relaxed)) * 57.29578,
+                double(g_arrivedTook.load(std::memory_order_relaxed)), static_cast<unsigned>(n - said));
+            said = n, saidAt = now;
+        }
+    }
     if (frames && !saidPlaced) {
         saidPlaced = true;
         log("the one camera places the view (%u of the game's last %u camera frames; the game's own field of view "
             "%.1f, the mod's %.1f; the view is %s)", frames, calls, g_gameLens.load(), g_chaseLens.load(),
             g_chaseRule.load() ? "worked out here on every frame" : "the mod's, carried on between its frames");
     }
-    char json[200];
+    char json[250];
     if (why) snprintf(json, sizeof(json), "{\"ok\":false,\"why\":\"%s\"}", why);
-    else snprintf(json, sizeof(json), "{\"ok\":true,\"frames\":%u,\"calls\":%u,\"first\":%s,\"lens\":%s,\"far\":%u}",
+    else snprintf(json, sizeof(json), "{\"ok\":true,\"frames\":%u,\"calls\":%u,\"first\":%s,\"lens\":%s,\"far\":%u,\"yaw\":%.3f,\"up\":%.3f}",
                   frames, calls, first ? "true" : "false", g_lensIn ? "true" : "false",
-                  g_chaseFarOff.load(std::memory_order_relaxed));
+                  g_chaseFarOff.load(std::memory_order_relaxed), double(g_outYaw.load(std::memory_order_relaxed)),
+                  double(g_outUp.load(std::memory_order_relaxed)));
     if (pEmit) pEmit("viceunleashed:chased", json);
 }
 
@@ -1773,13 +2771,14 @@ bool g_gradient = true;  // has this ViceHook drawGradient and drawTextStyled? (
 bool g_styled = true;    // vh.has can't tell)
 
 void sayHello() {
-    char json[384];
+    char json[420];
     snprintf(json, sizeof(json),
              "{\"version\":%d,\"build\":\"%s\",\"hooked\":%s,\"native\":true,\"inside\":true,\"gate\":true,"
-             "\"back\":true,\"chase\":true,\"rule\":true,\"looks\":true,\"brief\":true,\"glides\":true,\"pad\":%d,"
+             "\"back\":true,\"chase\":true,\"rule\":true,\"looks\":true,\"brief\":true,\"glides\":true,\"bow\":true,"
+             "\"smooth\":true,\"orbit\":true,\"aim\":true,\"inertia\":true,\"rider\":true,\"walls\":%s,\"pad\":%d,"
              "\"gradient\":%s,\"styled\":%s%s}",
-             kProtocol, MG_VERSION_STR, g_hooked.load() ? "true" : "false", g_padKind, g_gradient ? "true" : "false",
-             g_styled ? "true" : "false", g_family.load() ? ",\"family\":true" : "");
+             kProtocol, MG_VERSION_STR, g_hooked.load() ? "true" : "false", pRaycast ? "true" : "false", g_padKind,
+             g_gradient ? "true" : "false", g_styled ? "true" : "false", g_family.load() ? ",\"family\":true" : "");
     if (pEmit) pEmit("viceunleashed:plugin", json);
 }
 
@@ -1811,7 +2810,10 @@ void onState(const char*, const char* json, void*) {
 }
 void onNeck(const char*, const char* json, void*) {
     if (!json) return;
-    g_neckWant.store(field(json, "in", 0) > 0, std::memory_order_relaxed);
+    const bool in = field(json, "in", 0) > 0;
+    g_neckWant.store(in, std::memory_order_relaxed);
+    // (given back: which view it was and how it goes stays as said last, for the few frames until the game is out of it)
+    if (!in) return g_neckAt.store(GetTickCount64(), std::memory_order_relaxed);
     g_neckLook.store(field(json, "look", 0) > 0, std::memory_order_relaxed);
     const auto option = [json](std::atomic<float>& o, const char* name, double usual, float low, float high) {
         o.store(std::clamp(static_cast<float>(field(json, name, usual)), low, high), std::memory_order_relaxed);
@@ -1823,8 +2825,101 @@ void onNeck(const char*, const char* json, void*) {
     option(g_optUp, "up", 0, -1.f, 1.f), option(g_optFwd, "fwd", 0, -1.5f, 1.5f);
     option(g_optSlidePace, "sspeed", 1, 0.1f, 8.f), option(g_optSteerPace, "stspeed", 1, 0.1f, 8.f);
     option(g_optRoadPace, "tspeed", 1, 0.1f, 8.f), option(g_optSlideFrom, "from", 1, 0.f, 2.f);
-    g_optView.store(std::clamp(static_cast<int>(field(json, "view", 0)), 0, 2), std::memory_order_relaxed);
+    option(g_optBow, "bow", 2, -20.f, 30.f), option(g_optBowUp, "bowup", 0, -2.f, 2.f);
+    // (a mod from before these two says neither: the smoothing as built, and no inertia, NeckFX's own movement)
+    option(g_optSmooth, "smooth", 1, 0.f, 2.f), option(g_optInertia, "inertia", 0, 0.f, 2.f);
+    for (size_t i = 0; i < kTunes; i++)
+        g_tune[i].store(static_cast<float>(field(json, kTune[i].name, NAN)), std::memory_order_relaxed);
+    g_tuneSaid.store(true, std::memory_order_relaxed);
+    // (the rider's view on a bike: none unless the mod says "rider")
+    for (size_t i = 0; i < kRides; i++)
+        g_ride[i].store(static_cast<float>(field(json, kRide[i].name, i == 0 ? 0.0 : NAN)), std::memory_order_relaxed);
+    // Another of the in-car views picked while one shows (the seat, the hood, the bumper, the bow): the camera is
+    // somewhere else on the car from the next frame drawn. That cut is glided over.
+    const int view = std::clamp(static_cast<int>(field(json, "view", 0)), 0, 3);
+    if (view != g_optView.load(std::memory_order_relaxed) && g_viewOurs && !g_viewBackBy)
+        viceGlideAllow(VICE_GLIDE_EVEN, 400);
+    g_optView.store(view, std::memory_order_relaxed);
     g_neckAt.store(GetTickCount64(), std::memory_order_relaxed);
+}
+// How long a change of view takes, seconds ("s"); 0: a cut, as it was. The glide itself is ViceFlight.cpp's.
+void onSmooth(const char*, const char* json, void*) {
+    if (!json) return;
+    viceGlideSet(static_cast<float>(field(json, "s", 0)));
+    {
+        // (and for the drift camera as it comes in: above lookHere)
+        const double s = field(json, "s", 0);
+        g_smoothS.store(std::isfinite(s) ? std::clamp(static_cast<float>(s), 0.f, 1.5f) : 0.f, std::memory_order_relaxed);
+        const float base = static_cast<float>(field(json, "arrive", NAN)), turn = static_cast<float>(field(json, "aturn", NAN));
+        const float times = static_cast<float>(field(json, "atimes", NAN)), show = static_cast<float>(field(json, "ashow", NAN));
+        const float was = g_arriveSaid.exchange(base, std::memory_order_relaxed);
+        const float wasTurn = g_arriveTurnSaid.exchange(turn, std::memory_order_relaxed);
+        const float wasTimes = g_arriveTimesSaid.exchange(times, std::memory_order_relaxed);
+        static float wasShow = NAN;
+        const auto differs = [](float a, float b) { return std::isfinite(a) != std::isfinite(b) || (std::isfinite(a) && a != b); };
+        viceChaseShow(!(show == 0));  // (the finished frame is put right after it came in, unless the mod says 0)
+        if (differs(was, base) || differs(wasTurn, turn) || differs(wasTimes, times) || differs(wasShow, show)) {
+            wasShow = show;
+            if (!std::isfinite(base) && !std::isfinite(turn) && !std::isfinite(times) && !std::isfinite(show))
+                log("the drift camera as it comes in: its numbers are as built again");
+            else log("the drift camera as it comes in, as the mod says now: it swings round from the picture's view in %.2f s, "
+                     "and %.2f s more for half a turn (at the %.2f s a change of view takes); getting in, the change is "
+                     "glided over in %.1f times the usual length; the finished frame is %s",
+                     double(arriveTime(0, glidefx::kSeconds)), double(arriveTime(3.14159265f, glidefx::kSeconds) -
+                     arriveTime(0, glidefx::kSeconds)), double(glidefx::kSeconds),
+                     double(std::isfinite(times) ? std::clamp(times, 0.5f, 4.f) : kArriveTimes),
+                     show == 0 ? "left as the game makes it" : "put right where the game shows something else");
+        }
+    }
+    // Numbers for the camera at walls, when the mod says any (for tuning while the game runs: roomfx.h, Tune): the
+    // drift camera's, the air camera's ("a..."), and what the two share.
+    const auto said = [json](const char* name) { return static_cast<float>(field(json, name, NAN)); };
+    roomfx::Said chase, air;
+    chase.skin = said("skin"), chase.clear = said("clear"), chase.thin = said("thin"), chase.lead = said("lead");
+    air.skin = said("askin"), air.thin = said("athin"), air.lead = said("alead");
+    chase.in = air.in = said("tin"), chase.out = air.out = said("tout"), chase.hold = air.hold = said("thold");
+    chase.kinds = air.kinds = field(json, "kinds", 0);
+    if (g_chaseTune.set(chase)) {
+        const roomfx::Sizes s = g_chaseTune.sizes();
+        const roomfx::Pace p = g_chaseTune.pace();
+        if (g_chaseTune.plain())
+            log("the drift camera at walls: its numbers are as built again");
+        else
+            log("the drift camera at walls, as the mod says now: %.2f m off one in its way, %.2f m off one beside it, a "
+                "post is up to %.2f m to each side, looking %.2f s ahead; in over %.3f s, a wait of %.2f s, out over "
+                "%.2f s; the rays' kinds 0x%08X", double(s.skin), double(s.clear), double(s.thin), double(s.lead),
+                double(p.in), double(p.hold), double(p.out), static_cast<unsigned>(g_chaseTune.kinds()));
+    }
+    viceRoomSet(field(json, "walls", 0) > 0, air);  // (the air camera's: the drift camera's own comes with its word)
+}
+// The numbers of the player's own look, as the mod says them (orbitfx::Tune has them as built)
+struct OrbitWord { const char* name; float orbitfx::Tune::* at; float low, high; };
+constexpr OrbitWord kOrbitWords[] = {
+    {"oyaw", &orbitfx::Tune::yaw, 10, 500},         {"opitch", &orbitfx::Tune::pitch, 0, 300},
+    {"ocurve", &orbitfx::Tune::curve, 1, 4},        {"ogunyaw", &orbitfx::Tune::gunYaw, 5, 400},
+    {"ogunpitch", &orbitfx::Tune::gunPitch, 0, 300}, {"oguncurve", &orbitfx::Tune::gunCurve, 1, 4},
+    {"oboost", &orbitfx::Tune::boost, 0, 300},      {"oboostin", &orbitfx::Tune::boostIn, 0, 3},
+    {"odead", &orbitfx::Tune::dead, 0, 0.6f},       {"oup", &orbitfx::Tune::up, 0, 1},
+    {"odown", &orbitfx::Tune::down, 0, 1},          {"owait", &orbitfx::Tune::wait, 0, 600},
+    {"ogunwait", &orbitfx::Tune::gunWait, 0, 600},  {"oback", &orbitfx::Tune::back, 0.2f, 5},
+    {"olift", &orbitfx::Tune::lift, 0, 4},          {"olevel", &orbitfx::Tune::level, -30, 20},
+    {"ozoom", &orbitfx::Tune::zoom, 0.4f, 1}};
+void onAim(const char*, const char* json, void*) {
+    if (!json) return;
+    const auto number = [json](const char* name, double usual, float low, float high) {
+        const double v = field(json, name, usual);
+        return std::isfinite(v) ? std::clamp(static_cast<float>(v), low, high) : static_cast<float>(usual);
+    };
+    AimWord w;
+    w.mode = static_cast<orbitfx::Mode>(static_cast<int>(number("orb", 0, 0.f, 3.f)));
+    w.sx = number("sx", 0, -1.f, 1.f), w.sy = number("sy", 0, -1.f, 1.f);
+    w.top = number("top", 0, 0.f, 25.f), w.high = number("high", -1, -1.f, 5000.f), w.air = field(json, "air", 0) > 0;
+    for (const OrbitWord& o : kOrbitWords) w.orb.*o.at = number(o.name, static_cast<double>(w.orb.*o.at), o.low, o.high);
+    if (pGameBase) memcpy(&w.ms, static_cast<uint8_t*>(pGameBase()) + kGameMs, 4);
+    while (g_aimLock.test_and_set(std::memory_order_acquire)) {}
+    g_aimWord = w;
+    g_aimLock.clear(std::memory_order_release);
+    if (w.mode >= orbitfx::GUN) g_aimAt.store(GetTickCount64(), std::memory_order_relaxed);
 }
 void onChase(const char*, const char* json, void*) {
     if (!json) return;
@@ -1847,6 +2942,8 @@ void onChase(const char*, const char* json, void*) {
         v.look = number("look", 0, -3.2f, 3.2f);
         v.tvx = number("tvx", 0, -200.f, 200.f), v.tvy = number("tvy", 0, -200.f, 200.f);
         v.anew = static_cast<int>(number("anew", 0, 0.f, 1e6f));
+        v.sx = number("sx", 0, -1.f, 1.f), v.sy = number("sy", 0, -1.f, 1.f);
+        v.orbit = static_cast<orbitfx::Mode>(static_cast<int>(number("orb", 0, 0.f, 3.f)));
         if (pGameBase) memcpy(&v.ms, static_cast<uint8_t*>(pGameBase()) + kGameMs, 4);
         while (g_chaseLock.test_and_set(std::memory_order_acquire)) {}
         g_chaseView = v;
@@ -1862,6 +2959,9 @@ void onChase(const char*, const char* json, void*) {
     v.aim = number("aim", 0.7, -2.f, 5.f);
     v.gx = number("gx", 0, -kChaseGrade, kChaseGrade), v.gy = number("gy", 0, -kChaseGrade, kChaseGrade);
     v.lens = number("fov", 0, 0.f, 120.f);
+    v.heave = number("heave", 0, 0.f, 8.f);
+    v.walls = field(json, "walls", 0) > 0, v.top = number("top", 0, 0.f, 25.f);
+    v.half = number("half", 1, 0.f, 15.f);
     // the rule worked out here: its numbers as main.lua has them (each held to what makes sense)
     v.rule = field(json, "rule", 0) > 0;
     const chasefx::Settings built;
@@ -1877,6 +2977,10 @@ void onChase(const char*, const char* json, void*) {
     v.glide = number("glide", 0, 0.f, 3.f);
     v.tvx = number("tvx", 0, -200.f, 200.f), v.tvy = number("tvy", 0, -200.f, 200.f);
     v.anew = static_cast<int>(number("anew", 0, 0.f, 1e6f));
+    // the player's own look: the stick, what he may do with it, and its numbers (kOrbitWords)
+    v.sx = number("sx", 0, -1.f, 1.f), v.sy = number("sy", 0, -1.f, 1.f);
+    v.orbit = static_cast<orbitfx::Mode>(static_cast<int>(number("orb", 0, 0.f, 3.f)));
+    for (const OrbitWord& w : kOrbitWords) v.orb.*w.at = number(w.name, static_cast<double>(v.orb.*w.at), w.low, w.high);
     if (!part) whole = v, whole.on = field(json, "on", 0) > 0;
     if (pGameBase) memcpy(&v.ms, static_cast<uint8_t*>(pGameBase()) + kGameMs, 4);
     while (g_chaseLock.test_and_set(std::memory_order_acquire)) {}
@@ -1886,6 +2990,7 @@ void onChase(const char*, const char* json, void*) {
         v.gx = was.gx, v.gy = was.gy, v.lens = was.lens;
         v.rule = was.rule, v.set = was.set, v.look = was.look, v.looks = was.looks, v.glide = was.glide;
         v.tvx = was.tvx, v.tvy = was.tvy, v.anew = was.anew;
+        v.orb = was.orb, v.top = was.top, v.half = was.half;
     }
     g_chaseView = v;
     g_chaseLock.clear(std::memory_order_release);
@@ -1955,7 +3060,9 @@ void scriptMain() {
         pSubscribe(g_module, "viceunleashed:neck", onNeck, nullptr);
         pSubscribe(g_module, "viceunleashed:shown", onShown, nullptr);
         pSubscribe(g_module, "viceunleashed:chase", onChase, nullptr);
+        pSubscribe(g_module, "viceunleashed:aim", onAim, nullptr);
         pSubscribe(g_module, "viceunleashed:meter", onMeter, nullptr);
+        pSubscribe(g_module, "viceunleashed:smooth", onSmooth, nullptr);
     }
     if (pUnloadHandlerRegister) pUnloadHandlerRegister(g_module, onUnload);
     const uint32_t hv = pHookVersion ? pHookVersion() : 0;
@@ -2004,9 +3111,20 @@ void scriptMain() {
         const Ent car = me.valid() ? vehicleOf(me) : Ent{};
         const bool driving = car.valid() && driverOf(car) == me;
         const bool fresh = now - g_stateAt.load(std::memory_order_relaxed) < 1000;
+        // (the glide between views looks at the frames while he drives, and a moment on: from the moment he uses a
+        // vehicle, before he is at its wheel, so that the picture's going is known as the drift camera comes in)
+        if (car.valid()) viceGlideLive(2000);
+        {
+            static bool drove;
+            if (driving && !drove) g_satAt.store(now, std::memory_order_relaxed);
+            drove = driving;
+        }
+        usesTick(car);
         nativeTick(car, driving, now);
         neckTick(car, driving, now);
         chaseTick(car, driving, now);
+        airAimTick(car, driving, now);
+        aimTick(now);
         const float want = driving && fresh ? g_cap.load(std::memory_order_relaxed) : 0.f;
         if (g_capped.valid() && (g_capped != car || want <= 0)) dropCap(), applied = 0;
         if (car != refused) refused = Ent{};
@@ -2054,6 +3172,7 @@ bool resolve() {
     pHookRemove = reinterpret_cast<HookRemoveFn>(get("hookRemove"));
     pGameVersion = reinterpret_cast<GameVersionFn>(get("getGameVersion"));
     pGameBuildName = reinterpret_cast<GameBuildNameFn>(get("getGameBuildName"));
+    pRaycast = reinterpret_cast<RaycastFn>(get("raycast"));
     if (!pScriptRegister || !pWait || !pInit || !pPush || !pCall || !pHandlingSet || !pHandlingReset || !pSubscribe ||
         !pEmit) {
         log("this ViceHook.dll lacks what the plugin needs (0.24.0 or newer): not started");

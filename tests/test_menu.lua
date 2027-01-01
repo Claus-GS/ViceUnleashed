@@ -20,38 +20,39 @@ local function open(config, more)
   return w
 end
 -- every page, by the way to it, with everything on that opens one
-local ALL = {{}, {"Cars >"}, {"Cars >", "Gear settings >"}, {"Cars >", "Gear settings >", "Clutch and stalling >"}, {"Cars >", "Brakes and drift >"}, {"Bikes >"},
-  {"Cars >", "Drag racing >"}, {"Cars >", "Drag racing >", "Wheelie camera >"},
-  {"Bikes >", "Wheelie settings >"}, {"Camera >"}, {"Camera >", "In-car view settings >"},
-  {"Camera >", "In-car view settings >", "Following >"}, {"Camera >", "In-car view settings >", "Head and position >"},
-  {"Screen >"}, {"Cars >", "Key settings >"}, {"Options >"}, {"Options >", "Buttons >"},
-  {"Options >", "Buttons >", "Keyboard >"}, {"Aircraft >"}, {"Aircraft >", "Aircraft camera >"},
-  {"Aircraft >", "Aircraft camera >", "Cruise >"}, {"Aircraft >", "Aircraft camera >", "Landing and speed >"},
-  {"Aircraft >", "Aircraft camera >", "Movement >"}, {"Camera >", "Aircraft camera >"},
-  {"Camera >", "Drag wheelie camera >"}, {"Airboats >"}, {"Airboats >", "360 settings >"}}
+local ALL = {{}, {"Cars >"}, {"Cars >", "Gear settings >"}, {"Cars >", "Gear settings >", "Clutch and stalling >"},
+  {"Cars >", "Brakes and drift >"}, {"Cars >", "Drag racing >"}, {"Cars >", "Starting the car >"},
+  {"Bikes >"}, {"Bikes >", "Wheelie settings >"}, {"Aircraft >"}, {"Boats >"}, {"Boats >", "Airboats >"},
+  {"Boats >", "Airboats >", "360 settings >"}, {"Boats >", "Motorboats >"}, {"Screen >"}, {"Options >"},
+  {"Options >", "Buttons >"}, {"Options >", "Buttons >", "Keyboard >"}, {"Camera >"}, {"Camera >", "Car camera >"},
+  {"Camera >", "Bike camera >"}, {"Camera >", "Boat camera >"}, {"Camera >", "Drag wheelie camera >"},
+  {"Camera >", "Swing and field of view >"}, {"Camera >", "Aircraft camera >"},
+  {"Camera >", "Aircraft camera >", "Cruise >"}, {"Camera >", "Aircraft camera >", "Landing and speed >"},
+  {"Camera >", "Aircraft camera >", "Movement >"}}
+local INSIDE = {{"Camera >", "Car camera >", "Following >"}, {"Camera >", "Car camera >", "Head and position >"}}
 
 test("the first page: what he is in, the places to go and how each stands, and no more", function()
   local w = open()
   local got = table.concat(w.rows(), "|")
-  ok(got:find("Car: banshee|Cars: Manual|Bikes: Manual|Aircraft: Air camera|Airboats: On|Rally: 8 stages|Camera: Game's own|Screen: km/h|Options|" ..
-    "Drag racing, the key, gears, brakes, drifting", 1, true), got)
+  ok(got:find("Car: banshee|Cars: Manual|Bikes: Manual|Camera: Game's own|Aircraft: Stunts on|Boats: Airboats|Rally: 8 stages|Screen: Sunset|Options|" ..
+    "Drag racing, gears, brakes, drifting, the key", 1, true), got)
   eq(w.hot(), "Cars: Manual", "in a car the cursor is on Cars")
 end)
 
-test("in an airboat: the line at the top says so, and the cursor is on Airboats", function()
+test("in an airboat: the line at the top says so, and the cursor is on Boats", function()
   local w = C.sim({config = C.CONFIG, name = "airgator"})
   fake.enter(w.car)
   w.step(30, 1)
   fake.press("F12")
   w.step(3, 1)
   ok(table.concat(w.rows(), "|"):find("Airboat: airgator", 1, true), table.concat(w.rows(), "|"))
-  eq(w.hot(), "Airboats: On")
+  eq(w.hot(), "Boats: Airboats")
 end)
 
 test("what belongs to a car is only on the Cars page, what belongs to a bike only on the Bikes page", function()
   local w = open()
   w.go("Cars >")
-  for _, s in ipairs({"Turn the key to start", "Gears", "Race mode"}) do ok(label(s), "cars: " .. s) end
+  for _, s in ipairs({"Starting the car", "Gears", "Race mode"}) do ok(label(s), "cars: " .. s) end
   -- (the one wheelie there is a car's own: Drag racing, seen as the page opens, with no scrolling)
   ok(label("Drag racing"), "cars: Drag racing in sight")
   for _, s in ipairs({"Kick", "Wheelies", "Wheelie s", "hop", "Hop"}) do ok(not has(s), "cars: no " .. s) end
@@ -78,8 +79,10 @@ test("the same switch on the two pages is two switches: a car's gears and a bike
 end)
 
 test("looking through every page changes nothing, every page fits the screen, and every row says what it does", function()
-  local w = open(C.with({cam_inside = true, clutch = true, ignition = true, drag = true}))
-  for _, way in ipairs(ALL) do
+  local w = open(C.with({cam_inside = true, clutch = true, ignition = true, drag = true, boat = true, bike_view = 2, boat_view = 4}))
+  local all = {table.unpack(ALL)}
+  for _, way in ipairs(INSIDE) do all[#all + 1] = way end
+  for _, way in ipairs(all) do
     ok(w.go(table.unpack(way)), "to " .. (way[#way] or "the first page"))
     -- down through its rows with the keys, once round: each one the cursor is on has a line at the foot
     local first, n = w.hot(), 0
@@ -105,33 +108,33 @@ test("Back, Escape and Circle's way out: the cursor is on the row that led there
   fake.mouse_state = nil
   local foot = w.foot
   w.key("DOWN")
-  eq(foot(), "Wheelies, the bunny hop, the kick, gears", "on Bikes")
+  eq(foot(), "Wheelies, the bunny hop, gears, the kick", "on Bikes")
   w.key("RETURN")
   w.step(2, 1)
   ok(label("Bikes") and label("Kick to start"), "in")
   eq(foot(), "You hold the balance yourself, on the dial", "the cursor on its first row")
   w.key("ESCAPE")
   w.step(3, 1)
-  eq(foot(), "Wheelies, the bunny hop, the kick, gears", "out: on Bikes again")
-  w.key("DOWN", 4)
-  eq(foot(), "For cars, drag wheelies and aircraft", "and it goes on from there")
+  eq(foot(), "Wheelies, the bunny hop, gears, the kick", "out: on Bikes again")
+  w.key("DOWN")
+  eq(foot(), "Every camera, for cars, bikes, boats, aircraft", "and it goes on from there")
 end)
 
 test("the camera is one row: two of them can't be on at once", function()
   local w = open()
-  w.go("Camera >")
-  ok(w.label("Car camera: Game's own"), "as it comes")
+  w.go("Camera >", "Car camera >")
+  ok(w.label("Camera: Game's own"), "as it comes")
   w.key("RIGHT")
-  ok(w.label("Car camera: Drift") and label("Drift camera settings"), "one step right, and its settings")
+  ok(w.label("Camera: Drift") and label("Fit to vehicle"), "one step right, and its settings")
   w.step(60, 1)
   ok(w.camOn(), "it is there")
   w.key("RIGHT")
-  ok(w.label("Car camera: In-car") and label("In-car view settings"), "the next")
+  ok(w.label("Camera: In-car") and label("Preset"), "the next")
   ok(w.store():find('"drift_cam":false', 1, true) and w.store():find('"cam_inside":true', 1, true), w.store())
   w.key("RIGHT")
-  ok(w.label("Car camera: Game's own") and not has(" settings"), "and round")
+  ok(w.label("Camera: Game's own") and not label("Preset"), "and round")
   w.key("LEFT")
-  ok(w.label("Car camera: In-car"), "the other way")
+  ok(w.label("Camera: In-car"), "the other way")
 end)
 
 test("the line at the top says what the vehicle is taken for and why its engine is off", function()
@@ -184,7 +187,7 @@ test("the pad's buttons, held, open it and close it, and closing it so moves no 
   w.step(3, 1)
   w.go("Screen >")
   w.step(3, 1)
-  ok(w.hot() == "Gear panel: Sunset", "the cursor on a choice")
+  ok(w.hot() == "Dial: Sunset", "the cursor on a choice")
   fake.pad_state.right = true
   w.step(2, 1)
   fake.pad_state.rb = true
@@ -325,7 +328,9 @@ test("without its fonts, its pictures or rounded boxes the menu is there all the
   end
   eq(seen.Cars, 1, "in the game's letters")
   ok(seen.Close and seen["Car: banshee"], "whole")
-  w.key("DOWN", 5)
+  w.key("DOWN", 2)
+  w.key("RETURN")
+  w.step(3, 1)
   w.key("RETURN")
   w.step(3, 1)
   w.key("RIGHT")
@@ -337,7 +342,7 @@ test("Drag racing is a page of the Cars page: one switch, and the rest once it i
   ok(w.go("Cars >", "Drag racing >"), "there, by its name")
   ok(label("Drag wheelies") and not label("Wheelie angle"), "off as it comes")
   w.click("Drag wheelies")
-  for _, s in ipairs({"Wheelie angle", "Difficulty", "Wheelie camera"}) do
+  for _, s in ipairs({"Wheelie angle", "Difficulty"}) do
     ok(w.seek(s), s)
   end
   ok(w.store():find('"drag":true', 1, true), w.store())
@@ -400,7 +405,9 @@ test("no page of settings has to be scrolled, whatever is switched on", function
     end
     fake.press("F12")
     w.step(3, 1)
-    for _, way in ipairs(ALL) do
+    local all = {table.unpack(ALL)}
+    for _, way in ipairs(INSIDE) do all[#all + 1] = way end
+    for _, way in ipairs(all) do
       -- (the keyboard's keys are a plain list; a page there is only with something on may not be there now)
       if way[#way] ~= "Keyboard >" and w.go(table.unpack(way)) then
         for _, d in ipairs(fake.draws) do
@@ -411,28 +418,96 @@ test("no page of settings has to be scrolled, whatever is switched on", function
     end
   end
   look(C.with({cam_inside = true, clutch = true, ignition = true, drag = true, car_gears = false, lug = true}))
-  look(C.with({drift_cam = true, clutch = true, ignition = true, drag = true}))
+  look(C.with({drift_cam = true, clutch = true, ignition = true, drag = true, bike_view = 2, boat_view = 2}))
   look(B.BOTH, true)
 end)
 
-test("a camera opened from the Camera page: Back is the Camera page again, and from its own page that one", function()
-  local w = open(C.with({drag = true}))
-  for _, r in ipairs({{"Drag wheelie camera >", "Cars >", "Drag racing >", "Wheelie camera >", "Drag wheelies"},
-    {"Aircraft camera >", nil, "Aircraft >", "Aircraft camera >", "Stunts"}}) do
-    ok(w.go("Camera >", r[1]), r[1])
-    w.key("ESCAPE")
-    w.step(2, 1)
-    ok(label("Car camera") and w.hot():find(r[1]:sub(1, -3), 1, true), "the Camera page, on its row: " .. tostring(w.hot()))
-    local way = {}
-    for i = 2, 4 do way[#way + 1] = r[i] end
-    ok(w.go(table.unpack(way)), "the other way in")
-    w.key("ESCAPE")
-    w.step(2, 1)
-    ok(label(r[5]) and not label("Car camera"), "its own page: " .. table.concat(w.rows(), "|"))
+-- his word (Dec 31): "I don't like how so many things are repeated in so many different menus"
+test("nothing is in two places: a page has one way to it, and all that is a camera's is under Camera", function()
+  local w = open(C.with({drag = true, boat = true, drift_cam = true, bike_view = 2, boat_view = 2}))
+  -- (a page's own Camera or Distance row is that camera's own; a setting all share stands once)
+  local shared = {["Field of view"] = 0, ["Swing speed"] = 0, ["Avoid walls"] = 0, ["Smooth switching"] = 0,
+    ["Bike camera"] = 0, ["Boat camera"] = 0, ["Car camera"] = 0, ["Aircraft camera"] = 0,
+    ["Drag wheelie camera"] = 0}
+  for _, way in ipairs(ALL) do
+    ok(w.go(table.unpack(way)), "to " .. tostring(way[#way]))
+    local title = way[#way] and way[#way]:sub(1, -3)
+    for _, r in ipairs(w.rows()) do
+      local name = r:gsub(": .*$", "")
+      if shared[name] and name ~= title then shared[name] = shared[name] + 1 end
+      if way[1] and way[1] ~= "Camera >" and way[1] ~= "Options >" then
+        ok(not name:find("amera"), table.concat(way, " ") .. ": a camera's row: " .. r)
+      end
+    end
   end
-  -- one page further in and out again, it is still the Camera page that is gone back to
-  ok(w.go("Camera >", "Aircraft camera >", "Movement >"), "in")
-  w.key("ESCAPE", 2)
-  w.step(2, 1)
-  ok(label("Car camera"), table.concat(w.rows(), "|"))
+  for name, n in pairs(shared) do eq(n, 1, name .. ": once") end
+end)
+
+test("Back from a camera's page is the Camera page, on its row", function()
+  local w = open(C.with({drag = true}))
+  for _, r in ipairs({"Car camera >", "Bike camera >", "Drag wheelie camera >", "Aircraft camera >"}) do
+    ok(w.go("Camera >", r), r)
+    w.key("ESCAPE")
+    w.step(2, 1)
+    ok(label("Smooth switching") and w.hot():find(r:sub(1, -3), 1, true), "on its row: " .. tostring(w.hot()))
+  end
+end)
+
+-- his word (Jan 1): "I want the dial, and then I want score ... You know, just minimize it"
+test("the Screen page is two rows: the dial, and the score of whatever he drives", function()
+  local w = open()
+  ok(w.go("Screen >"), "the page")
+  for _, s in ipairs({"Balance dial", "Drift score", "Wheelie length", "Speed in", "Rumble"}) do
+    ok(not label(s), "no row for " .. s)
+  end
+  w.key("LEFT")
+  eq(w.hot(), "Dial: Off")
+  ok(w.store():find('"gear_panel":false', 1, true) and w.store():find('"balance_dial":false', 1, true), w.store())
+  w.key("RIGHT")
+  eq(w.hot(), "Dial: Sunset")
+  ok(w.store():find('"gear_panel":true', 1, true) and w.store():find('"balance_dial":true', 1, true), w.store())
+  ok(w.click("Score"), "the score off")
+  ok(w.store():find('"drift_score":false', 1, true) and w.store():find('"wheelie_length":false', 1, true), w.store())
+  ok(w.click("Score"), "and on")
+  ok(w.store():find('"drift_score":true', 1, true) and w.store():find('"wheelie_length":true', 1, true), w.store())
+  ok(w.go("Options >") and label("Speed in") and label("Rumble"), "the other two are under Options")
+end)
+
+-- claus, Jan 1: "Let's just try and simplify the menu as much as we can": a switch and its slider are one row
+test("one row each for the rumble, the gears, the hop and too high a gear; all the way left is off", function()
+  local w = open()
+  local function to(name)
+    for _ = 1, 12 do if (w.hot() or ""):find("^" .. name) then return end w.key("DOWN") end
+    error("no row " .. name .. ": " .. table.concat(w.rows(), "|"))
+  end
+  local function kept(s) ok(w.store():find(s, 1, true), s .. " in " .. w.store()) end
+  ok(w.go("Options >"), "options") to("Rumble")
+  w.key("LEFT", 14) eq(w.hot(), "Rumble: Off") kept('"limiter_buzz":false')
+  w.key("RIGHT", 2) eq(w.hot(), "Rumble: 0.5") kept('"limiter_buzz":true') kept('"buzz_strength":0.5')
+  ok(w.go("Cars >", "Gear settings >"), "gears") to("Number of gears")
+  w.key("LEFT", 10) eq(w.hot(), "Number of gears: Each car's own") kept('"car_gears":true')
+  w.key("RIGHT", 3) eq(w.hot(), "Number of gears: 4") kept('"car_gears":false') kept('"gears":4')
+  ok(w.go("Cars >", "Gear settings >", "Clutch and stalling >"), "the clutch's page") to("Too high a gear")
+  for _ = 1, 3 do if not w.hot():find("No effect", 1, true) then w.key("RIGHT") end end
+  kept('"lug":false')
+  w.key("RIGHT") eq(w.hot(), "Too high a gear: Bogs") kept('"lug":true') kept('"stall":false')
+  w.key("RIGHT") eq(w.hot(), "Too high a gear: Bogs and stalls") kept('"stall":true')
+  ok(w.go("Bikes >"), "bikes") to("Bunny hop")
+  w.key("LEFT", 40) eq(w.hot(), "Bunny hop: Off") kept('"hop":false')
+  w.key("RIGHT") kept('"hop":true') ok(w.hot() ~= "Bunny hop: Off", w.hot())
+end)
+
+test("claus's own store: every page opens, nothing of it is changed by looking, and the score in the air is off", function()
+  local h = io.open("mod/config.lua", "rb") local real = h:read("a") h:close()
+  local own = '{"menu":{"drift_score":false,"wheelie_length":false,"stunt_limit":false,"stunt_height":30,' ..
+    '"hop":true,"car_gears":true,"stunt_gforce":40,"neck_view":3,"_version":"1.7.0/2"}}'
+  local w = C.sim({config = real, store = own})
+  fake.enter(w.car) w.step(30, 1) fake.press("F12") w.step(3, 1)
+  for _, way in ipairs({{"Options >"}, {"Aircraft >"}, {"Bikes >"}, {"Cars >", "Gear settings >"}, {"Screen >"}}) do
+    ok(w.go(table.unpack(way)), way[#way]) w.step(2, 1)
+  end
+  w.go("Options >") ok(w.label("Rumble: 3"), table.concat(w.rows(), "|"))
+  for _, s in ipairs({'"drift_score":false', '"stunt_height":30', '"stunt_limit":false', '"car_gears":true'}) do
+    ok(w.store():find(s, 1, true), s .. ": " .. w.store())
+  end
 end)

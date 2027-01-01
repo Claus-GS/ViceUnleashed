@@ -368,7 +368,7 @@ function()
   eq(#w.st.cams, 0, "no script camera")
 end)
 
-test("boats and aircraft get no drift camera", function()
+test("the car's drift camera is no boat's: that has a row of its own", function()
   local w = H.sim({config = H.with({drift_cam = true}), pluginJson = CHASE, chased = false, name = "seashark"})
   fake.enter(w.car)
   drive(w, 60, PLACED)

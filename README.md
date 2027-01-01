@@ -111,13 +111,13 @@ It's off when you install the mod. Switch it on under **Cars > Drag racing**.
 I didn't really like the game's own camera for these, and I wanted to be able to adjust it. So I made one you can set up the
 way you like.
 
-It's on when you install the mod. If you prefer the game's camera, set **Camera** to **Game's own** under **Aircraft**,
+It's on when you install the mod. If you prefer the game's camera, set **Camera** to **Game's own** under **Camera**,
 **Aircraft camera** in the menu. R1 + R3 goes through my camera, the game's own and first person while you fly. Planes and
 helicopters have separate settings, and there are four presets if you don't want to go through the sliders.
 
 You can do **stunts** too (new): hold X (A on an Xbox pad) and move the left stick. Back is a backflip or a loop, forward a
 frontflip, left and right a roll. Let go and you're flying normally again. If you don't want them to start near the ground,
-turn on **Starting height limit** and set the height. Go up to 150 m or more for the first ones.
+set **Lowest start** to the height you want. Go up to 150 m or more for the first ones.
 
 ## The airboat (new)
 
@@ -128,8 +128,9 @@ It also does **360s** like a jet boat, on water only. At 45 km/h or more, push t
 Xbox pad, Space on the keyboard). It goes round once in about four seconds and loses about half its speed. Let go early and it's
 just a slide.
 
-It's on when you install the mod. **Airboats** in the menu has a switch for all of it, one for the 360s, and a slider for
-everything else. Other boats are left as they are.
+It's on when you install the mod. **Boats, Airboats** in the menu has a switch for all of it, one for the 360s, and a slider for
+everything else. Motorboats have a page of their own, **Boats, Motorboats**, and are left as
+they are until you switch it on: a bow that comes up, planing and more weight in the steering.
 
 This is the newest part, and it has had the least driving so far. Tell me if something feels off.
 
@@ -150,6 +151,7 @@ fixed the annoying stuff:
 
 | Version | Date | What's new |
 |---|---|---|
+| 1.7.0 | not out yet | Motorboats that plane and lean into turns |
 | 1.6.1 | 29 December 2026 | In automatic wheelies the triggers set the speed at any angle, and the front stays up for as long as the stick is back |
 | 1.6.0 | 28 December 2026 | Drag wheelies in cars with a camera of their own, wheelies that balance themselves, a faster airboat that runs on land and does 360s on water, and the menu in a new order |
 | 1.5.0 | 28 December 2026 | Stunts in helicopters and planes, a steadier air camera with first person on R1 + R3, side-by-sides and scooters taken for what they are, the wheelie angle, and a medium speed held in a wheelie |
@@ -217,7 +219,7 @@ scores from them aren't carried over.
 (see below), then:
 
 ```
-install.bat -Mod path\to\ViceUnleashed-1.6.1.zip
+install.bat -Mod path\to\ViceUnleashed-1.7.0.zip
 ```
 
 `install.bat -RemoveMod viceunleashed` takes it out again. An update keeps what you set in the menu; `config.lua` is
@@ -230,8 +232,8 @@ replaced, so copy any edits you made to it first.
 - the `scripts\viceunleashed` folder into that mods folder's `scripts` folder, so you end up with
   `mods\scripts\viceunleashed\main.lua`.
 
-Start the game. `ViceHook.log` in the mods folder should soon have a line that says `ViceUnleashed.asi: 1.6.1 loaded` and
-one that says `ViceUnleashed 1.6.1 loaded`.
+Start the game. `ViceHook.log` in the mods folder should soon have a line that says `ViceUnleashed.asi: 1.7.0 loaded` and
+one that says `ViceUnleashed 1.7.0 loaded`.
 
 ## What starts how
 
@@ -244,6 +246,7 @@ one that says `ViceUnleashed 1.6.1 loaded`.
 | Something with no doors that could be a buggy or a bike | the game starts it | manual | not until it leans like a bike | yes |
 | A helicopter or a plane | the game's | none | never | the air camera |
 | An airboat | the game's | none | never: 360s on water | no |
+| A motorboat, once switched on | the game's | none | never | no |
 | Other boats, trains | the game's | none | never | no |
 
 The mod works out what you are on once, as you get in, and every part goes by that one answer. The top line of the
@@ -260,7 +263,7 @@ menu says what it was taken for. If it is ever wrong, put the name from `ViceHoo
 | L1, held (when it is on) | `key_clutch` | Clutch |
 | Standing, pedals out: left stick round a full circle | `key_ignition` | Switch the engine off |
 | R1 held, then R3 | `key_view` | Next camera: the game's own, drift, driver's seat, hood, bumper |
-| R3, right stick | | Look behind, look to a side (drift camera) |
+| R3, right stick | | Look behind, turn the view all the way round (drift camera) |
 | L1 + D-pad down / up, held | | Set a spawn point / go back to it |
 | Standing: brake + throttle held, then the brake let go (when it is on) | the same | Drag wheelie: throttle up, brake down, left stick (Z / T) trims |
 | **On a bike:** throttle held, left stick up, then flicked down | throttle held, T, then Z | Kick it over |
@@ -294,16 +297,25 @@ card before a race, for one), and the gear panel is off. Press the clutch or tou
 R1 always goes to the game as well. With no weapon out, R1 at the wheel is the middle finger, so the pairs that begin
 with R1 raise it too.
 
-- **Cars**: drag racing, the key, gears and the clutch, race mode, brakes and drifting.
-- **Bikes**: wheelies, the hop, the kickstart, gears.
-- **Aircraft**: the stunts, and the camera for helicopters and planes, with four presets and settings of their own for
-  each of the two.
-- **Airboats**: its speed, pull, steering and grip, how fast it is on land, and the 360s.
+- **Cars**: drag racing, gears and the clutch, race mode, brakes and drifting, and starting the car
+  with the key.
+- **Bikes**: wheelies, the hop, gears, the kickstart.
+- **Camera**: every camera and its settings, and only here: one page each for cars (the game's own, the drift camera or
+  the in-car view, one at a time), bikes, boats, aircraft and the drag wheelie. While your phone is out, the game's own camera shows.
+  In the in-car view your head moves by inertia, with how hard the car is swung, braked and bumped, and the view swings
+  with a slide; it doesn't follow the road. The hood and bumper cameras are fixed to the car. First person on a
+  bike is a rider's view, as the bike racing games have it: the horizon takes a third of the bike's lean, the view looks
+  where the bike points, and the bike moves under you.
+  **Smooth switching** is how long one view takes to glide into the next, in every vehicle; 0 is a cut.
+  **Avoid walls** keeps every camera of the mod's out of walls, roofs and the ground. **Swing and field of view** is
+  shared by the drift, bike and boat cameras.
+- **Aircraft**: the stunts in helicopters and planes.
+- **Boats**: motorboats that plane and lean into turns; the airboat: its speed, pull, steering and grip, how fast it is on
+  land, and the 360s.
 - **Rally**: stages, the championship, time attack, your own stages, and their settings.
-- **Camera**: every camera there is. For cars the game's own, the drift camera or the in-car view, one at a time; the
-  drag wheelie camera and the aircraft camera open from here too. While your phone is out, the game's own camera shows.
-- **Screen**: what is shown, km/h or mph, and how strong the pad buzzes.
-- **Options**: the whole mod on or off, your own buttons and keys, and a reset that asks once more first.
+- **Screen**: the **Dial** (the gear panel's look, or off, and the wheelie's balance dial goes with it) and the **Score**
+  (drift points, and a wheelie's metres and your best).
+- **Options**: the whole mod on or off, km/h or mph, how strong the pad buzzes, your own buttons and keys, and a reset that asks once more first.
 
 `scripts\viceunleashed\config.lua` has the starting values and the few things the menu doesn't: gears per model and the
 vehicle lists.
@@ -360,8 +372,14 @@ the mod's buttons from the game, and places the drift camera and the in-car view
 - **Story mode only.**
 - **The engine sound is still the game's**, and so are its own gear changes underneath. The engine note doesn't follow
   your gear.
-- **The drift camera and the in-car view are for cars**, and work in game build 1.0.2.1 only. The drift camera doesn't
-  avoid walls, and you can't aim from the car while it is on.
+- **The drift camera and the in-car view are for cars**, and work in game build 1.0.2.1 only. With **Clutch** on,
+  L1 is the clutch and a gun is put away as you drive; with it off you can aim in every view.
+- **Avoid walls looks along the line to the camera**, and along the line to where the camera will be an eighth of a
+  second on. The camera stays out of walls, roofs, the ground and big things between you and it, and off a wall right
+  beside it. Lamp posts, signs and people pass through the picture on purpose, so the camera doesn't jump at each one.
+  A view that glides into the next isn't checked on its way. Needs ViceHook 0.32 or newer. If it comes in for
+  bushes, stays too close to a wall, comes in too early or moves too slowly, `cam_walls_tune` in `config.lua` changes
+  that while the game runs.
 - **Drag wheelies suit rear-wheel drive cars.** With the front up, front wheels pull nothing. They rest in a rally stage.
 - **The kickstart asks every time you get on**, also on a bike you left running a moment ago.
 - **Don't run it beside** Vice Shift or Vice Wheelie.
@@ -401,8 +419,8 @@ every push and pull request; its Release workflow (run from the Actions tab, or 
 
 Made by Claus. Built on [ViceHook](https://github.com/0x000NULL/vicehook) by Ethan Aldrich. Where the game finishes its
 cameras was found in [FirstPersonRealism](https://github.com/watafoki/FirstPersonRealism) by watafoki and
-[fp-drivecam](https://github.com/reqlay/fp-drivecam) by reqlay (both MIT). The in-car view's head movement follows Assetto
-Corsa's NeckFX; the code is our own.
+[fp-drivecam](https://github.com/reqlay/fp-drivecam) by reqlay (both MIT). In the in-car view the preset Inertia is our own;
+the head movement of the others follows Assetto Corsa's NeckFX, in code of our own.
 
 ## Licence
 

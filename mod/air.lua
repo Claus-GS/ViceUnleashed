@@ -8,7 +8,7 @@ local flight = require("flight")
 local row = require("menu").row
 local cfg = SET.cfg
 
-local M = {tip = "Cameras and stunts, in helicopters and planes"}
+local M = {tip = "Stunts in helicopters and planes"}
 
 -- What the menu kept. PICTURE 3 is Vice Flight 0.3.0's (1.5.0 here): a plane's picture is a new one there, so the look,
 -- height and distance kept from before start anew, once, and the air camera is on again: R1 + R3 now switches it for
@@ -35,6 +35,20 @@ local A = flight.start({
   kept = kept, keep = keep,
   note = C.note, seat = C.seat,
   aside = C.phoneOpen,  -- (with the phone out every camera is the game's own, as in a car)
+  -- a weapon in the hand, and is it fired? (The aircraft's own guns are none: there has to be a thing in the hand, or
+  -- the game's word that it isn't put away.)
+  gun = function()
+    if not (C.aimMay and C.aimMay()) then return nil end
+    local me = C.seat()
+    if not me then return nil end
+    local out, _, _, holstered, thing = C.weapon(me)
+    if not (out and (thing or holstered == false)) then return nil end
+    return true, C.try("PED::IS_PED_SHOOTING", me) == true or nil
+  end,
+  aim = function(mode, sx, sy, top, air, high)
+    if C.aimSay then C.aimSay(mode, sx, mode and cfg.cam_look_invert and -sy or sy, top, air, high) end
+  end,
+  topOf = function(car) return C.topOf and C.topOf(car) end,
   stunting = function() return C.stunting ~= nil and C.stunting() end,  -- (stunts.lua's)
 })
 
@@ -86,6 +100,7 @@ local function status()
 end
 -- Whose settings the page is on: a row to change it, first what he flies
 local KINDS, HOLDS = {"Helicopters", "Planes"}, {"Free", "Fixed"}
+local STUNTS = {"Goes round with it", "Stays behind you"}
 local function whose()
   local kind = A.shown(C.now)
   local to = row.pick("Settings for", KINDS, kind == "plane" and 2 or 1, "Each has its own, picked by what you fly")
@@ -119,11 +134,10 @@ local DEG = "\u{B0}"
 M.pages = {}
 M.pages.air = {title = "Aircraft", status = status, draw = function()
   A.shown(C.now)
-  if M.stunts then M.stunts.rows() end
-  row.page("aircam", "Aircraft camera", "Behind the aircraft or in its cockpit", M.sum())
+  if M.stunts then M.stunts.rows() else row.label("The stunts stopped: ViceHook.log says why", 0xFFB000FF) end
 end}
 
-M.pages.aircam = {title = "Aircraft camera", up = "air", status = status, draw = function()
+M.pages.aircam = {title = "Aircraft camera", up = "camera", status = status, draw = function()
   local combo = cfg.view_combo
   local to = row.pick("Camera", VIEWS, A.view(), combo and "Next camera, in the air: " ..
     C.buttons(table.concat(combo, "+")) or "Behind the aircraft, or in its cockpit")
@@ -133,7 +147,7 @@ M.pages.aircam = {title = "Aircraft camera", up = "air", status = status, draw =
     preset(kind)
     local fixed = A.get(kind, "fixed") > 0.5
     local free = row.pick("Camera is", HOLDS, fixed and 2 or 1,
-      fixed and "Bolted to it: the horizon turns with every move" or "Level horizon; goes round with it in stunts only")
+      fixed and "Bolted to it: the horizon turns with every move" or "Level horizon, and it follows with some weight")
     if free then A.set(kind, "fixed", free - 1) end
     row.page("aircruise", "Cruise", "How far back, how high, where it looks")
     row.page("airmore", "Landing and speed", "The view near the ground, and at full speed")
@@ -167,6 +181,10 @@ end}
 
 M.pages.airmoves = {title = "Movement", up = "aircam", status = status, draw = function()
   local kind = whose()
+  local stays = A.get(kind, "stunt_view") > 0.5
+  local to = row.pick("In a stunt it", STUNTS, stays and 2 or 1,
+    stays and "Level, with a lean: you see it turn over" or "It turns over with the aircraft, a little late")
+  if to then A.set(kind, "stunt_view", to - 1) end
   slider(kind, "swing", "Swing", "How far the view trails, in stunts too. 0: least", " %")
   slider(kind, "height_lock", "Height lock", "100: it keeps its height. Lower: it rises and sinks", " %")
   slider(kind, "climb", "Follow climbs", "How far the view tilts in a climb or a dive", " %")
@@ -175,9 +193,13 @@ M.pages.airmoves = {title = "Movement", up = "aircam", status = status, draw = f
 end}
 
 -- What the first page says of it
-function M.sum() return C.flightTwice and "Resting" or VIEWS[A.view()] end
--- (the Camera page leads there too)
-M.camera = {page = "aircam", label = "Aircraft camera", tip = "For helicopters and planes"}
+function M.sum()
+  if C.stuntsTwice then return "Resting" end
+  return M.stunts and cfg.stunts and "Stunts on" or "Stunts off"
+end
+-- (its camera's page is under Camera)
+M.camera = {page = "aircam", label = "Aircraft camera", tip = "For helicopters and planes",
+  sum = function() return C.flightTwice and "Resting" or VIEWS[A.view()] end}
 function M.here() return A.flying() ~= nil end
 -- The line at the top, for a vehicle that is an aircraft (V: core.lua's word on it)
 function M.status(v)

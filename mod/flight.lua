@@ -50,7 +50,8 @@ local PICTURE = {
   {"fast_from", 30, 45, 0, 200, 5}, {"fast_full", 55, 90, 5, 300, 5},
   {"climb", 25, 60, 0, 100, 5}, {"bank", 0, 60, 0, 100, 5}, {"smoothing", 1, 1, 0.4, 4, 0.2},
   {"swing", 10, 50, 0, 100, 5},
-  {"fixed", 0, 0, 0, 1, 1}, {"height_lock", 100, 100, 0, 100, 5}, {"shake", 0, 0, 0, 100, 10},
+  {"fixed", 0, 0, 0, 1, 1}, {"stunt_view", 1, 0, 0, 1, 1},
+  {"height_lock", 100, 100, 0, 100, 5}, {"shake", 0, 0, 0, 100, 10},
 }
 local ROW = {}
 for _, p in ipairs(PICTURE) do ROW[p[1]] = p end
@@ -177,7 +178,7 @@ local function sendPicture(kind)
     fast_look = c.look + c.fast_tilt, fast_back = c.fast_distance, fast_lens = c.fast_lens,
     fast_from = from, fast_full = math.max(full, from + 1),
     climb = c.climb / 100, climb_most = d and 15 or 8, bank = c.bank / 100, shake = c.shake / 100,
-    swing = c.swing / 100, lens = c.lens, fixed = c.fixed, loose = 1 - c.height_lock / 100,
+    swing = c.swing / 100, lens = c.lens, fixed = c.fixed, stay = c.stunt_view, loose = 1 - c.height_lock / 100,
     tilt_time = 0.25 * c.smoothing, place_time = 0.8 * c.smoothing,
   })
 end
@@ -186,7 +187,7 @@ local function sendState(now, height)
   S.saidAt = now
   emit("state", {
     kind = cfg.camera and KIND_NUMBER[S.kind] or 0,  -- (off: the plugin keeps out of the game)
-    on = cfg.camera and not S.aside and 1 or 0, first = cfg.first and 1 or 0,
+    on = cfg.camera and not S.aside and not S.gun and 1 or 0, first = cfg.first and 1 or 0,
     look = S.look and 1 or 0, stunt = S.stunt and 1 or 0, high = height or -1,
     say = (now - S.pageAt < 300 or not S.status) and 1 or 0,
   })
@@ -253,6 +254,8 @@ end
 local function endFlight()
   if not S.flying then return end
   S.flying, S.status = false, nil
+  if host.gun then host.aim(nil) end
+  S.gun, S.fires, S.gunAt = nil, nil, nil
   emit("state", {kind = 0, on = 0, look = 0, high = -1, say = 0})
 end
 
@@ -275,7 +278,33 @@ local function findCraft(now)
   if flies and not S.flying then startFlight(now) elseif not flies then endFlight() end
 end
 
+-- A weapon out behind an aircraft (claus, Jan 1: "make this change to all the other cameras for every other vehicle so
+-- the gun is available to use"). The air camera is worked out on the finished picture, which isn't what the game aims
+-- from: it lets go, and the game's own camera under it is turned with the right stick, as the drift camera is. L1 and
+-- R1 are the game's here (the rudder), so firing is what the game says it is. Asked of the game five times a second.
+local function gunFrame(now, pad)
+  if not host.gun then return end
+  if now - (S.gunAt or -1e9) >= 200 then
+    S.gunAt = now
+    local was = S.gun
+    S.gun, S.fires = nil, nil
+    if pad and cfg.camera and not cfg.first and not S.aside and not S.stunt then S.gun, S.fires = host.gun() end
+    if S.gun ~= was then
+      S.saidAt = 0  -- (the air camera is told at once)
+      if S.gun then S.gunTop = host.topOf(S.car) end
+      if (S.gunSaid or 0) < 20 then
+        S.gunSaid = (S.gunSaid or 0) + 1
+        vh.log(TAG .. (S.gun and ": a weapon is out: the right stick aims"
+          or ": the weapon is away: the air camera again"))
+      end
+    end
+  end
+  if S.gun then host.aim(S.fires and 3 or 2, pad and pad.rx or 0, pad and pad.ry or 0, S.gunTop, true, S.high)
+  else host.aim(nil) end
+end
+
 local function flightFrame(now, pad)
+  gunFrame(now, pad)
   local look = looking(now, pad)
   local aside = host.aside ~= nil and host.aside() == true
   local stunt = host.stunting ~= nil and host.stunting() == true
@@ -284,7 +313,8 @@ local function flightFrame(now, pad)
     if not S.flying then return end
     S.look, S.aside, S.stunt = look, aside, stunt
     local h = try("ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND", S.car, false)
-    sendState(now, type(h) == "number" and h == h and h >= 0 and h < 5000 and h or nil)
+    S.high = type(h) == "number" and h == h and h >= 0 and h < 5000 and h or nil
+    sendState(now, S.high)
     askPlugin(now)
   end
 end

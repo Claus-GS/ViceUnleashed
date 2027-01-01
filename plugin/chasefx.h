@@ -47,7 +47,10 @@ inline float wrap(float a) { return std::remainder(a, kTurn); }
 class Look {
 public:
     float at() const { return at_; }
+    float rate() const { return v_; }  // radians a second
     void set(float to) { at_ = std::isfinite(to) ? wrap(to) : 0.f, v_ = 0; }
+    // ... and swinging already, at RATE radians a second (the picture it takes over from turned)
+    void set(float to, float rate) { set(to), v_ = std::isfinite(rate) ? rate : 0.f; }
     // TO: the look asked for. SECONDS: about how long the swing takes (to within a twentieth of it; 0: at once, a
     // cut). DT: the frame's length. LEAN: which way round to go when the look is straight across from where the
     // view is and nothing else says (its sign; 0 or more: counter-clockwise).
@@ -83,6 +86,7 @@ private:
 class Place {
 public:
     void set(float to) { at_ = to, v_ = 0; }
+    float at() const { return at_; }
     // SECONDS: about how long it takes (0: at once). DT: the frame's length, 0 when there was none.
     float step(float to, float seconds, float dt) {
         if (!(seconds >= 0.02f)) return set(to), at_;

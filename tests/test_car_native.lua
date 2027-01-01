@@ -169,7 +169,7 @@ test("the menu with a car of more gears than the mod's own: it says so, and noth
   w.each = function() fake.event("viceunleashed:gearbox", nine) end
   fake.press("F12")
   answer(w, 5, nine)
-  ok(w.go("Cars >"), "the cars' page")
+  ok(w.go("Cars >", "Gear settings >"), "the gears' page")
   answer(w, 5, nine)
   ok(w.has("The game's own 9 gears"), "the menu's line says whose gears they are")
   ok(not w.logged("stopped after an error"), "no error")

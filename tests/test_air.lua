@@ -97,11 +97,11 @@ test("the menu in an aircraft: the line at the top, the cursor on Aircraft, and 
   P.fly("duster")
   P.menu()
   ok(w.label("Plane: duster, air camera on"), "the line at the top: " .. table.concat(w.rows(), "|"))
-  eq(w.hot(), "Aircraft: Air camera", "the cursor")
+  eq(w.hot(), "Aircraft: Stunts on", "the cursor")
   w.key("RETURN")
   w.step(40, 0)
   ok(w.label("duster, 108 km/h"), table.concat(w.rows(), "|"))
-  w.go("Aircraft >", "Aircraft camera >", "Cruise >")
+  w.go("Camera >", "Aircraft camera >", "Cruise >")
   ok(w.label("Settings for: Planes"), "on what he flies")
   fake.mouse_state = nil
   w.key("DOWN", 3)
@@ -127,7 +127,7 @@ test("presets, for planes or for helicopters", function()
   local P, w = world()
   P.fly("duster")
   P.menu()
-  w.go("Aircraft >", "Aircraft camera >")
+  w.go("Camera >", "Aircraft camera >")
   ok(w.label("Settings for: Planes") and w.label("Preset: Normal"), table.concat(w.rows(), "|"))
   w.click("Preset: Normal")
   w.step(1, 0)
@@ -140,7 +140,7 @@ test("presets, for planes or for helicopters", function()
   w.step(1, 0)
   ok(w.label("Settings for: Planes"), "the two, and no third")
   -- every choice says what it is, in full
-  w.go("Aircraft >", "Aircraft camera >", "Preset: Far")
+  w.go("Camera >", "Aircraft camera >", "Preset: Far")
   local said = {}
   for _ = 1, 4 do
     w.step(1, 0)
@@ -149,7 +149,7 @@ test("presets, for planes or for helicopters", function()
     said[foot] = true
     w.key("RIGHT")
   end
-  w.go("Aircraft >", "Aircraft camera >", "Landing and speed >")
+  w.go("Camera >", "Aircraft camera >", "Landing and speed >")
   ok(w.label("Fast: shake"), "the shake is there") eq(P.set[2].shake, 0, "and off")
 end)
 
@@ -180,7 +180,7 @@ test("a separate Vice Flight: said once, and this one rests", function()
   w.step(400, 0)
   eq(#fake.notes, notes, "once") eq(P.kind(), 0, "for good")
   P.menu()
-  ok(w.label("Aircraft: Resting"), "and in the menu")
+  ok(w.go("Camera >") and w.label("Aircraft camera: Resting"), "and in the menu")
   fake.enter(w.car)
   w.step(60, 1)
   ok(w.gear(), "the rest of the mod goes on")
@@ -254,7 +254,7 @@ test("a change with R1 + R3 is for now only; a pick in the menu is kept", functi
   fake.reload() P.at = 1
   P.fly("maverick")
   eq(P.state.on, 1, "the air camera after a restart")
-  P.menu() w.go("Aircraft >", "Aircraft camera >") w.click("Camera: Air camera") w.step(1, 0)
+  P.menu() w.go("Camera >", "Aircraft camera >") w.click("Camera: Air camera") w.step(1, 0)
   ok(w.label("Camera: Game's own"), table.concat(w.rows(), "|"))
   ok(not w.label("Preset: Normal"), "no pictures to choose from")
   P.menu() w.step(100, 0)
@@ -275,16 +275,27 @@ test("free or fixed, the lens, the swing and the height lock: for planes and hel
   local P, w = world()
   P.fly("lazer")
   eq(P.set[2].swing, 0.5, "a plane's swing") eq(P.set[2].lens, 6, "and lens") eq(P.set[2].fixed, 0, "free")
-  P.menu() w.go("Aircraft >", "Aircraft camera >")
+  P.menu() w.go("Camera >", "Aircraft camera >")
   w.click("Camera is: Free") w.step(1, 0)
   eq(P.set[2].fixed, 1, "fixed") ok(w.label("Camera is: Fixed"), "and it says so")
   ok(not P.set[1] or P.set[1].fixed == 0, "a helicopter's stays")
-  w.go("Aircraft >", "Aircraft camera >", "Movement >")
+  w.go("Camera >", "Aircraft camera >", "Movement >")
   for _, r in ipairs({"Swing", "Height lock"}) do
     ok(w.click(r), r)
     ok(#(w.foot() or "") > 20, r .. " says what it does")
   end
-  w.go("Aircraft >", "Aircraft camera >", "Cruise >") ok(w.label("Wider lens"), "the lens")
+  w.go("Camera >", "Aircraft camera >", "Cruise >") ok(w.label("Wider lens"), "the lens")
+end)
+
+test("a stunt's view: behind and level for a helicopter, round with a plane, and the menu changes it", function()
+  local P, w = world()
+  P.fly("maverick")
+  eq(P.set[1].stay, 1, "a helicopter: it stays behind")
+  P.menu() w.go("Camera >", "Aircraft camera >", "Movement >")
+  w.click("In a stunt it: Stays behind you") w.step(1, 0)
+  eq(P.set[1].stay, 0, "round with it") ok(w.label("In a stunt it: Goes round with it"), "and it says so")
+  P.fly("lazer")
+  eq(P.set[2].stay, 0, "a plane: round with it, as before")
 end)
 
 test("1.5.0 begins a plane's picture anew, once, with the camera on; the rest that was set stays", function()
@@ -297,4 +308,31 @@ test("1.5.0 begins a plane's picture anew, once, with the camera on; the rest th
   fake.mod_vh.store.set("air", {picture = 3, plane = {look = 2}})
   fake.reload() P.at = 1
   P.fly("lazer") eq(P.set[2].look, 2, "set after that: kept")
+end)
+
+test("a weapon out behind an aircraft: the air camera lets go, and the right stick is the plugin's to aim with", function()
+  local P = world()
+  fake.event("viceunleashed:plugin", (C.PLUGIN:gsub("}$", ',"orbit":true,"aim":true}')))
+  local held, thing = 0xAAAA, false
+  fake.natives["WEAPON::_GET_DEFAULT_UNARMED_WEAPON_HASH"] = function() return 0xAAAA end
+  fake.natives["WEAPON::_GET_PED_CURRENT_HELD_WEAPON"] = function() return held end
+  fake.natives["WEAPON::_IS_PED_CURRENT_WEAPON_HOLSTERED"] = function() return true end
+  fake.natives["WEAPON::GET_CURRENT_PED_WEAPON_ENTITY_INDEX"] = function() return thing and 7 or 0 end
+  local function aim()
+    for i = #fake.emitted, 1, -1 do
+      if fake.emitted[i].name == "viceunleashed:aim" then return fake.mod_vh.json.decode(fake.emitted[i].json) end
+    end
+  end
+  P.fly("maverick")
+  eq(P.state.on, 1) eq(aim(), nil)
+  held = 0x1234
+  P.w.step(30, 0)
+  eq(P.state.on, 1, "the aircraft's own gun is no weapon in the hand") eq(aim(), nil)
+  thing = true
+  fake.pad_state.rx = 0.5
+  P.w.step(30, 0)
+  eq(P.state.on, 0, "the air camera lets go") eq(aim().orb, 2) eq(aim().sx, 0.5) eq(aim().air, 1) eq(aim().high, 120)
+  held, thing = 0xAAAA, false
+  P.w.step(30, 0)
+  eq(P.state.on, 1) eq(aim().orb, 0)
 end)

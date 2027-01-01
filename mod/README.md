@@ -5,8 +5,8 @@ camera and the in-car view of Vice Shift, the wheelies, the bunny hop and the ki
 championship and the pace notes of Vice Rally, and the air camera of Vice Flight. One menu, one plugin, and no part gets
 in another's way.
 
-This is version 1.6.1. It passes its offline tests. The better airboat has only been driven in the game a few times, and what
-is new in 1.6.1, the triggers' speed in an automatic wheelie, has not been ridden yet.
+This is version 1.7.0. It passes its offline tests, and its cameras, motorboats, airboat, automatic wheelies and helicopter
+stunts have been driven in the game.
 
 ## What you need
 
@@ -33,6 +33,7 @@ is new in 1.6.1, the triggers' speed in an automatic wheelie, has not been ridde
 | Something with no doors that could be a buggy or a bike | the game starts it | manual | not until it leans like a bike | yes |
 | A helicopter or a plane | the game's | none | never | the air camera |
 | An airboat | the game's | none | never: 360s on water | no |
+| A motorboat, once switched on | the game's | none | never | no |
 | Other boats, trains | the game's | none | never | no |
 
 The mod works out what you are on once, as you get in, and every part goes by that one answer. The top line of the
@@ -64,7 +65,7 @@ Check **What you need** above, then close the game.
 2. Put this one in:
 
    ```
-   install.bat -Mod path\to\ViceUnleashed-1.6.1.zip
+   install.bat -Mod path\to\ViceUnleashed-1.7.0.zip
    ```
 
 By hand: copy `asi\ViceUnleashed.asi` into the mods folder (the one with `ViceHook.dll`), and the folder
@@ -85,7 +86,7 @@ pick others.
 | L1, held (when it is on) | `key_clutch` | Clutch |
 | Standing, pedals out: left stick round a full circle | `key_ignition` | Switch the engine off |
 | R1 held, then R3 | `key_view` | Next camera: the game's own, drift, driver's seat, hood, bumper |
-| R3, right stick | | Look behind, look to a side (drift camera) |
+| R3, right stick | | Look behind, turn the view all the way round (drift camera) |
 | L1 + D-pad down / up, held | | Set a spawn point / go back to it |
 | **On a bike:** throttle held, left stick up, then flicked down | throttle held, T, then Z | Kick it over |
 | Before the kick: brake, held | brake, held | Walk the bike backwards |
@@ -116,16 +117,25 @@ card before a race, for one), and the gear panel is off. Press the clutch or tou
 R1 always goes to the game as well. With no weapon out, R1 at the wheel is the middle finger, so the pairs that begin
 with R1 raise it too.
 
-- **Cars**: drag racing, the key, gears and the clutch, race mode, brakes and drifting.
-- **Bikes**: wheelies, the hop, the kickstart, gears.
-- **Aircraft**: the stunts, and the camera for helicopters and planes, with four presets and settings of their own for
-  each of the two.
-- **Airboats**: its speed, pull, steering and grip, how fast it is on land, and the 360s.
+- **Cars**: drag racing, gears and the clutch, race mode, brakes and drifting, and starting the car
+  with the key.
+- **Bikes**: wheelies, the hop, gears, the kickstart.
+- **Camera**: every camera and its settings, and only here: one page each for cars (the game's own, the drift camera or
+  the in-car view, one at a time), bikes, boats, aircraft and the drag wheelie. While your phone is out, the game's own camera shows.
+  In the in-car view your head moves by inertia, with how hard the car is swung, braked and bumped, and the view swings
+  with a slide; it doesn't follow the road. The hood and bumper cameras are fixed to the car. First person on a
+  bike is a rider's view, as the bike racing games have it: the horizon takes a third of the bike's lean, the view looks
+  where the bike points, and the bike moves under you.
+  **Smooth switching** is how long one view takes to glide into the next, in every vehicle; 0 is a cut.
+  **Avoid walls** keeps every camera of the mod's out of walls, roofs and the ground. **Swing and field of view** is
+  shared by the drift, bike and boat cameras.
+- **Aircraft**: the stunts in helicopters and planes.
+- **Boats**: motorboats that plane and lean into turns; the airboat: its speed, pull, steering and grip, how fast it is on
+  land, and the 360s.
 - **Rally**: stages, the championship, time attack, your own stages, and their settings.
-- **Camera**: every camera there is. For cars the game's own, the drift camera or the in-car view, one at a time; the
-  drag wheelie camera and the aircraft camera open from here too. While your phone is out, the game's own camera shows.
-- **Screen**: what is shown, km/h or mph, and how strong the pad buzzes.
-- **Options**: the whole mod on or off, your own buttons and keys, and a reset that asks once more first.
+- **Screen**: the **Dial** (the gear panel's look, or off, and the wheelie's balance dial goes with it) and the **Score**
+  (drift points, and a wheelie's metres and your best).
+- **Options**: the whole mod on or off, km/h or mph, how strong the pad buzzes, your own buttons and keys, and a reset that asks once more first.
 
 `scripts\viceunleashed\config.lua` has the starting values and the few things the menu doesn't: gears per model and the
 vehicle lists.

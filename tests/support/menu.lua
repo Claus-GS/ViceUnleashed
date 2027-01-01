@@ -9,16 +9,16 @@
 -- (WHERE: the way to one, NOW: what it is called).
 local WHERE = {
   ["Gearing >"] = {"Cars >", "Gear settings >"}, ["Braking >"] = {"Cars >", "Brakes and drift >"},
-  ["Ignition start"] = {"Cars >", "Turn the key to start"}, ["Manual gears"] = {"Cars >", "Gears"},
-  ["Drift camera settings >"] = {"Camera >", "Drift camera settings >"},
-  ["In-car view settings >"] = {"Camera >", "In-car view settings >"},
+  ["Ignition start"] = {"Cars >", "Starting the car >", "Turn the key to start"}, ["Manual gears"] = {"Cars >", "Gears"},
+  ["Drift camera settings >"] = {"Camera >", "Car camera >"},
+  ["In-car view settings >"] = {"Camera >", "Car camera >"},
   ["Buttons >"] = {"Options >", "Buttons >"},
   ["Reset all settings"] = {"Options >", "Reset all settings"},
   ["Reset to config.lua"] = {"Options >", "Reset all settings", "Sure? Press again"},
 }
 local NOW = {["Brakes and drifting"] = "Brakes and drift", ["Screen and rumble"] = "Screen",
-  ["Drift score (cars)"] = "Drift score", ["Balance dial (bikes)"] = "Balance dial",
-  ["Wheelie length (bikes)"] = "Wheelie length", ["Ignition start"] = "Turn the key to start"}
+  ["Drift score (cars)"] = "Score", ["Balance dial (bikes)"] = "Dial",
+  ["Wheelie length (bikes)"] = "Score", ["Ignition start"] = "Turn the key to start"}
 local function plain(s)
   s = s:gsub(" >$", "")
   if not s:find(": ", 1, true) then s = s:gsub(" %%$", "") end
@@ -139,10 +139,10 @@ return function(w)
     run(3)
   end
   function w.click(s)
-    if s == "In-car view" or s == "Drift camera" then  -- (switches once: the Camera row now)
-      if not w.go("Camera >") then return false end
+    if s == "In-car view" or s == "Drift camera" then  -- (switches once: the row on the car camera's page now)
+      if not w.go("Camera >", "Car camera >") then return false end
       -- (the choices in their order: the game's own, drift, in-car. Off is the one before.)
-      local want = s == "Drift camera" and "Car camera: Drift" or "Car camera: In-car"
+      local want = s == "Drift camera" and "Camera: Drift" or "Camera: In-car"
       if label(want) then w.key("LEFT") else
         for _ = 1, 2 do if not label(want) then w.key("RIGHT") end end
       end

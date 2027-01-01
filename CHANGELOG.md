@@ -1,5 +1,128 @@
 # Changelog
 
+## 1.7.0
+
+- **Motorboats that handle like boats.** Off until you switch it on under **Boats, Motorboats**. The bow comes up as you pull
+  away, then the boat planes and lies down. It turns harder and leans into the turn. Engine
+  power and steering have sliders. No new buttons.
+- It works on every motorboat, not on jet skis, sailing boats and yachts.
+- **The drift camera fits what you drive.** On a truck or a van it sits further back and higher, on a tiny car a little nearer,
+  so the view is the same without touching the sliders. They are for a normal car, which looks as it did. The drag wheelie
+  camera does it too. **Fit to vehicle** on the car camera's page switches it off.
+- **Cameras on bikes and in boats.** R1 + R3 goes through them there too, and each kind of vehicle remembers its own. On a
+  bike: the game's own, the drift camera, first person. In a boat: the game's own, a new boat camera, first person, and the
+  bow. The boat camera sits behind the stern and over the roof whatever the boat's size, and the waves move it less than the
+  boat. Distance, height, wave smoothing and the bow's place are on **Camera, Bike camera** and **Boat camera**. You
+  can aim from a bike or a boat with it too.
+- **Turn the drift camera all the way round, and aim with it.** The right stick used to snap the view to the left or the
+  right. Now it turns the camera round the car, up and down, as far and as slowly as you push it. What you look at stays
+  put while the car slides about under it, and a moment after you let go the view comes back behind the car. R3 still
+  looks behind. Bikes and boats too.
+- **Guns with the drift camera up.** With **Clutch** off L1 is the game's own: take a gun out, put it away or hold it for
+  the wheel, and the drift camera stays. The view moves up over the roof, the right stick turns slower, and while you fire
+  it stays where you aim. With the clutch on L1 is the clutch, and a gun left out is put away as before. **Camera, Swing and
+  field of view** has **Look speed** and **Aim speed**.
+- **Guns in every other view too.** The same aim from the driver's seat, the hood, the bumper, first person on a bike, a
+  boat's seat and its bow, and behind an aircraft. The hood, bumper and bow cameras stay fixed to the nose until you push
+  the stick, and go up over the roof as you turn to aim behind you. Put the gun away and you have the view you had.
+- **Smooth switching.** From one view to the next the picture glides instead of cutting: between the game's own camera, the
+  drift camera and the in-car views, the bike and boat cameras with the bow, the aircraft camera, and when you get out of
+  what you drove. On the way into first person the camera moves in to your head first and then switches, so you never see
+  yourself without one. **Camera, Smooth switching** sets how long it takes. 0 is a cut, as before. Every view looks as it
+  did once the glide is over.
+- **The cameras keep out of the world.** The drift camera, the bike and boat cameras, the drag wheelie camera and the
+  aircraft camera no longer go through walls, roofs or the ground. With a wall behind you the camera slides forward at
+  its own height and ends over the roof, never inside the car. Under a low ceiling it comes down. A wall right beside
+  it nudges it away. Lamp posts, signs and people don't move it, and another vehicle only once it stays behind you.
+  The aircraft camera comes in along its own line, so the aircraft stays where it is in the picture. It goes in quickly
+  and back out gently. It also looks an eighth of a second ahead: backing up to a wall, swinging the tail at one in a
+  drift or coming down on a ledge, the camera has made room before it is there, at any speed, and a bend with a rail
+  outside it isn't taken for a swing. **Camera, Avoid walls** switches it off. Needs ViceHook 0.32 or
+  newer. How far it stays off things, how far ahead it looks, how fast it moves and which kinds of thing count can be
+  changed while the game runs: `cam_walls_tune` in `config.lua`. The log says what was in the camera's way, and
+  whether a hedge is a plant to the game.
+- **The aircraft camera is calmer.** It no longer jumps nearer in a single frame as you get out, or as a wall pushes the
+  game's own camera in. A look round stays where you left it for a moment from any angle and comes back softly; in a hover
+  it stays. Skimming the edge of a roof no longer kicks the camera up, and the landing view comes in more slowly over roofs.
+- **Helicopter stunts are seen from behind.** With X held the camera no longer turns over with the helicopter. It stays
+  behind you with a level horizon, nods and leans along, and the helicopter drops and sways in the picture before the camera
+  follows. If a stunt leaves you facing another way, it pans round slowly. **Camera, Aircraft camera, Movement, In a stunt it** has the
+  view from before, and the new one for planes too. Near a crate or a wall it no longer ends up inside the aircraft.
+- **Helicopter stunts have momentum.** Flips and rolls cost speed, and height while you are upside down. The faster you go
+  in, the less you sink, so a flip from a hover needs room under it and a second one right after needs more. They turn as
+  quickly as before, and close to the ground nothing extra is taken. **Aircraft, Momentum** sets how much. 0 is as it was.
+- **G-force.** As a helicopter pulls hard in a stunt, or catches itself after one, the pad rumbles,
+  more the harder it pulls. How strong is the **Rumble** slider's, under **Options**.
+- **One Rumble slider for every rumble of the mod.** Shifts, downshifts, stalls, the key and helicopter stunts all go by
+  **Rumble** under **Options** (it was Shift rumble). All the way left is off.
+- **Score covers stunts too.** With **Score** under **Screen** off, no line comes up at the end of a stunt any more.
+- **Fewer rows in the menu.** A switch and the slider under it are one row now, and all the way left is off: **Bunny hop**,
+  **Lowest start** for stunts, and **Number of gears**, where all the way left is each car's own. Bogging and stalling in
+  too high a gear are one choice, **Too high a gear**. With the hood or bumper camera on, the car camera's page shows only
+  what does something there: its height and how far forward it sits. Your saved settings stay as they are.
+- **The in-car view moves by inertia.** A new preset, **Inertia**, and the one the mod comes with now. Your head is a
+  weight on your neck: it comes round after the car, further behind the harder the car is swung, leans out of a corner,
+  goes forward under braking and back under power, and dips over bumps. In a slide the view swings to where the car
+  goes, as the drift camera does. It never turns into a bend because the road bends. However sharply the nose is thrown
+  round, the world doesn't jerk past: the car turns under your head. **Head and position, Inertia** sets how far the head
+  is thrown. The presets from before (Assetto Corsa's NeckFX) are still on the Preset row, with your own values in them.
+  If you had picked one of those, Inertia is picked for you once, and yours is a few steps along.
+- **The in-car view is smoother.** A new **Smoothing** slider on its page, in every preset. A look starts and stops
+  softly and is there as soon as before. In the NeckFX presets a bump no longer throws the look into the bend: the bend
+  is read from how the nose turns, not from the push on a single frame. At a stop the head's movement runs out where it
+  was cut off in one frame. 0 is as it was.
+- **The hood and bumper cameras are fixed to the car**, and so is a boat's bow camera. Nothing swings there: in a turn or
+  a slide they look where the nose points. Looking round with the stick is yours as before.
+- **First person on a bike is a rider's view, as the bike racing games have it.** It was the rider's head as his
+  animation has it: it looked into every slide of the tail and swung with every flick of the bars, which threw the
+  whole picture from side to side. Now the view is built from the bike itself. The horizon takes a third of the bike's
+  lean, softly, so the bike leans under you as it does in MotoGP's helmet view. The view looks where the bike points:
+  a nose that only wiggles is smoothed over, one that really turns is followed closely. When the tail steps out the
+  view turns half as far as the nose. A wheelie or a dive under braking lifts and drops it by a third, a hill in full.
+  Your head's place goes with the bike with nothing left behind, and little of its own sideways swing is kept. Looking
+  round and aiming are yours as before. Every number of it can be changed while the game runs: `bike_neck_tune` in
+  `config.lua` (`level = 0` is a horizon that never tilts, `rider = 0` the game's own view). As you leave the view the
+  log says how far each part of it went and how evenly the picture turned.
+- **Getting into a car, the drift camera comes in as softly as it leaves.** It came in a moment after you sat down and
+  turned to behind the car in a third of a second, or in a single frame when you got in facing the car's front. Now
+  it begins looking the way the picture already looks and swings round the car to its own place, as a look you hold
+  does: from the car's side in a little over a second, from its front in a second and a half. And its place: the
+  camera is up whole on one frame, and the picture glides over to it from wherever it is, at the speed it has, in
+  twice the length Smooth switching is set to. That is the move getting out has always been, the other way round. The
+  game goes from its walker's camera to its vehicle's as you sit down; whatever it shows meanwhile, the picture is
+  the drift camera's, and a cut of the game's own in the moment before the drift camera is up is glided over too. The
+  same when you come back to the drift camera from the game's own. With Smooth switching at 0 it is as it was. How
+  long the swing and the glide take can be changed while the game runs: `cam_arrive_tune` in `config.lua`. After each
+  time the log says how the picture went, frame by frame ("the drift camera came in whole").
+- **A big turn takes its time.** A change of view that looks far another way turns over at 150 degrees a second on
+  average at the most: a swing of 100 degrees takes two thirds of a second where it took a third. Smaller changes,
+  like getting out of a car, go as they did.
+- A change of view that comes while another is still gliding goes on at the speed the picture has, and the picture
+  keeps the direction it was moving in. Distance, height and aim of the drift camera glide when they change.
+- **A change of view is even from its first frame to its last.** Looking round with the stick in the first second after
+  getting in could hold the picture back and then let it jump, by up to 58 degrees in one frame, and flicking fast through
+  the views could make it hop. Now the picture goes on as fast as it goes and turns on as it turns, through any number of
+  changes in a row, and between two views from opposite sides it goes round the car. On the way out of the in-car view
+  the turned head, the hood's place and a bike's level horizon stay until the game itself has left first person. A
+  change that wasn't even is in the log from now on, frame by frame ("a change of view wasn't even").
+- **From the game's own camera into first person in an aircraft is one move.** The air camera came up for three frames on
+  the way there, so the picture hopped back 5 m before it went in. It stays out of it now, and the picture sets off for
+  the pilot's eyes straight from the game's camera. The game's first person also looks a little elsewhere on its very
+  first frame, in any vehicle; that is glided over too, where it swung the picture 3 m in one frame. And the air camera
+  switched off and on again within two seconds eases in like it does on any flight.
+- The inertia's own numbers (how far the head lags, leans, tilts, nods and dips, and how slowly the neck gives) can be
+  changed while the game runs: `neck_tune` in `config.lua`. As you leave the in-car view the log says how far each
+  part of the head went, how evenly the view turned next to the car's nose, and what the game's own view did.
+- **A slow glide runs to its end.** With Smooth switching near its most, a glide that began as you got out stopped
+  short after two seconds. It goes on now.
+- The next in-car view is there with the press of R1 + R3, not a moment later.
+- The first page of the menu says **Boats** now, with Motorboats and Airboats in it. The airboat is as it was.
+- **A simpler menu: every setting is in one place.** Everything about a camera is under **Camera**, with a page each for
+  cars, bikes, boats, aircraft and the drag wheelie, and nowhere else. The other pages are only about how a vehicle
+  drives. What you use most comes first, and what you set once, like the key or the kick, is at the bottom. No setting is
+  gone. **Screen** is two rows: **Dial**, for the gear panel and the wheelie's balance dial, and **Score**,
+  for the drift points and the wheelie's length. km/h or mph and the shift rumble are under **Options**.
+
 ## 1.6.1
 
 - **Automatic wheelies: the stick has the wheelie, the triggers have the speed.** The front stays up for as long as the stick

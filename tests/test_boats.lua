@@ -205,8 +205,8 @@ test("how a 360 is done is said at the start of the first three drives, with the
   w.pad.rt = 1 w.step(20) fake.press("F12") w.step(3)
   local M = {step = function(k) w.step(k) end}
   dofile("tests/support/menu.lua")(M)
-  eq(M.hot(), "Airboats: On", "the first page opens on Airboats")
-  ok(M.go("Airboats >"), "in")
+  eq(M.hot(), "Boats: Airboats", "the first page opens on Boats")
+  ok(M.go("Boats >", "Airboats >"), "in")
   local foot = nil
   for _ = 1, 3 do if M.hot():find("^360 spins") then foot = M.foot() end M.key("DOWN") end
   ok(foot and foot:find("hold X", 1, true), "X on the pad: " .. tostring(foot))
@@ -269,7 +269,7 @@ test("the top speed is shown in the units on the screen and kept in km/h", funct
   fake.press("F12") w.step(3)
   local M = {step = function(k) w.step(k) end}
   dofile("tests/support/menu.lua")(M)
-  ok(M.go("Airboats >"), "in")
+  ok(M.go("Boats >", "Airboats >"), "in")
   ok(M.label("Top speed: 81 mph"), table.concat(M.rows(), "|"))
   while not M.hot():find("^Top speed") do M.key("DOWN") end
   M.key("RIGHT")

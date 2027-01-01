@@ -157,6 +157,7 @@ end
 -- its camera in place from the first frame, and the same place every time: a new measurement only replaces the
 -- remembered one when it is 10 cm or more away (a lowered car), not for the odd 5 cm.
 local RIDE = 0.45  -- the usual height of a car's middle above the road, that cam_height is from
+local RIDE_MOST = 2.5  -- (the biggest trucks' middles: 1.5 was the most, and left those out)
 local RIDES = nil
 local function rideKnown(name)
   if not RIDES then
@@ -164,12 +165,12 @@ local function rideKnown(name)
     RIDES = type(t) == "table" and t or {}
   end
   local h = name and RIDES[name]
-  return type(h) == "number" and h == h and h >= 0.1 and h <= 1.5 and h or nil
+  return type(h) == "number" and h == h and h >= 0.1 and h <= RIDE_MOST and h or nil
 end
 local function rideTick()
   if S.rideDone or not S.car or not S.onWheels or S.speed > 8 then return end
   local h = try("ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND", S.car, true)
-  if type(h) ~= "number" or h ~= h or h < 0.1 or h > 1.5 then return end
+  if type(h) ~= "number" or h ~= h or h < 0.1 or h > RIDE_MOST then return end
   S.rideAt = S.rideAt or {}
   S.rideAt[#S.rideAt + 1] = h
   if #S.rideAt >= 60 then
@@ -177,7 +178,7 @@ local function rideTick()
     local ride, known = math.floor(S.rideAt[30] * 20 + 0.5) / 20, rideKnown(S.name)
     S.rideDone, S.rideAt = true, nil
     if known and math.abs(ride - known) < 0.075 then return end  -- as remembered, or as good as
-    S.ride = ride
+    S.ride, S.fit = ride, nil
     if S.name then
       RIDES[S.name] = ride
       vh.store.set("ride", RIDES)
@@ -186,6 +187,90 @@ local function rideTick()
       S.ride, math.abs(RIDE - S.ride), S.ride < RIDE and "higher on it" or "lower on it"))
   end
 end
+
+-- The same view of every vehicle (cam_fit). claus, Dec 30: "automatically adjust to the height and distance of the car
+-- that I'm using, so I don't have to manually change if I'm in a truck or a car". The distance and the height set are
+-- for a usual car, and any car within FIT's usual sizes has exactly those. Past them the camera goes with the size:
+--   back   how much further the back bumper is from the middle, which the distance is from (so a long truck doesn't
+--          swallow the camera), and the room left behind it as many times bigger as the vehicle looks (its width and
+--          height taken together)
+--   up     the height over the road, and the point looked at, as many times bigger as the roof is higher
+-- The game says a vehicle's box (its lowest and highest corner from its middle). It is asked as the player sits down,
+-- and once more as he drives off: an open door is in the box (claus's caracara4x4, Dec 30: 3.4 m wide as he got in,
+-- 2.5 with the doors shut), so the smaller of the two is held, and the camera glides to it.
+-- No answer, or an odd one: the camera as set.
+HAND.FIT = {TAIL = 2.3, TAIL_MIN = 2.0, TAIL_MAX = 2.5,  -- metres from a usual car's middle to its back bumper
+  ROOF_MIN = 1.15, ROOF_MAX = 1.5,                       -- metres from the road to its roof
+  LOOK_MIN = 1.5, LOOK_MAX = 1.75,                       -- the root of its width times its height
+  MOVING = 3,                                            -- m/s: the doors are shut by then
+  LEAST = 0.85, MOST = 3}                                -- how many times nearer or further at most
+-- (an aircraft's top over its middle, metres, for flight.lua; nil: the game doesn't say)
+function C.topOf(car)
+  HAND.FIT.boxes = HAND.FIT.boxes or {vh.buffer(16), vh.buffer(16)}
+  local a, b = HAND.FIT.boxes[1], HAND.FIT.boxes[2]
+  local top = call("ENTITY::VI_GET_ENTITY_BOUNDING_BOX", car, a, b) and b:f32(8)
+  return top and top > 0 and top < 25 and top or nil
+end
+function HAND.fitMeasure(car)
+  S.box, S.fit = nil, nil
+  if not car or not (S.class == "car" or S.class == "boat") then return end
+  HAND.FIT.boxes = HAND.FIT.boxes or {vh.buffer(16), vh.buffer(16)}
+  local a, b = HAND.FIT.boxes[1], HAND.FIT.boxes[2]
+  if not call("ENTITY::VI_GET_ENTITY_BOUNDING_BOX", car, a, b) then return end
+  local wide, long, tail = b:f32(0) - a:f32(0), b:f32(4) - a:f32(4), -a:f32(4)
+  local low, top = a:f32(8), b:f32(8)
+  -- (a box round the vehicle's own middle, and of a vehicle's size: every comparison is false for a NaN)
+  if not (wide > 0.8 and wide < 12 and long > 1.5 and long < 60 and tail > long * 0.2 and tail < long * 0.8 and
+          low < 0.5 and low > -5 and top > 0 and top - low > 0.5 and top < 25) then
+    vh.log(string.format("%s: %s's size makes no sense (%.1f x %.1f m, %.1f to %.1f up): the camera is as set", TAG,
+      S.name or "this car", wide, long, low, top))
+    return
+  end
+  S.box = {wide = wide, long = long, tail = tail, low = low, top = top}
+end
+-- The second look, on the first frame over FIT.MOVING
+function HAND.fitAgain(now)
+  if S.boxSure or not S.box or not S.speed or S.speed < HAND.FIT.MOVING then return end
+  S.boxSure = true
+  local box, fit = S.box, S.fit
+  HAND.fitMeasure(S.car)
+  local new = S.box
+  if new and (new.wide < box.wide - 0.05 or new.top < box.top - 0.05 or new.long < box.long - 0.05) then
+    S.glideUntil = math.max(S.glideUntil or 0, now + 2 * HAND.DRAG_S * 1000)
+  else
+    S.box, S.fit = box, fit
+  end
+end
+-- How the camera goes with the vehicle driven: {back, look, roof}, or nil for a usual car and with cam_fit off
+function HAND.fit()
+  local box = cfg.cam_fit and S.class == "car" and S.box
+  if not box then return nil end
+  if S.fit == nil then
+    local F = HAND.FIT
+    local function past(x, least, most) return x < least and x / least or x > most and x / most or 1 end
+    local roof = math.max(box.top + (S.ride or -box.low), 0.5)
+    local tail = box.tail
+    local f = {back = tail > F.TAIL_MAX and tail - F.TAIL_MAX or tail < F.TAIL_MIN and tail - F.TAIL_MIN or 0,
+      look = clamp(past(math.sqrt(box.wide * roof), F.LOOK_MIN, F.LOOK_MAX), F.LEAST, F.MOST),
+      roof = clamp(past(roof, F.ROOF_MIN, F.ROOF_MAX), F.LEAST, F.MOST)}
+    S.fit = (f.back ~= 0 or f.look ~= 1 or f.roof ~= 1) and f or false
+    vh.log(string.format("%s: %s is %.1f m long, %.1f wide and %.1f high: the camera is %s", TAG, S.name or "this car",
+      box.long, box.wide, roof, not S.fit and "as set" or string.format("%.1f m back for %.1f set, and %.1f m over " ..
+      "the road for %.1f", HAND.fitBack(cfg.cam_distance), cfg.cam_distance, HAND.fitUp(cfg.cam_height + RIDE),
+      cfg.cam_height + RIDE)))
+  end
+  return S.fit or nil
+end
+-- A distance from the car's middle, and a height over the road, as set, for the vehicle driven
+function HAND.fitBack(d)
+  local f = HAND.fit()
+  return f and math.max(HAND.FIT.TAIL + f.back + (d - HAND.FIT.TAIL) * f.look, 1.5) or d
+end
+function HAND.fitUp(h)
+  local f = HAND.fit()
+  return f and h * f.roof or h
+end
+
 -- (the drag wheelie's camera is the drift camera with a place of its own: S.dragK says how far the view has gone
 -- over to it, 0 to 1)
 function HAND.dragMix(drift, own)
@@ -194,8 +279,46 @@ function HAND.dragMix(drift, own)
 end
 -- The wheelie camera wanted now: "run", "after" (the view on its way back), or nil. wheelie.lua says when (C.drag).
 function HAND.dragCam() return cfg.drag_cam and C.drag or nil end
-local function camH() return HAND.dragMix(cfg.cam_height, cfg.drag_cam_height) + RIDE - (S.ride or RIDE) end
-local function aimAt() return {x = 0, y = 0, z = 0.7 + RIDE - (S.ride or RIDE)} end
+-- Bikes and boats have a distance and a height of their own (claus, Dec 30: "I also want to rework the boat camera ...
+-- And I also want a the drift cam on bikes"). A bike's are metres from its middle, as a car's. A boat's are metres
+-- behind its stern and over its highest point, so the same numbers are the same view of a dinghy and of a blade500,
+-- 17 m long. (A mast is no roof to look over: TALL is the most of a boat's length that its height counts for.)
+HAND.BOAT = {TAIL = 3, TOP = 1.2, TALL = 0.3, FAR = 28, HIGH = 14, LAG = 0.7, BOW = 0.6, BOWLESS = 2.5, HEAVE = 4,
+  AIM = 0.6}
+function HAND.boatTop()
+  local b = S.box
+  return b and clamp(b.top, 0.4, math.max(0.4, b.long * HAND.BOAT.TALL)) or HAND.BOAT.TOP
+end
+function HAND.camBack()
+  if S.class == "boat" then
+    return math.min((S.box and S.box.tail or HAND.BOAT.TAIL) + cfg.boat_cam_distance, HAND.BOAT.FAR)
+  elseif S.class == "bike" then return cfg.bike_cam_distance end
+  return HAND.fitBack(HAND.dragMix(cfg.cam_distance, cfg.drag_cam_distance))
+end
+local function camH()
+  if S.class == "boat" then return math.min(HAND.boatTop() + cfg.boat_cam_height, HAND.BOAT.HIGH) end
+  if S.class == "bike" then return cfg.bike_cam_height + RIDE - (S.ride or RIDE) end
+  return HAND.fitUp(HAND.dragMix(cfg.cam_height, cfg.drag_cam_height) + RIDE) - (S.ride or RIDE)
+end
+-- How high the vehicle's top is over its middle, for the camera that keeps out of the world: with a wall behind the
+-- car the camera slides in over the roof, not into it. A car's is its box's, a boat's without its mast, a bike's is
+-- its rider's head. 0: not known, and the plugin takes a guess of its own.
+HAND.BIKE_TOP = 1.05
+function HAND.camTop()
+  if S.class == "bike" then return HAND.BIKE_TOP end
+  if S.class == "boat" then return S.box and HAND.boatTop() or 0 end
+  return S.box and clamp(S.box.top, 0.3, 12) or 0
+end
+-- How far its roof goes ahead of its middle and behind it, metres: a car's is its cabin's, a truck's nearly all of it
+function HAND.roofHalf()
+  if S.class == "bike" then return 0.4 end
+  local b = S.box
+  return b and b.long * (b.top + (S.ride or RIDE) > 2 and 0.45 or 0.25) or 1.1
+end
+local function aimAt()
+  if S.class == "boat" then return {x = 0, y = 0, z = HAND.BOAT.AIM} end
+  return {x = 0, y = 0, z = HAND.fitUp(0.7 + RIDE) - (S.ride or RIDE)}
+end
 
 -- ---- this side's own swing ----
 -- The rule for where the drift camera looks from (swingTarget, HAND.dead, the eased aim, the spring) is worked out
@@ -242,6 +365,7 @@ HAND.GRADE_FAST = 1
 local GRADE_MAX = 0.6                                -- (31 degrees)
 
 HAND.REAR = 1.3  -- metres from a car's middle to its back axle, about
+HAND.REAR_BIKE = 0.7  -- (and a bike's)
 -- A drag launch teaches no slope until it is under way: the car sinks on its back springs as it pulls off, 8 cm in
 -- its first metre or so, and that was taken for a road going down. A slope is learnt a tenth of a metre at a time,
 -- which below 6 m/s is every second or third frame, so the camera nodded in steps for the first 0.7 s, just as it
@@ -249,13 +373,16 @@ HAND.REAR = 1.3  -- metres from a car's middle to its back axle, about
 -- of these speeds (m/s), and all of it from the second on.
 HAND.GRADE_OFF, HAND.GRADE_ON = 6, 12
 local function gradeTick(pos, dt, fv)
-  if not cfg.cam_follow_road or not pos or type(pos.z) ~= "number" then S.grade = nil return end
+  -- (a boat climbs waves, not hills)
+  if not cfg.cam_follow_road or S.class == "boat" or not pos or type(pos.z) ~= "number" then S.grade = nil return end
   local G = S.grade
   -- in a drag wheelie the car's middle rises with its nose, and that is no hill: the slope is learnt from its back
   -- axle, which stays on the road
-  local rear = C.drag == "run" and fv ~= nil
+  -- (and a bike's wheelie is no hill either)
+  local rear = (C.drag == "run" or S.class == "bike" and C.wheelie == true) and fv ~= nil
   if rear then
-    pos = {x = pos.x - HAND.REAR * fv.x, y = pos.y - HAND.REAR * fv.y, z = pos.z - HAND.REAR * (fv.z or 0)}
+    local back = S.class == "bike" and HAND.REAR_BIKE or HAND.REAR
+    pos = {x = pos.x - back * fv.x, y = pos.y - back * fv.y, z = pos.z - back * (fv.z or 0)}
   end
   if G and G.rear ~= rear then
     G.rear, G.at, G.t = rear, {x = pos.x, y = pos.y, z = pos.z}, 0
@@ -428,20 +555,29 @@ HAND.VIEWS = {{"Driver's seat", "neck_seat_height", "neck_seat_forward", 0},
 -- (sim racers halve the g-force movement so a braking zone doesn't nod the view), the drifting ones follow the slide
 -- from its first moment and two to four times as fast as NeckFX, whose half second behind is what he saw as "the
 -- camera is not going as fast as the actual drift is happening".
+--
+-- Inertia is the one that is meant to do for everything (his word, Dec 31: "I don't really want it to turn into the
+-- bend. I just want it to be like an inertia based on how hard it's being swing, and not if there's just a road
+-- coming up ... If we can dial this in and smoothen it, we'll probably can get rid of all the different options that
+-- there were, like standard, rally, drift, and then it could just be just one good one"). It is the mod's default
+-- and the first in the list; the head's movement in it is the plugin's own (neckfx.h, Settings::inertia), not
+-- NeckFX's, and nothing in it looks at the road. The others stay until he has driven it and says it is the one.
 HAND.PRESET_KEYS = {"neck_slide", "neck_slide_amount", "neck_slide_speed", "neck_slide_from", "neck_track",
   "neck_track_amount", "neck_track_speed", "neck_track_distance", "neck_steering", "neck_steer_speed", "neck_lean",
-  "neck_tilt", "neck_push", "neck_bumps"}
+  "neck_tilt", "neck_push", "neck_bumps", "neck_inertia"}
 HAND.PRESETS = {
   -- name,          slide: amount, speed, from;  track: amount, speed, metres;  steering, speed;  lean, tilt, push,
-  -- bumps
-  {"Steady",        false, 0.5, 1, 1,     false, 0.7, 1, 20,     0, 1,      0, 0, 0, 0},
-  {"Race",          true, 0.3, 1, 1.5,    true, 0.5, 1, 20,      0.7, 1,    0.5, 0.25, 0.5, 0.5},
-  {"Standard",      true, 0.5, 1, 1,      true, 0.7, 1, 20,      0.7, 1,    1, 1, 1, 1},
-  {"Rally",         true, 0.6, 1.5, 0.75, true, 0.6, 1.5, 15,    0.7, 1,    0.75, 0.5, 0.75, 1.5},
-  {"Drift",         true, 0.8, 2.5, 0.5,  false, 0.7, 1, 20,     1, 1.5,    1, 0.75, 1, 1},
-  {"Drift, sharp",  true, 1, 4, 0,        false, 0.7, 1, 20,     1.2, 2,    1, 1, 1, 1},
+  -- bumps;  inertia
+  {"Inertia",       true, 0.6, 1.5, 0.75, false, 0.7, 1, 20,     0, 1,      1, 1, 1, 1,           1},
+  {"Steady",        false, 0.5, 1, 1,     false, 0.7, 1, 20,     0, 1,      0, 0, 0, 0,           0},
+  {"Race",          true, 0.3, 1, 1.5,    true, 0.5, 1, 20,      0.7, 1,    0.5, 0.25, 0.5, 0.5,  0},
+  {"Standard",      true, 0.5, 1, 1,      true, 0.7, 1, 20,      0.7, 1,    1, 1, 1, 1,           0},
+  {"Rally",         true, 0.6, 1.5, 0.75, true, 0.6, 1.5, 15,    0.7, 1,    0.75, 0.5, 0.75, 1.5, 0},
+  {"Drift",         true, 0.8, 2.5, 0.5,  false, 0.7, 1, 20,     1, 1.5,    1, 0.75, 1, 1,        0},
+  {"Drift, sharp",  true, 1, 4, 0,        false, 0.7, 1, 20,     1.2, 2,    1, 1, 1, 1,           0},
 }
 HAND.PRESET_TIPS = {
+  {"Preset: Inertia", "The head swings by inertia, and with a slide. It never follows the road"},
   {"Preset: Steady", "A fixed view: nothing turns or moves"},
   {"Preset: Race", "Calm: a little look into the bend, little movement"},
   {"Preset: Standard", "NeckFX's own values"},
@@ -458,7 +594,7 @@ HAND.PRESET_TIPS = {
 -- setting of the Following or Head pages that is moved is kept as that preset's own (own[its name], only what
 -- differs from the built-in), in the store under "presets"; going to another preset and back brings it back.
 -- Before, a changed setting made the preset "Custom", and the next move of the slider lost it.
-HAND.PRE = {own = {}, sel = 3, SURE = 3000}
+HAND.PRE = {own = {}, sel = 1, SURE = 3000}
 HAND.PRESET_KEY = {}
 for k, key in ipairs(HAND.PRESET_KEYS) do HAND.PRESET_KEY[key] = k end
 function HAND.presetSame(a, b)
@@ -475,7 +611,8 @@ end
 function HAND.presetSave()
   local own, any = {}, false
   for name, t in pairs(HAND.PRE.own) do own[name], any = t, true end
-  vh.store.set("presets", {sel = HAND.PRESETS[HAND.PRE.sel][1], own = any and own or nil})
+  -- (inertia: this store has seen the preset Inertia, see presetLoad)
+  vh.store.set("presets", {sel = HAND.PRESETS[HAND.PRE.sel][1], own = any and own or nil, inertia = true})
 end
 -- The settings in force are the chosen preset's: what differs from its built-in values is the player's own.
 -- Says whether that changed anything (then it is kept).
@@ -525,6 +662,24 @@ function HAND.presetLoad()
       if not least or n < least then P.sel, least = i, n end
     end
   end
+  -- Settings kept by a version from before there was Inertia (a store of presets without its mark, or older still,
+  -- in-car settings in the menu's store and no presets): Inertia is picked, once (he asked for it in place of the
+  -- one he had, Dec 31). The one he had and his own values in it are kept, a few moves along the Preset row; what
+  -- was kept then knew no inertia, so that preset has none.
+  local before = type(t) == "table" and t.inertia ~= true
+  if t == nil then
+    local menu = vh.store.get("menu", nil)
+    before = type(menu) == "table" and menu.neck_inertia == nil and (menu.neck_slide_amount ~= nil or
+             menu.neck_track ~= nil or menu.neck_slide ~= nil or menu.neck_lean ~= nil)
+  end
+  if before and HAND.PRESETS[P.sel][1] ~= "Inertia" then
+    local was = HAND.PRESETS[P.sel]
+    cfg.neck_inertia = was[HAND.PRESET_KEY.neck_inertia + 1]
+    HAND.presetOwn()
+    vh.log(TAG .. ": the in-car view's preset is Inertia now (it was " .. was[1] ..
+           ", which is still on the Preset row)")
+    return HAND.presetSet(1)
+  end
   HAND.presetOwn()
 end
 function HAND.presetSet(i)
@@ -546,6 +701,80 @@ SET.watchers[#SET.watchers + 1] = function(key)
 end
 -- leftAt: the view was given back then, and the plugin hasn't said yet that the game is in third person again
 HAND.IN = {WAIT = 4000, LEAVE = 1000}
+HAND.NECK_TUNE = {"swing", "hold", "rest", "lean", "tilt", "brake", "power", "nod", "bob", "neck", "spring"}
+-- A bike's and a boat's first person: the rider's own eyes, and a boat's bow (the plugin puts that one at "bow" metres
+-- ahead of the boat's middle, "bowup" over the driver's eyes).
+HAND.SEAT, HAND.BOW = {"First person", "", "", 0}, {"Bow", "", "", 3}
+-- First person on a bike is the rider's view, and a calm one. His words, Dec 31, after riding a dirt bike in it: "the
+-- in-bike camera needs to be way smoother. It is super aggressive and moves left to right a lot. Make it so it is very
+-- smooth for the bike and not twitchy", and then: "take a look into first-person bike racing, into other first-person
+-- racing games such as MotoGP, and take inspiration for that, because it needs to be a lot smoother."
+-- His ride's log: the view had turned up to 22 degrees with the bike's slides and 8 by inertia, on top of whatever
+-- the game's own first person does on a bike, which is the rider's head as his animation has it. A bike's tail steps
+-- out and comes back with every flick, its nose is thrown round far faster than a car's and it leans over in no
+-- time, so what reads as a head in a car is the whole picture going from side to side on a bike. So on a bike:
+--  - the plugin builds the view from the bike itself, the way the racing games do it (rider; plugin/riderfx.h has
+--    what they do and the rule): the horizon takes a share of the bike's lean, softly, and the bike leans under it
+--    (level, calm); the view looks where the nose points, a nose that only wiggles smoothed over and one that
+--    really turns followed closely (soft, firm), and when the tail steps out it is between where the nose points
+--    and where the bike is going, so the world swings by half of what the nose does (drift, which isn't the car's
+--    look into a slide: that one waits for a slide and then turns to it); a wheelie lifts it by a share, a hill by
+--    all of it (pitch); the camera is at the rider's head, smoothed on the bike, and of his head's swing with the
+--    steering a share is kept (still, hang), never further from where the game has his head than reach, metres.
+--    His own look round and his aim stay his;
+--  - the view doesn't look into a slide (slide: the share of the car's slide following that is kept), nor into a bend
+--    or after the wheels;
+--  - the head goes by inertia whatever the car's preset is, and by little of it: its heading is the rider's view's
+--    (swing 0), its body movement is a share of the car's (body) through a neck that gives more slowly (neck,
+--    spring).
+-- (A ViceUnleashed.asi from before the rider's view doesn't know its words: the rest is there without.)
+-- All of these are Claude's first numbers: bike_neck_tune in config.lua sets any of them while the game runs.
+HAND.BIKE_NECK = {slide = 0, body = 0.5, swing = 0, hold = 0, rest = 0.6, neck = 0.12, spring = 0.14,
+  rider = 1, level = 0.3, pitch = 0.3, calm = 0.2, soft = 0.16, firm = 0.035, drift = 0.5, still = 0.25, hang = 0.3,
+  reach = 0.3}
+-- (the rider's view's numbers, and the plugin's names for them)
+HAND.BIKE_RIDER = {{"rider", "rider"}, {"level", "rlevel"}, {"pitch", "rpitch"}, {"calm", "rcalm"}, {"soft", "rsoft"},
+  {"firm", "rfirm"}, {"drift", "rdrift"}, {"still", "rstill"}, {"hang", "rhang"}, {"reach", "rreach"}}
+-- WORD: what the plugin is told of the in-car view, changed here to the bike's. TUNE: the car's own numbers
+-- (neck_tune). Returns the head's numbers for a bike.
+function HAND.bikeNeck(word, tune)
+  local own = type(cfg.bike_neck_tune) == "table" and cfg.bike_neck_tune or {}
+  local function n(key)
+    local v = own[key]
+    if type(v) ~= "number" or v ~= v then v = HAND.BIKE_NECK[key] end
+    return v
+  end
+  local body = math.max(n("body"), 0)
+  word.slide, word.track, word.steer = word.slide * math.min(math.max(n("slide"), 0), 1), 0, 0
+  word.lean, word.tilt, word.push, word.bumps = word.lean * body, word.tilt * body, word.push * body, word.bumps * body
+  word.inertia = 1
+  for i = 1, #HAND.BIKE_RIDER do
+    local key = HAND.BIKE_RIDER[i]
+    word[key[2]] = n(key[1])
+  end
+  local t = {}
+  for i = 1, #HAND.NECK_TUNE do
+    local key = HAND.NECK_TUNE[i]
+    t[key] = n(key) or tune[key]
+  end
+  return t
+end
+-- The view from inside that is wanted in what he is on, or nil: one of VIEWS, SEAT or BOW
+function HAND.innerView()
+  if S.class == "bike" then return cfg.bike_view == 3 and HAND.SEAT or nil end
+  if S.class == "boat" then
+    return cfg.boat_view == 3 and HAND.SEAT or cfg.boat_view == 4 and HAND.bowCan() and HAND.BOW or nil
+  end
+  return cfg.cam_inside and (HAND.VIEWS[cfg.neck_view] or HAND.VIEWS[1]) or nil
+end
+-- (an older ViceUnleashed.asi in the game's memory has no bow: it would show the bumper view, somewhere in the boat)
+function HAND.bowCan() return C.pluginInfo ~= nil and C.pluginInfo.bow == true end
+-- Is the drift camera (the boat camera, in a boat) the one picked in what he is on?
+function HAND.driftOn()
+  if S.class == "bike" then return cfg.bike_view == 2 end
+  if S.class == "boat" then return cfg.boat_view == 2 end
+  return cfg.drift_cam
+end
 function HAND.insideTick(now)
   local I = HAND.IN
   if not I.want then
@@ -564,15 +793,32 @@ function HAND.insideTick(now)
     local player = try("PLAYER::GET_PLAYER_INDEX")
     if player and try("PLAYER::IS_PLAYER_FREE_AIMING", player) == true then look = 0 end
   end
-  if look ~= I.look or not I.sentAt or now - I.sentAt >= 200 then
-    I.look, I.sentAt = look, now
-    local view = HAND.VIEWS[cfg.neck_view] or HAND.VIEWS[1]
-    vh.emit(C.EV .. "neck", {["in"] = 1, look = look, slide = cfg.neck_slide and cfg.neck_slide_amount or 0,
+  -- (said five times a second, and at once when something changed: the look, or the view picked, so that the next
+  -- of the in-car views is there with the press of its button)
+  local view = HAND.innerView()
+  if not view then return end
+  if look ~= I.look or view ~= I.view or not I.sentAt or now - I.sentAt >= 200 then
+    I.look, I.view, I.sentAt = look, view, now
+    local bow, bowUp = nil, nil
+    if view == HAND.BOW then
+      bow = (S.box and S.box.long - S.box.tail or HAND.BOAT.BOWLESS) - HAND.BOAT.BOW + cfg.boat_bow_forward
+      bowUp = cfg.boat_bow_height
+    end
+    local word = {["in"] = 1, bow = bow, bowup = bowUp, look = look,
+      slide = cfg.neck_slide and cfg.neck_slide_amount or 0,
       track = cfg.neck_track and cfg.neck_track_amount or 0, steer = cfg.neck_track and 0 or cfg.neck_steering,
       far = cfg.neck_track_distance, lean = cfg.neck_lean, tilt = cfg.neck_tilt, push = cfg.neck_push,
-      bumps = cfg.neck_bumps, up = cfg[view[2]], fwd = cfg[view[3]], view = view[4],
+      bumps = cfg.neck_bumps, up = cfg[view[2]] or 0, fwd = cfg[view[3]] or 0, view = view[4],
       sspeed = cfg.neck_slide_speed, from = cfg.neck_slide_from, tspeed = cfg.neck_track_speed,
-      stspeed = cfg.neck_steer_speed})
+      stspeed = cfg.neck_steer_speed, inertia = cfg.neck_inertia, smooth = cfg.neck_smooth}
+    -- (the head by inertia's own numbers, when config.lua has any: neck_tune, for dialling it in while the game runs)
+    local tune = type(cfg.neck_tune) == "table" and cfg.neck_tune or {}
+    if S.class == "bike" then tune = HAND.bikeNeck(word, tune) end
+    for i = 1, #HAND.NECK_TUNE do
+      local v = tune[HAND.NECK_TUNE[i]]
+      if type(v) == "number" and v == v then word["q" .. HAND.NECK_TUNE[i]] = v end
+    end
+    vh.emit(C.EV .. "neck", word)
   end
   if I.ok and I.first then
     I.goodAt, I.told = now, nil
@@ -593,6 +839,128 @@ function HAND.inside(now)
     I.leftAt = nil
   end
   return I.want and I.since ~= nil and I.ok == true and (I.first or now - (I.goodAt or I.since) < I.WAIT)
+end
+
+-- ---- the player's own look, and his aim ----
+-- claus (Jan 1, 2:17 AM): "when clutch is disabled, we can use L1 to pick a gun and use the drift camera, but still
+-- have controls over our view and slowly aim ... rework the left and right, so it's not just a switch to the left and
+-- right. You have to be able to rotate the whole camera around with the drift cam." And: "it just has to be the game's
+-- built-in gun stuff. We have to accommodate for it."
+-- So the right stick turns the drift camera all the way round, up and down (plugin/orbitfx.h has the rule; it runs on
+-- every frame drawn). This side says what the stick does and what it is for:
+--   0  not the player's now: R3 looks behind, and the view goes there
+--   1  looking round
+--   2  a weapon is out: slower, and seen over the roof, so that the middle of the picture isn't on his own car
+--   3  he fires or aims it: the view stays put in the world for as long as he does
+-- L1 is the game's own unless it is the clutch (or another of the mod's buttons): the weapon comes out, goes away and
+-- is picked from the wheel as the game has it, with the drift camera up all the while. While he holds L1 to pick, the
+-- stick is the wheel's (unless he fires).
+HAND.ORBIT = {WHEEL_MS = 150, LOOK_MS = 200, word = {}, made = {},
+  TUNE = {"yaw", "pitch", "curve", "gunyaw", "gunpitch", "guncurve", "boost", "boostin", "dead", "up", "down", "wait",
+    "gunwait", "back", "lift", "level", "zoom"},
+  BUILT = {yaw = 170, pitch = 95, gunyaw = 75, gunpitch = 45, boost = 65}}
+function HAND.orbitOn() return C.pluginInfo ~= nil and C.pluginInfo.orbit == true end
+-- Is the weapon the player's to keep out with the drift camera up? (Not with L1 the clutch: he couldn't put it away.
+-- Nor without a pad: the mouse doesn't turn this camera.)
+function HAND.gunMay() return HAND.orbitOn() and not HAND.ours("lb") and C.pad() ~= nil end
+-- The views from inside have it too (claus, Jan 1, 2:53 AM: "make this change to all the other cameras for every other
+-- vehicle so the gun is available to use, because it's perfect"), with a plugin that can turn those (its "aim").
+function HAND.inAim() return HAND.IN.want == true and C.pluginInfo ~= nil and C.pluginInfo.aim == true end
+-- Is a weapon out, and is it being fired or aimed? Asked of the game five times a second.
+function HAND.gunTick(me, now, pad)
+  local O = HAND.ORBIT
+  local inside = HAND.inAim()
+  if not ((inside or HAND.driftOn() or HAND.dragCam()) and HAND.gunMay()) or S.phoneAside and not inside then
+    if O.out then O.out, S.gunOut = nil, nil end
+    O.at, O.lbAt, O.free = nil, nil, nil
+    return
+  end
+  if not (pad and pad.lb == true) then O.lbAt = nil
+  elseif not O.lbAt then O.lbAt = now end
+  if O.at and now - O.at < O.LOOK_MS and O.car == S.car then return end
+  O.at, O.car = now, S.car
+  local out = C.weapon(me) ~= nil
+  if out then
+    local player = try("PLAYER::GET_PLAYER_INDEX")
+    O.free = player ~= nil and try("PLAYER::IS_PLAYER_FREE_AIMING", player) == true
+    O.fires = try("PED::IS_PED_SHOOTING", me) == true
+  else
+    O.free, O.fires = nil, nil
+  end
+  if out ~= (O.out == true) then
+    O.out, S.gunOut = out or nil, out or nil
+    if (O.said or 0) < 20 then
+      O.said = (O.said or 0) + 1
+      local what = inside and "the view from inside" or "the drift camera"
+      vh.log(TAG .. (out and ": a weapon is out: " .. what .. " stays, and the right stick aims"
+        or ": the weapon is away: " .. what .. " is as before"))
+    end
+  end
+  -- (for the log, a few times: what the game itself says of its aim while he fires, and where its camera looks. The
+  -- plugin's own word for where the drift camera looks is in O.yaw and O.up)
+  if out and (O.fires or pad and pad.rb == true) and (O.told or 0) < 8 and now - (O.toldAt or -5000) >= 3000 then
+    O.told, O.toldAt = (O.told or 0) + 1, now
+    local rot = try("CAM::GET_GAMEPLAY_CAM_ROT", 2)
+    vh.log(string.format("%s: firing with " .. (inside and "the view from inside" or "the drift camera") ..
+      " up: shooting %s, free aim %s, drive-by %s, the game's " ..
+      "aim camera %s; the game's camera looks %s, the drift camera %.1f up, %.1f round", TAG, tostring(O.fires),
+      tostring(O.free), tostring(try("PED::IS_PED_DOING_DRIVEBY", me)), tostring(try("CAM::IS_AIM_CAM_ACTIVE")),
+      type(rot) == "table" and string.format("%.1f up, %.1f round", rot.x or 0, rot.z or 0) or tostring(rot),
+      math.deg(O.up or 0), wrap((O.yaw or 0) - math.pi / 2) * 180 / math.pi))
+  end
+end
+-- What the plugin is told: the stick (right, up) and what it is for.
+function HAND.orbitSay(pad, now, behind)
+  local O = HAND.ORBIT
+  if behind then return 0, 0, 0 end
+  local mode = 1
+  if O.out then
+    mode = (pad and pad.rb == true or O.fires) and 3 or 2
+  end
+  -- (an arrow held, or L1 held to pick a weapon: the stick is the game's. The view stays as he left it)
+  local wheel = O.lbAt and now - O.lbAt >= O.WHEEL_MS and mode ~= 3
+  if not pad or C.navLook or wheel then return 0, 0, mode end
+  local sx, sy = tonumber(pad.rx) or 0, tonumber(pad.ry) or 0
+  return sx, cfg.cam_look_invert and -sy or sy, mode
+end
+-- The numbers as the menu (Look speed, Aim speed) and config.lua (cam_orbit_tune) have them, into the word M
+function HAND.orbitTune(m)
+  local O = HAND.ORBIT.made[m]  -- (by the word they are in)
+  if not O then
+    O = {}
+    HAND.ORBIT.made[m] = O
+  end
+  local own = type(cfg.cam_orbit_tune) == "table" and cfg.cam_orbit_tune or {}
+  if O.look == cfg.cam_look_speed and O.aim == cfg.cam_aim_speed and O.own == cfg.cam_orbit_tune then return end
+  O.look, O.aim, O.own = cfg.cam_look_speed, cfg.cam_aim_speed, cfg.cam_orbit_tune
+  for i = 1, #HAND.ORBIT.TUNE do
+    local k = HAND.ORBIT.TUNE[i]
+    local v = own[k]
+    if type(v) ~= "number" or v ~= v or math.abs(v) >= 1e6 then v = HAND.ORBIT.BUILT[k] end
+    if v and (k == "yaw" or k == "pitch") then v = v * cfg.cam_look_speed
+    elseif v and (k == "gunyaw" or k == "gunpitch" or k == "boost") then v = v * cfg.cam_aim_speed end
+    m["o" .. k] = v
+  end
+end
+-- The plugin is told of a weapon out in a view from inside, or behind an aircraft (AIR: flight.lua's, through
+-- C.aimSay), on every frame while it is, and once as it is away: the view goes back by itself then.
+function HAND.aimSay(mode, sx, sy, top, air, high)
+  local O = HAND.ORBIT
+  if not mode and not O.saying then return end
+  O.saying = mode and true or nil
+  local m = O.word
+  m.orb, m.sx, m.sy, m.air = mode or 0, mode and sx or 0, mode and sy or 0, air and 1 or nil
+  if mode then m.top, m.high = top, high end
+  HAND.orbitTune(m)
+  vh.emit(C.EV .. "aim", m)
+end
+C.aimSay = HAND.aimSay
+function C.aimMay() return C.pluginInfo ~= nil and C.pluginInfo.aim == true end
+function HAND.insideAim(me, now, pad)
+  HAND.gunTick(me, now, pad)
+  local mode, sx, sy
+  if HAND.ORBIT.out then sx, sy, mode = HAND.orbitSay(pad, now, false) end
+  HAND.aimSay(mode, sx, sy, HAND.camTop())
 end
 
 -- ---- the one camera ---------------------------------------------------------------------------------------------
@@ -621,7 +989,8 @@ end
 HAND.ONE = {WAIT = 2000, GAP = 400,
   -- what of the word to the plugin stays as it is from frame to frame
   STAY = {"looks", "glide", "dist", "height", "aim", "fov", "swing", "lag", "ease", "far", "dead", "din", "still",
-    "quiet", "turn", "dslide", "straight", "doff"}}
+    "quiet", "turn", "dslide", "straight", "doff", "heave", "walls", "top", "half"}}
+for _, k in ipairs(HAND.ORBIT.TUNE) do HAND.ONE.STAY[#HAND.ONE.STAY + 1] = "o" .. k end
 function HAND.oneOk() return C.pluginInfo ~= nil and C.pluginInfo.rule == true end
 -- Why the drift camera isn't placed: in a few words for the menu, and in full for the log. Nothing when it is
 -- placed, or when nothing is known against it yet.
@@ -635,8 +1004,23 @@ function HAND.oneWhy()
   if O.dead then return "not on this game", O.dead end
   if O.cant then return "not placed, see the log", O.cant end
 end
--- SW: this side's swing (its yaw and turning speed); SNAP: a held look's angle, or nil.
-function HAND.one(now, sw, snap)
+-- (a boat comes round slowly, and so does its camera)
+function HAND.camLag() return S.class == "boat" and math.max(cfg.cam_lag * HAND.BOAT.LAG, 1) or cfg.cam_lag end
+-- On a bike or a boat a weapon being aimed has the game's own camera, which goes with the aim. (In a car the weapon is
+-- put away: HAND.gun.) With a pad it is aimed only with L1 or R1 held; asked ten times a second.
+-- (Where the weapon is his to keep out with the drift camera up (HAND.gunMay) he aims with that one.)
+function HAND.aiming(pad, now)
+  if HAND.gunMay() then return false end
+  if S.class == "car" or (pad and not (pad.lb or pad.rb)) then S.aimAt, S.aims = nil, nil return false end
+  if not S.aimAt or now - S.aimAt >= 100 then
+    S.aimAt = now
+    local player = try("PLAYER::GET_PLAYER_INDEX")
+    S.aims = player ~= nil and try("PLAYER::IS_PLAYER_FREE_AIMING", player) == true and C.weapon(C.me) ~= nil
+  end
+  return S.aims == true
+end
+-- SW: this side's swing (its yaw and turning speed); SNAP: a held look's angle, or nil. SX, SY, ORB: HAND.orbitSay.
+function HAND.one(now, sw, snap, sx, sy, orb)
   local O = HAND.ONE
   if not HAND.oneOk() or O.dead then
     if S.one then camOff() end
@@ -668,12 +1052,25 @@ function HAND.one(now, sw, snap)
   m.yaw, m.rate, m.look, m.anew = wrap(sw.y + (snap or 0)), sw.v, snap or 0, O.anew
   m.looks = S.lookS or HAND.LOOK_S  -- (seconds the view takes to swing round to a look, or back from it)
   m.glide = S.glideUntil and now < S.glideUntil and HAND.DRAG_S or 0  -- (and the distance and the height likewise)
-  m.dist, m.height = HAND.dragMix(cfg.cam_distance, cfg.drag_cam_distance), camH()
+  m.dist, m.height = HAND.camBack(), camH()
+  -- (a boat rides up and down the waves: the plugin keeps the camera's own height steady against that, over so many
+  -- seconds. A plugin that doesn't know the word places the camera all the same, and it rides along)
+  m.heave = S.class == "boat" and cfg.boat_cam_steady / 100 * HAND.BOAT.HEAVE or 0
+  -- (the camera keeps out of the world, claus, Dec 30: "implement something so the camera doesn't clip with the
+  -- objects around the world": the plugin's to do, with the game's own rays. Its arm begins over the vehicle's top)
+  m.walls, m.top = cfg.cam_walls and 1 or 0, HAND.camTop()
+  m.half = HAND.roofHalf()
   m.aim, m.fov = aimAt().z, cfg.cam_fov
   m.gx, m.gy, m.tvx, m.tvy = G and G.x or 0, G and G.y or 0, S.tvx or 0, S.tvy or 0
   -- the rule's numbers, as they are now (chasefx.h has the same ones as built)
-  m.swing, m.lag, m.ease, m.far = cfg.cam_swing, cfg.cam_lag, HAND.EASE_AIM, HAND.FAR
+  m.swing, m.lag, m.ease, m.far = cfg.cam_swing, HAND.camLag(), HAND.EASE_AIM, HAND.FAR
   m.dead, m.din, m.still, m.quiet = HAND.DEAD, HAND.DEAD_IN, HAND.DEAD_STILL, HAND.DEAD_QUIET
+  if orb then
+    m.sx, m.sy, m.orb = sx, sy, orb
+    HAND.orbitTune(m)
+  else
+    m.sx, m.sy, m.orb = nil, nil, nil
+  end
   m.turn, m.dslide, m.straight, m.doff = HAND.DEAD_TURN, HAND.DEAD_SLIDE, HAND.DEAD_STRAIGHT, HAND.DEAD_OFF
   -- Most of these are settings that stay as they are from frame to frame. The whole word goes out when one of them has
   -- changed, as the camera comes on, and twice a second; on the frames between only what moves (the plugin keeps the
@@ -691,6 +1088,7 @@ function HAND.one(now, sw, snap)
   else
     local q = O.moves
     q.yaw, q.rate, q.look, q.anew, q.gx, q.gy, q.tvx, q.tvy = m.yaw, m.rate, m.look, m.anew, m.gx, m.gy, m.tvx, m.tvy
+    q.sx, q.sy, q.orb = m.sx, m.sy, m.orb
     vh.emit(C.EV .. "chase", q)
   end
   -- Not placed? The plugin's own word that it can't (the game's code isn't the build it knows) ends it until a
@@ -732,7 +1130,7 @@ end
 -- The drift camera on this side: whether it may show, the looks, this side's own swing, and the word to the plugin.
 local function camTick(pos, fv, dt, pad, now)
   local drag = HAND.dragCam()
-  if not ((cfg.drift_cam or drag) and S.camOk and pos and fv) then  -- (in race mode too: his word, Dec 23, 3:43 AM)
+  if not ((HAND.driftOn() or drag) and S.camOk and pos and fv) then  -- (in race mode too: his word, Dec 23, 3:43 AM)
     if S.one then camOff() end
     return
   end
@@ -740,9 +1138,10 @@ local function camTick(pos, fv, dt, pad, now)
   -- outfits) want the game's own camera: stand aside while they're open, back once they close.
   local wheel = pad and pad.lb == true and not HAND.ours("lb") and not HAND.spawnHeld(pad)
                 and not C.nav  -- (in the game's Quick Navigation L1 is no wheel: core.lua)
+                and not HAND.orbitOn()  -- (the drift camera stays up for it, and lets go of the stick: HAND.orbitSay)
   if wheel then S.wheelSince = S.wheelSince or now else S.wheelSince = nil end
   local phone = C.phoneOpen()
-  if phone or (S.wheelSince and now - S.wheelSince >= 150) then
+  if phone or HAND.aiming(pad, now) or (S.wheelSince and now - S.wheelSince >= 150) then
     if S.one then
       camOff()
       if phone and not S.phoneSaid then
@@ -755,6 +1154,7 @@ local function camTick(pos, fv, dt, pad, now)
   elseif S.phoneAside then
     S.phoneAside, S.camWait = false, nil  -- straight back
   end
+  HAND.fitAgain(now)
   local fl = math.sqrt(fv.x * fv.x + fv.y * fv.y)
   if fl < 0.1 then return end
   local fx, fy = fv.x / fl, fv.y / fl
@@ -764,9 +1164,11 @@ local function camTick(pos, fv, dt, pad, now)
     S.noseRate = (S.noseRate or 0) + (rate - (S.noseRate or 0)) * math.min(1, dt * 10)
   end
   S.prevNose = nose
-  -- The right stick looks straight left or right, as R3 looks behind: pushed past HAND.SIDE_IN it looks to that
-  -- side, back under HAND.SIDE_OUT (so a stick held near the line doesn't flicker).
-  local sx = pad and not C.navLook and pad.rx or 0  -- (an arrow held: the stick is the game's, core.lua)
+  -- The right stick turns the view (HAND.orbitSay, below). With a plugin that can't do that yet (the game not started
+  -- again since the update): it looks straight left or right, as R3 looks behind: pushed past HAND.SIDE_IN it looks to
+  -- that side, back under HAND.SIDE_OUT (so a stick held near the line doesn't flicker).
+  local orbit = HAND.orbitOn()
+  local sx = not orbit and pad and not C.navLook and pad.rx or 0  -- (an arrow held: the stick is the game's, core.lua)
   if math.abs(sx) >= HAND.SIDE_IN then
     S.side = sx > 0 and -1 or 1  -- (stick left shows the left side: his word, 1:12 AM, "left go left, right go right")
   elseif math.abs(sx) < HAND.SIDE_OUT then
@@ -778,7 +1180,7 @@ local function camTick(pos, fv, dt, pad, now)
   -- where to and how long it takes ("glide"). A plugin that doesn't say it can gets it step by step from here.
   local dk = drag == "run" and 1 or 0
   if drag then S.glideUntil = now + 2 * HAND.DRAG_S * 1000 end
-  if not S.one or not cfg.drift_cam then S.dragK = drag and 1 or 0
+  if not S.one or not HAND.driftOn() then S.dragK = drag and 1 or 0
   elseif C.pluginInfo and C.pluginInfo.glides then S.dragK = dk
   else S.dragK = clamp((S.dragK or 0) + clamp(dk - (S.dragK or 0), -dt / HAND.DRAG_S, dt / HAND.DRAG_S), 0, 1) end
   -- where to look from (from a quick travel estimate: the spring smooths it)
@@ -839,11 +1241,11 @@ local function camTick(pos, fv, dt, pad, now)
     sw = {y = tw, v = 0}
     S.swing = sw
   else
-    sw.y, sw.v = spring(sw.y, sw.v, tw, cfg.cam_lag, dt)
+    sw.y, sw.v = spring(sw.y, sw.v, tw, HAND.camLag(), dt)
     local far = wrap(tw - sw.y)  -- (HAND.FAR: carried along from there)
     if math.abs(far) > HAND.FAR then sw.y = wrap(tw - (far > 0 and HAND.FAR or -HAND.FAR)) end
   end
-  HAND.one(now, sw, snap)
+  if orbit then HAND.one(now, sw, snap, HAND.orbitSay(pad, now, r3)) else HAND.one(now, sw, snap) end
 end
 
 -- ---- gears ---------------------------------------------------------------------------------------------------------
@@ -904,8 +1306,9 @@ local function setUp(car, me)
   local name = v.name
   S.name, S.kind = name, v.kind
   S.bike = C.isBike(v.kind)
-  S.twoWheels = v.kind ~= "car"  -- (no in-car view on these)
-  S.camOk = v.kind == "car" or (S.bike and cfg.drift_cam_bikes)
+  -- what its cameras are: a car's, a bike's (bicycles too), a boat's, or none of this mod's (aircraft: air.lua)
+  S.class = v.kind == "car" and "car" or (S.bike or v.kind == "bicycle") and "bike" or C.isBoat(v) and "boat" or nil
+  S.camOk = S.class ~= nil
   S.skip = v.skip or not (v.kind == "car" or S.bike) or (name and ELECTRIC[name]) == true
   S.on = S.bike and cfg.manual_bikes or (not S.bike and cfg.manual_cars)
   local own = name and type(cfg.gears_by_model) == "table" and cfg.gears_by_model[name]
@@ -933,6 +1336,8 @@ local function setUp(car, me)
     0, 0, nil, 0, false, nil, nil, nil
   S.easedAim = nil
   S.ride, S.rideDone, S.rideAt = rideKnown(name), false, nil
+  S.boxSure = false
+  HAND.fitMeasure(car)
   S.clutchIn, S.kickUntil = false, 0
   S.stallSince, S.launchSince, S.launchArmed, S.blipUntil = nil, nil, false, 0
   -- (the gears spread again from the menu, the engine off: it stays off, the key still to be turned)
@@ -1123,7 +1528,7 @@ local function shiftDown(now, quick)
   S.cutUntil, S.shiftSpeed = (quick or match) and now or now + cfg.shift_time * 1000, S.speed
   if match then
     S.blipUntil = now + BLIP_MS
-    if cfg.limiter_buzz then try("PAD::SET_CONTROL_SHAKE", 0, 40, 110) end
+    HAND.pulse(40, 110)
   elseif not quick and not S.reversing and not S.stalled and cfg.engine_braking > 0 then
     local gap = clamp(S.speed / S.tops[g], 0, 1) - S.rpm
     if gap > 0.05 then S.shock = {from = S.cutUntil, till = S.cutUntil + SHOCK_MS, dv = SHOCK * gap} end
@@ -2351,7 +2756,7 @@ function HAND.keyTick(now, dt, car, pad, busy, speed, throttle, catches)
         S.stalled, S.keyOff, S.keyHoldUntil, S.starterUntil = false, false, nil, nil
         HAND.engine(car, true)
         HAND.keySay("the key turned: %s: nothing is started, and the engine is the game's from here", dead)
-        if cfg.limiter_buzz then try("PAD::SET_CONTROL_SHAKE", 0, 150, 160) end
+        HAND.pulse(150, 160)
       elseif catches then
         S.stalled, S.keyOff, S.keyStartedAt = false, false, now
         if cfg.starter_sound then
@@ -2367,7 +2772,7 @@ function HAND.keyTick(now, dt, car, pad, busy, speed, throttle, catches)
       else
         S.keyNoCatch = now  -- turned over, didn't catch: in gear, the clutch out
         HAND.keySay("the key turned: no start in gear %d with the clutch out (first or second starts it)", S.gear)
-        if cfg.limiter_buzz then try("PAD::SET_CONTROL_SHAKE", 0, 150, 160) end
+        HAND.pulse(150, 160)
       end
     end
   elseif S.keyWait then
@@ -2682,7 +3087,7 @@ local function gearbox(now, dt, car, pad, speed)
       S.stalled, S.stallSince, S.kickUntil, S.shock, S.keyWait = true, nil, 0, nil, nil
       -- (a bike is kicked over again; with the kickstart off it cranks by itself, as below)
       if S.bike and C.kickAgain(car, now) then S.stalled, S.kicking = false, true end
-      if cfg.limiter_buzz then try("PAD::SET_CONTROL_SHAKE", 0, 220, 200) end
+      HAND.pulse(220, 200)
       if keyed then HAND.engine(car, false) end
       HAND.keySay("stalled in gear %d at %.0f km/h (throttle %.0f %%)%s", g, speed * 3.6, throttle * 100,
         S.keyStartedAt and now - S.keyStartedAt < 5000 and
@@ -2717,7 +3122,7 @@ local function gearbox(now, dt, car, pad, speed)
       S.launchSince = S.launchSince or now
       if now - S.launchSince >= LAUNCH_ARM_MS then
         S.launchArmed, launch = true, true
-        if cfg.limiter_buzz then try("PAD::SET_CONTROL_SHAKE", 0, 80, 180) end
+        HAND.pulse(80, 180)
       end
     else
       S.launchSince = nil
@@ -2875,13 +3280,18 @@ end
 -- shakes the pad itself all the time (the road, the engine) and each of its shakes takes the place of the mod's:
 -- one long shake was gone within a frame or two (barely felt), and one every 100 ms came through as pulses. So the
 -- mod asks again on every frame, each time for a short while, and the pad never gets to stop in between. The
--- number is buzz_peak at the top of the "Shift rumble" slider (buzz_strength 3) and less below: 180 is the heavy
+-- number is buzz_peak at the top of the "Rumble" slider (buzz_strength 3) and less below: 180 is the heavy
 -- motor in the pad's left grip, and 255 landed on the light one.
 -- With the slider at the top both sides shake: the game takes one number at a time and each number is one motor, so
 -- the two are asked for in turn, one a tick, and neither has time to stop. His word (Dec 21, 2:26 AM): "I personally
 -- don't think the rumble is strong enough. Maybe if everything was vibrating at the same time". HAND.BUZZ_LIGHT = nil
 -- is the heavy motor alone again.
 HAND.BUZZ_LIGHT = 255
+-- One short rumble (a stall, the key, a downshift), N at the top of the slider
+function HAND.pulse(ms, n)
+  local share = SET.rumble()
+  if share > 0 then try("PAD::SET_CONTROL_SHAKE", 0, ms, math.max(1, math.floor(n * share + 0.5))) end
+end
 function HAND.buzz()
   S.buzzTurn = not S.buzzTurn
   if HAND.BUZZ_LIGHT and cfg.buzz_strength >= 3 and S.buzzTurn then return HAND.BUZZ_LIGHT end
@@ -3003,7 +3413,13 @@ function HAND.gunKeys()
   end
 end
 function HAND.gun(me, now, pad)
-  if not (cfg.put_gun_away and cfg.drift_cam and S.camOk) or S.phoneAside then
+  HAND.gunTick(me, now, pad)
+  if C.plugin == nil then return end  -- (whether the camera can is not known yet: a moment after a load)
+  if HAND.gunMay() then  -- (the weapon is his to keep out: L1 takes it out and puts it away, as the game has it)
+    S.gunAt, S.gunHold, S.gunHeldAt, S.gunTap, S.gunTries = nil, nil, nil, nil, 0
+    return
+  end
+  if not (cfg.put_gun_away and cfg.drift_cam and S.class == "car") or S.phoneAside then
     S.gunAt, S.gunOut, S.gunHold, S.gunHeldAt, S.gunTap = nil, nil, nil, nil, nil
     return
   end
@@ -3354,8 +3770,8 @@ local function tick(now, dt)
   gradeTick(pos, dt, fv)
   -- (Not with the phone out: from the hood or the bumper it can't be seen, so the game has its own view back until
   -- the phone is put away. The drift camera stands aside for it as well: camTick.)
-  HAND.IN.want = cfg.cam_inside and not HAND.dragCam() and S.ready
-    and S.camOk and not S.twoWheels and not S.aside and not C.phoneOpen()
+  HAND.IN.want = HAND.innerView() ~= nil and not HAND.dragCam() and S.ready
+    and S.camOk and not S.aside and not C.phoneOpen()
   do
     -- No longer wanted, with the game in first person at the plugin's asking: the drift camera waits for the plugin's
     -- word that the game's own view is in third person again, a second at most (HAND.inside). His report, Dec 23,
@@ -3372,9 +3788,13 @@ local function tick(now, dt)
   elseif HAND.inside(now) then
     if S.one then camOff() end
     S.insideWas = true
+    HAND.insideAim(me, now, pad)
   else
-    if S.insideWas then S.insideWas, S.camWait = nil, nil end  -- the drift camera: straight back
-    rideTick()
+    if S.insideWas then  -- the drift camera: straight back
+      S.insideWas, S.camWait = nil, nil
+      HAND.aimSay(nil)
+    end
+    if S.class ~= "boat" then rideTick() end
     HAND.gun(me, now, pad)
     if not S.gunHold or S.one then camTick(pos, fv, S.camDt or dt, pad, now) end
   end
@@ -3550,10 +3970,51 @@ end
 
 -- ---- for main.lua and the menu -------------------------------------------------------------------------------------
 
+-- Smooth switching (claus, Dec 30: "do the smooth switching on all of them. Any camera that we've worked on."): from
+-- one view to the next the picture glides, and the plugin does it, on the finished frame of every view there is
+-- (ViceFlight.cpp, glidefx.h). This side says how long a glide takes: when that changes, when a plugin says hello,
+-- and every two seconds besides (settings are put back without a word when the menu is closed with the pad). With
+-- the mod switched off it is 0: nothing is looked at.
+-- With it go the numbers of the camera that keeps out of the world, when config.lua has any (cam_walls_tune): the
+-- plugin's own are guesses until the camera has been seen at walls in the game, and a plugin's numbers can only be
+-- changed by starting the game again. These can be changed while it runs: the file is read again when it is saved.
+-- The same for the drift camera as it comes in (cam_arrive_tune; claus, Dec 31, on getting into a car from the foot
+-- camera: "twitchy and very aggressive"): it begins looking the way the game's own view looks and swings round the
+-- car from there, and how long that takes is the plugin's first guess. Since his next word on it the same day ("the
+-- foot to drift isnt smooth enought yet") the drift camera comes in whole and the picture glides over to it in one
+-- move, as it does getting out, which he calls very smooth: times is how many of Smooth switching's lengths that
+-- glide takes as he gets in, and show = 0 leaves the game's own picture as it comes meanwhile (the plugin puts the
+-- drift camera's in where the game blends its own cameras under it). By the plugin's names for the numbers.
+HAND.SMOOTH = {EVERY = 2000,
+  TUNE = {"skin", "clear", "thin", "lead", "askin", "athin", "alead", "tin", "tout", "thold", "kinds"},
+  ARRIVE = {{"base", "arrive"}, {"turn", "aturn"}, {"times", "atimes"}, {"show", "ashow"}}}
+function HAND.smoothTick(now)
+  local M_ = HAND.SMOOTH
+  local s = cfg.mod_on and tonumber(cfg.cam_smooth) or 0
+  -- (and whether the air camera keeps out of the world, cam_walls: the drift camera's own word says it for that one)
+  local walls = cfg.mod_on and cfg.cam_walls and 1 or 0
+  if s == M_.sent and walls == M_.walls and now - (M_.at or -1e9) < M_.EVERY then return end
+  M_.sent, M_.walls, M_.at = s, walls, now
+  local word = {s = s, walls = walls}
+  local tune = cfg.cam_walls_tune
+  for i = 1, #M_.TUNE do
+    local k = M_.TUNE[i]
+    local v = tune[k]
+    if type(v) == "number" and v == v then word[k] = v end
+  end
+  local arrive = type(cfg.cam_arrive_tune) == "table" and cfg.cam_arrive_tune or {}
+  for i = 1, #M_.ARRIVE do
+    local k = M_.ARRIVE[i]
+    local v = arrive[k[1]]
+    if type(v) == "number" and v == v then word[k[2]] = v end
+  end
+  vh.emit(C.EV .. "smooth", word)
+end
 function M.frame(now)
   local dt = frameClock(now)
   tick(now, dt)
   HAND.insideTick(now)
+  HAND.smoothTick(now)
   C.aside, C.clutchIn = S.aside, S.clutchIn
 end
 -- Everything back to the game (the mod reloaded, or stopped after an error).
@@ -3600,7 +4061,7 @@ HAND.QUICK = {GRACE = 200, {combo = "view_combo"}, {combo = "toggle_combo"}}
 function HAND.viewCan()
   if C.airView and C.airView.can() then return true end  -- (an aircraft has cameras of its own: air.lua)
   return cfg.mod_on and C.plugin == true and S.car ~= nil and S.ready == true and S.camOk == true and
-         not S.twoWheels and not C.menuOpen and not C.paused
+         not C.menuOpen and not C.paused
 end
 -- ... one with gears to switch? (Not one that stays automatic.)
 function HAND.gearsCan()
@@ -3618,6 +4079,7 @@ function HAND.quickFree(V, pad, name)
   if C.shy or not V.can() then return false end
   if HAND.spawnOn() and pad.lb == true and (name == "up" or name == "down") then return false end
   if name == "lb" and HAND.armed() then return false end
+  if name == "rs" and HAND.ORBIT.out then return false end  -- (R1 fires, and R3 is under the thumb that aims)
   return not C.elsewhere()
 end
 function HAND.quickSay(V, text, ...)
@@ -3629,18 +4091,35 @@ end
 -- drift camera, and then the in-car view's places (neck_view: HAND.VIEWS).
 HAND.CAMS = {"the game's own", "drift"}
 for i, v in ipairs(HAND.VIEWS) do HAND.CAMS[i + 2] = v[1]:lower() end
-function HAND.viewNow() return cfg.cam_inside and cfg.neck_view + 2 or cfg.drift_cam and 2 or 1 end
+HAND.BIKE_CAMS = {"the game's own", "drift", "first person"}
+HAND.BOAT_CAMS = {"the game's own", "boat camera", "first person", "bow"}
+-- The ones of what he is on (or of CLASS: the menu's)
+function HAND.cams(class)
+  class = class or S.class
+  return class == "bike" and HAND.BIKE_CAMS or class == "boat" and HAND.BOAT_CAMS or HAND.CAMS
+end
+function HAND.viewNow()
+  if S.class == "bike" then return cfg.bike_view elseif S.class == "boat" then return cfg.boat_view end
+  return cfg.cam_inside and cfg.neck_view + 2 or cfg.drift_cam and 2 or 1
+end
 function HAND.viewSwitch(how)
   if C.airView and C.airView.can() then return C.airView.next(how) end
-  local new = HAND.viewNow() % #HAND.CAMS + 1
+  local cams = HAND.cams()
+  local new = HAND.viewNow() % #cams + 1
   if new == 2 and HAND.oneWhy() then new = 3 end  -- (the drift camera can't be placed here: past it)
+  if cams == HAND.BOAT_CAMS and new == 4 and not HAND.bowCan() then new = 1 end  -- (nor the bow)
   HAND.viewTo(new)
-  C.note("Camera: " .. HAND.CAMS[new])
-  HAND.quickSay(HAND.QUICK[1], "the camera was switched to %s with %s", HAND.CAMS[new], how)
+  C.note("Camera: " .. cams[new])
+  HAND.quickSay(HAND.QUICK[1], "the camera was switched to %s with %s", cams[new], how)
 end
 function HAND.viewTo(new)
-  local t = {cam_inside = new > 2, drift_cam = new == 2}
-  if new > 2 then t.neck_view = new - 2 end
+  local t
+  if S.class == "bike" then t = {bike_view = new}
+  elseif S.class == "boat" then t = {boat_view = new}
+  else
+    t = {cam_inside = new > 2, drift_cam = new == 2}
+    if new > 2 then t.neck_view = new - 2 end
+  end
   S.camWait = nil
   if new ~= 2 and S.one then camOff() end
   SET.keepAll(t)
@@ -3762,6 +4241,7 @@ end
 M.quick = HAND.quickTick
 
 C.onPlugin[#C.onPlugin + 1] = function(first)
+  HAND.SMOOTH.sent = nil  -- (a plugin that says hello may be a new one: told how long a glide takes)
   if not first then return end
   HAND.ONE.dead, HAND.ONE.told = nil, nil  -- (a plugin just loaded: the drift camera is tried again)
   if cfg.native_gears and C.pluginInfo.native ~= true then
@@ -3776,6 +4256,7 @@ vh.on(C.EV .. "chased", function(_, v)  -- (the one camera: HAND.one)
   O.heard = vh.ticks()
   if v.ok ~= true then O.why = tostring(v.why or "?") return end
   O.calls, O.far = tonumber(v.calls), tonumber(v.far)
+  HAND.ORBIT.yaw, HAND.ORBIT.up = tonumber(v.yaw), tonumber(v.up)
   if (tonumber(v.frames) or 0) > 0 or v.first == true then O.idle = 0 else O.idle = (O.idle or 0) + 1 end
 end)
 vh.on(C.EV .. "view", function(_, v)
@@ -3820,7 +4301,7 @@ function M.unload()
 end
 function M.reset()  -- (every setting back to config.lua's)
   HAND.presetLoad()
-  if not cfg.drift_cam then camOff() end
+  if not HAND.driftOn() then camOff() end
   S.ready = false
 end
 
