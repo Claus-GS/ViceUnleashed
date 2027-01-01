@@ -58,7 +58,7 @@ local P = require("stuntfly").start({
   feels = function() return cfg.stunt_gforce > 0 end,
 })
 
--- G-force: the harder it pulls, the harder the pad rumbles. (The air camera shook with it as well at first, and claus had
+-- G-force: the harder it pulls, the harder the pad rumbles. (The air camera shook with it as well at first; claus had
 -- that taken out.) The game's own shakes take the place of the mod's, so it is asked for again on every frame, as for
 -- the shift rumble (gears.lua). 180 is the heavy motor at its strongest.
 local RUMBLE_MS, RUMBLE_LEAST, RUMBLE_MOST = 120, 50, 180
