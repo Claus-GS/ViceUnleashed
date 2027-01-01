@@ -32,6 +32,20 @@ int main() {
             CHECK(deg(jerk) < 0.8f, "setting off without a jolt");
         }
     }
+    {   // the camera comes in with the stick held, into a view that turns already: it goes on at that, and on to the stick's
+        Orbit o;
+        In in;
+        in.mode = LOOK, in.yaw = 1, in.pitch = -0.15f, in.sx = 1;
+        o.step(in, 0, t);  // (the frame it comes in on)
+        float was = o.yaw(), least = 9, most = 0;
+        for (int i = 0; i < 40; i++) {
+            in.yaw -= 2.5f * std::exp(-i / 20.f) * dt, o.step(in, dt, t);
+            const float pace = -wrap(o.yaw() - was) / dt;
+            least = std::min(least, pace), most = std::max(most, pace), was = o.yaw();
+        }
+        printf("     a view that turns at 143 degrees a second with the stick held: %.0f at the least, %.0f at the most\n", double(deg(least)), double(deg(most)));
+        CHECK(least > 2.45f && std::fabs(deg(most) - t.yaw) < 1, "the stick held as the camera comes in: the view doesn't begin from nothing");
+    }
     {   // slowly: a little push is a slow turn, and with a weapon out slower still
         const auto pace = [&](float push, Mode m) {
             Orbit o;

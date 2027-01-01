@@ -87,6 +87,12 @@
   like getting out of a car, go as they did.
 - A change of view that comes while another is still gliding goes on at the speed the picture has, and the picture
   keeps the direction it was moving in. Distance, height and aim of the drift camera glide when they change.
+- **A change of view is even from its first frame to its last.** Looking round with the stick in the first second after
+  getting in could hold the picture back and then let it jump, by up to 58 degrees in one frame, and flicking fast through
+  the views could make it hop. Now the picture goes on as fast as it goes and turns on as it turns, through any number of
+  changes in a row, and between two views from opposite sides it goes round the car. On the way out of the in-car view
+  the turned head, the hood's place and a bike's level horizon stay until the game itself has left first person. A
+  change that wasn't even is in the log from now on, frame by frame ("a change of view wasn't even").
 - The inertia's own numbers (how far the head lags, leans, tilts, nods and dips, and how slowly the neck gives) can be
   changed while the game runs: `neck_tune` in `config.lua`. As you leave the in-car view the log says how far each
   part of the head went, how evenly the view turned next to the car's nose, and what the game's own view did.

@@ -74,6 +74,9 @@ public:
     void step(const In& in, float dt, const Tune& t) {
         if (!(dt > 0) || !(dt < 1)) {  // (the same frame again, or the game is paused)
             if (!held_) yaw_ = wrap(in.yaw + off_), pitch_ = in.pitch + offUp_;
+            // (the first frame of all: how the view turns from here is known on the next, so that a stick held as the
+            // camera comes in takes over a view that turns already, and doesn't begin from nothing)
+            if (!known_) known_ = true, was_ = in.yaw, wasUp_ = in.pitch;
             return;
         }
         // how the rule's view turns

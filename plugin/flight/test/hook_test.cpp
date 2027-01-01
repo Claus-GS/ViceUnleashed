@@ -1179,8 +1179,9 @@ int main() {
                   "%.2f degrees a frame, the lens %.2f", plain.most, plain.jolt, plain.turn, plain.lensJump);
             CHECK(plain.there && plain.shows == 0, "then the frame is the drift camera's own, to the last bit; nothing was put right, for nothing was wrong");
             CHECK(has(g_logged, "the drift camera came in whole: the picture was 2.") && has(g_logged, "(2.0 times the usual") &&
-                      has(g_logged, "On 0 of the") && has(g_logged, "the game first showed the drift camera's by itself on frame 0") &&
-                      has(g_logged, "frames -8 to 15") && has(g_logged, "| 0.00= "),
+                      has(g_logged, "  on 0 of the") && has(g_logged, "the game first showed the drift camera's by itself on frame 0") &&
+                      has(g_logged, "frames -8 to 15") && has(g_logged, "| 0.00= ") && has(g_logged, "* ") &&
+                      !has(g_logged, "wasn't even"),
                   "the log has it, frame by frame, from eight frames before it came");
 
             // (2) the game goes from its walker's camera to its vehicle's over a second, on a frame of its own, and
@@ -1199,7 +1200,7 @@ int main() {
                   "put right on the %d frames the game showed its own: the same glide as with nothing wrong (%.4f m, %.3f m a frame)",
                   put_.shows, put_.jolt, put_.most);
             CHECK(std::fabs(put_.most - plain.most) < 0.002f && std::fabs(put_.jolt - plain.jolt) < 0.001f, "to the millimetre the same");
-            CHECK(has(g_logged, "On 59 of the") && has(g_logged, "and the drift camera's was put in; the game first showed the drift camera's by itself on frame 59") &&
+            CHECK(has(g_logged, "  on 59 of the") && has(g_logged, "and the drift camera's was put in; the game first showed the drift camera's by itself on frame 59") &&
                       has(g_logged, "| 2.5") && has(g_logged, "the game showed it by itself from then on"),
                   "and the log says what the game did there");
 
@@ -1239,8 +1240,8 @@ int main() {
                 CHECK(worst < 0.0025f && g_shows.load() - shows >= 55, "the game changes its follow camera while he drives: the frame is put right, the picture doesn't move (%.4f m)", worst);
                 for (int i = 0; i < 120; i++) frame(ours, &ours);
                 g_testNow += 100, scriptTick(g_testNow);
-                CHECK(has(g_logged, "the game changed its follow camera under the drift camera: on 60 of the") &&
-                          has(g_logged, "by itself on frame 60") && has(g_logged, "The picture went 0.000 m a frame at the most"),
+                CHECK(has(g_logged, "the game changed its follow camera under the drift camera") && has(g_logged, "  on 60 of the") &&
+                          has(g_logged, "by itself on frame 60") && has(g_logged, "the picture went 0.000 m and turned 0.0"),
                       "and the log says so");
             }
 
@@ -1285,6 +1286,142 @@ int main() {
                 CHECK(bare3 > 0.4f && there, "(left as it is, the hop shows: %.2f m in one frame)", bare3);
                 CHECK(told < 0.012f && thereTold, "with the script's word that he uses a vehicle it is glided over, and the drift camera "
                       "comes in on top of that glide: the picture's step never changes by more than %.4f m", told);
+            }
+
+            // (4c) He turns the view with the stick in the first second, while a change of view is still glided over
+            // (usesTick). His log, Jan 1, 2:46 AM, on a jet ski: the camera went round so fast that frame after frame of
+            // it was taken for a change of view. The picture stood still, and then all of that way went by in one frame,
+            // 58 degrees of it. It is the drift camera on every one of those frames: no change of view at all.
+            // TURNS: he turns the view already as it comes, at 2.5 radians a second. TAKES: the drift camera goes on at
+            // that (orbitfx.h); otherwise it comes in at rest, and the picture is left to slow down.
+            {
+                struct Even { float jolt = 0, twist = 0, most = 0, lag = 0; int glides = 0; bool there = false; };
+                const auto looks = [&](double arm, double pace, double turns, bool takes) {
+                    Even e;
+                    Pose was{}, camWas{};
+                    Vec going{}, turning_{}, camGoing{}, camTurning{};
+                    double round = turns > 0 ? -turns * 41 / 60.0 : 0, rate = turns;
+                    const auto orbit = [&](double back, double up, float lens) {
+                        View v;
+                        v.yaw = float(1.5708 + round), v.pitch = -0.16f, v.lens = lens;
+                        v.x = 300 - back * std::cos(v.yaw), v.y = 80 - back * std::sin(v.yaw), v.z = 30 + up;
+                        return v;
+                    };
+                    const uint32_t begun = g_glideBegun.load();
+                    for (int i = -40; i < 200; i++) {
+                        const double t = (i + 1) / 60.0;
+                        if (i == -5) viceGlideAllow(VICE_GLIDE_EVEN, 1200);
+                        if (turns == 0) rate += ((t > 0.3 && t < 0.8 ? pace : 0) - rate) * (1 - std::exp(-1 / 60.0 / 0.05));
+                        else if (i == 0 && !takes) rate = 0;
+                        else if (i > 0) rate *= std::exp(-1 / 60.0 / 0.25);
+                        round += rate / 60;
+                        const View game = orbit(arm + 1, 1.9, 50), ours = orbit(arm, 1.6, 62);
+                        Said said = in;
+                        said.arrives = i == 0;
+                        if (i > 0) said.times = 1;
+                        const Pose own = pose(ours);
+                        said.goes = {float(-rate * (ours.y - 80)), float(rate * (ours.x - 300)), 0};
+                        const Pose cam = i < 0 ? pose(game) : own;
+                        const Pose out = i < 0 ? frame(game, nullptr) : frame(ours, &ours, said);
+                        e.there = memcmp(&out, &own, sizeof(Pose)) == 0;
+                        const float dt = 1 / 60.f;
+                        const Vec go_ = between(was.at, out.at) * (1 / dt), turn = turning(was, out, dt);
+                        const Vec camGo = between(camWas.at, cam.at) * (1 / dt), camTurn = turning(camWas, cam, dt);
+                        if (i > -38) {  // (over what the camera does of itself, where it is the same one still)
+                            const bool other = i == 0 || i == 1;
+                            e.jolt = std::max(e.jolt, airfx::length(go_ - going) - (other ? 0 : airfx::length(camGo - camGoing)));
+                            e.twist = std::max(e.twist, (airfx::length(turn - turning_) - (other ? 0 : airfx::length(camTurn - camTurning))) * 57.3f);
+                            if (i > 1) e.most = std::max(e.most, airfx::length(camGo)), e.lag = std::max(e.lag, airfx::length(between(cam.at, out.at)));
+                        }
+                        was = out, camWas = cam, going = go_, turning_ = turn, camGoing = camGo, camTurning = camTurn;
+                    }
+                    e.glides = int(g_glideBegun.load() - begun);
+                    g_testNow += 3000, ms += 3000;
+                    scriptTick(g_testNow);
+                    return e;
+                };
+                g_logged.clear();
+                const Even ski = looks(5.5, 3, 0, true), boat = looks(12, 3, 0, true);
+                printf("     he looks round with the stick 0.3 s after it came: behind a jet ski the camera goes %.0f m/s, behind a "
+                       "long boat %.0f; what the glide adds changes by %.2f and %.2f m/s a frame at the most, and turns by %.1f and %.1f degrees a second\n",
+                       ski.most, boat.most, ski.jolt, boat.jolt, ski.twist, boat.twist);
+                CHECK(ski.glides == 1 && boat.glides == 1 && ski.most > 15 && boat.most > 30,
+                      "a fast look while changes of view are glided over: the drift camera is the same one on every frame, and no change");
+                CHECK(ski.jolt < 0.7f && boat.jolt < 0.7f && ski.twist < 12 && boat.twist < 12 && ski.there && boat.there && ski.lag < 1.2f && boat.lag < 1.2f,
+                      "so the picture goes round with it: never held, never let go of (%.2f m behind it at the most, what is left of the way in)", std::max(ski.lag, boat.lag));
+                CHECK(!has(g_logged, "wasn't even"), "and the log has nothing to say against it");
+                const Even on = looks(5.5, 0, 2.5, true), rests = looks(5.5, 0, 2.5, false);
+                printf("     he turns the view at 143 degrees a second as it comes: the picture's turning changes by %.1f degrees a second "
+                       "from one frame to the next at the most, its going by %.2f m/s; %.1f and %.2f where the drift camera comes in at rest\n",
+                       on.twist, on.jolt, rests.twist, rests.jolt);
+                CHECK(on.twist < 12 && on.jolt < 1 && on.there, "he turns the view as it comes: the picture goes on turning, with no stop in it");
+                CHECK(rests.twist < 25 && rests.jolt < 3 && rests.there, "also where the drift camera doesn't take the turning over: then the picture slows down softly");
+            }
+
+            // (4d) The game's camera hops while a glide is under way and nobody asked for it: the log has the frames.
+            {
+                g_logged.clear();
+                for (int i = 0; i < 40; i++) frame(walks(0), nullptr);
+                viceGlideAllow(VICE_GLIDE_EVEN, 40);
+                View v = vehicle;
+                for (int i = 0; i < 90; i++) {
+                    if (i == 12) v.x += 0.7;
+                    frame(v, nullptr);
+                }
+                g_testNow += 100, scriptTick(g_testNow);
+                float all = 0, added = 9, hop = 0;  // (the hop is 0.7 m in a frame of 16 ms: 42 m/s, the camera's own doing)
+                if (const char* at = strstr(g_logged.c_str(), "its going changed by ")) sscanf(at, "its going changed by %f m/s at the most (by %f", &all, &added);
+                if (const char* at = strstr(g_logged.c_str(), " | ")) sscanf(at, " | %f/", &hop);
+                CHECK(has(g_logged, "a change of view wasn't even: the picture was") && std::fabs(all - 42) < 2 && added < 3 && std::fabs(hop - 0.8f) < 0.05f &&
+                          has(g_logged, "frames -8 to 15: how the picture went") && !has(g_logged, "came in whole"),
+                      "a hop of the game's own camera in the middle of a glide: the log has it, frame by frame (%.3f m), and whose doing it was (%.1f m/s, %.1f of it the glide's)", hop, all, added);
+                g_logged.clear();
+                g_testNow += 61000, ms += 61000;
+                for (int i = 0; i < 40; i++) frame(walks(0), nullptr);
+                viceGlideAllow(VICE_GLIDE_EVEN, 400);
+                for (int i = 0; i < 90; i++) frame(vehicle, nullptr);
+                g_testNow += 100, scriptTick(g_testNow);
+                CHECK(has(g_logged, "changes of view glided over") && has(g_logged, "the picture's going changed by 1.9 m/s at the most over what the camera did itself") &&
+                          !has(g_logged, "wasn't even"),
+                      "and once a minute how evenly it went");
+            }
+
+            // (4e) The drift camera came a moment ago and first person is picked: it is let go of on the very frame the
+            // picture sets off for his eyes. The picture does set off, and the game isn't asked before its time.
+            {
+                Pose car{};
+                Craft::axes(car, 1.5708f, 0, 0), car.at = Craft::pack(300, 80, 30);
+                memcpy(g_vehicle + kBody, &car, sizeof(car));
+                g_headAt[0] = 299.6f, g_headAt[1] = 79.7f, g_headAt[2] = 30.6f, g_headThere = true;
+                const Vec eyes{299.6f, 79.7f, 30.6f + kEyesUp};
+                for (int i = 0; i < 40; i++) frame(walks(0), nullptr);
+                Said said = in;
+                said.arrives = true;
+                View ours = drift(0);
+                frame(ours, &ours, said);
+                for (int i = 1; i < 50; i++) ours = drift(i / 60.0), frame(ours, &ours);
+                const ULONGLONG since = g_testNow;
+                const bool sets = viceGlideLead(g_vehicle);
+                Pose was;
+                memcpy(&was, g_frame, sizeof(was));
+                const float from = airfx::length(world(was.at) - eyes);
+                int asked = 0;
+                float jolt = 0;
+                Vec going{};
+                View let = ours;  // (let go of, it eases over to the game's own, which is further back)
+                for (int i = 0; i < 40 && !viceGlideAsks(since); i++, asked++) {
+                    let.y -= 0.01 * i;
+                    const Pose out = frame(let, nullptr);
+                    const Vec now = between(was.at, out.at);
+                    if (i) jolt = std::max(jolt, airfx::length(now - going));
+                    was = out, going = now;
+                }
+                const float left = airfx::length(world(was.at) - eyes);
+                CHECK(sets && asked >= 8 && asked <= 24 && left < 0.5f * from && jolt < 0.12f,
+                      "first person picked a second after the drift camera came: the picture sets off, %.1f m of %.1f to go as the "
+                      "game is asked %d frames on, and its step never changes by more than %.3f m", left, from, asked, jolt);
+                viceGlideLeadOff();
+                for (int i = 0; i < 90; i++) frame(walks(0), nullptr);
             }
 
             // (5) what isn't touched

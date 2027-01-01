@@ -987,6 +987,21 @@ static void inCarTests() {
         CHECK(std::fabs(horizon() - 30 * builtIn.level) < 0.3f && std::fabs(turned()) < 0.05f && sound(camPose()),
               "after a break, 900 m away: the view is there from its first frame, with no way to go");
         b.lean = 0, ride(1);
+        // given back in a lean: the game shows first person for a few frames yet, and its own horizon goes with the bike
+        b.lean = 30, neck(bike), ride(2);
+        const float kept = horizon();
+        g_viewStuck = true;
+        neck("{\"in\":0,\"look\":0}");
+        float most = 0;
+        for (int i = 0; i < 5; i++) tick(), frame(), most = std::max(most, std::fabs(horizon() - kept));
+        CHECK(viewRequest() == kThird && std::fabs(kept - 30 * builtIn.level) < 0.5f && most < 0.1f,
+              with("the view given back in a lean of 30 degrees: the horizon stays level (%.1f degrees, at most %.2f off that) until the game has changed over", double(kept), double(most)));
+        g_viewStuck = false, tick();
+        CHECK(viewMode() == kThird && g_neckCar.load() == g_vehicle, "(the game changes on this tick)");
+        tick();
+        CHECK(!g_neckCar.load(), "and then the view is let go of");
+        neck(bike), tick(), tick(), b.lean = 0, ride(1);
+        g_logged[0] = 0;  // (what he is told of the whole stay is tested further down)
         for (int i = 0; i < 240; i++) b.lean = 20 * std::sin(i * 0.05), b.side = 0.25 * std::sin(i * 0.126), frame();  // (for the log)
         b.lean = b.side = 0, ride(1);
         sayHello();
@@ -1197,6 +1212,35 @@ static void inCarTests() {
         CHECK(g_glide.allows == 2, "the same view said again: nothing");
         neck("{\"in\":1,\"look\":1}"), tick();
         CHECK(g_glide.allows == 3 && g_optView.load() == 0, "and back to the seat");
+        // given back from the hood: its camera isn't in his head, so the picture needn't be out of there in one frame
+        neck("{\"in\":1,\"look\":1,\"view\":1}"), tick();
+        neck("{\"in\":0,\"look\":0}"), tick();
+        CHECK(g_glide.allows == 5 && g_glide.shape == VICE_GLIDE_EVEN && g_glide.ms == 300 && viewMode() == kThird, "given back from the hood: glided over, off gently");
+        tick(), tick();
+        // (and it stays on the hood for the few frames the game shows first person yet, and no longer than 0.4 s)
+        {
+            const auto ahead = [&] {  // the camera from where the game has it, along the car
+                d.frame(14, 0, 0);
+                const Pose bare = camPose();
+                finalize();
+                const Pose is = camPose();
+                return neckfx::dot({is.at.x - bare.at.x + 32.f * (is.at.sx - bare.at.sx), is.at.y - bare.at.y + 32.f * (is.at.sy - bare.at.sy),
+                                    is.at.z - bare.at.z}, carPose().forward.vec());
+            };
+            neck("{\"in\":1,\"look\":1,\"view\":1}"), tick();
+            const float hood = ahead();
+            g_viewStuck = true;
+            neck("{\"in\":0,\"look\":0}");
+            float off = 0;
+            for (int i = 0; i < 5; i++) tick(), off = std::max(off, std::fabs(ahead() - hood));
+            CHECK(viewRequest() == kThird && std::fabs(hood - kHoodAhead) < 0.03f && off < 0.03f,
+                  "given back from the hood, the game still in first person for five frames: the camera stays on the hood");
+            g_testNow += 400, tick();
+            CHECK(!g_neckCar.load() && std::fabs(ahead()) < 1e-3f, "but no longer than 0.4 s");
+            g_viewStuck = false, tick(), tick();
+            CHECK(viewMode() == kThird && !g_viewOurs, "(given back)");
+        }
+        neck("{\"in\":1,\"look\":1}"), tick();
         neck("{\"in\":0,\"look\":0}");
         tick(), tick(), tick();
         const int said = g_glide.allows;
@@ -2006,6 +2050,7 @@ static void chaseTests() {
                     double mostTurn = 0;   // the most the view's direction turned in a frame after that, degrees
                     double mostMove = 0;   // and the most its place went, metres
                     double early = 0;      // degrees it turned on the two frames after it came
+                    double leastTurn = 1e9;  // and the least in a frame over the half second after
                     double at[4] = {};     // degrees round after 0.35, 0.5, 1.2 and 1.7 s
                     double opposite = 2;   // the least the game's view and ours agreed while one was eased to the other
                     bool onCar = true;     // on the car on every frame once the view was whole
@@ -2066,6 +2111,7 @@ static void chaseTests() {
                             const double step = std::remainder(now - before, 2 * kPi) * kRad;
                             c.mostTurn = std::max(c.mostTurn, std::fabs(step));
                             if (i - c.at0 <= 2) c.early += step;
+                            if (i - c.at0 <= rate / 2) c.leastTurn = std::min(c.leastTurn, std::fabs(step));
                             const neckfx::Vec moved = place + was * -1.f;
                             c.mostMove = std::max(c.mostMove, double(std::sqrt(neckfx::dot(moved, moved))));
                         }
@@ -2215,9 +2261,9 @@ static void chaseTests() {
                     // ... and it turns at 40 degrees a second towards behind the car: the swing goes on at that
                     h.pic = 60, h.picTurns = -40;
                     c = comes(0, 0, 5, h);
-                    // (it had turned on for the two frames waited: 60 less 40 * 2 / 60)
+                    // (it had turned on for the two frames waited, and it turns on over the frame ours comes in on)
                     // (40 degrees a second are 1.33 in two frames, and the swing's own setting off on top)
-                    CHECK(std::fabs(c.first - (60 - 40 * 2 / 60.0)) < 0.5 && c.early > 1.2 && c.early < 2.2 && ours(noseYaw(d)),
+                    CHECK(std::fabs(c.first - (60 - 40 * 3 / 60.0)) < 0.2 && c.early > 1.2 && c.early < 2.2 && ours(noseYaw(d)),
                           with("the picture turns at 40 degrees a second: ours turns on at that from its first frame (%.2f degrees in two frames)", c.early));
                     // away from where the swing goes: it turns back softly, no cut
                     h.pic = 60, h.picTurns = 40;
@@ -2225,6 +2271,17 @@ static void chaseTests() {
                     printf("     the picture turning away at 40 degrees a second: %.2f degrees on its first two frames, %.2f a frame at the most\n",
                            c.early, c.mostTurn);
                     CHECK(c.early < -0.3 && c.mostTurn < 2.5 && ours(noseYaw(d)), "turning away from behind the car: on that way a moment, and back round softly");
+                    // He turns the view with the stick just then, and goes on (his log, Jan 1, 2:46 AM: the picture
+                    // twitched for a third of a second). The stick takes over a view that turns already.
+                    h.pic = -20, h.picTurns = 150, h.more = ",\"looks\":0.3,\"orb\":1,\"sx\":1,\"sy\":0";
+                    c = comes(0, 0, 2, h);
+                    printf("     the stick held as it comes: the picture turned 2.5 degrees a frame, ours %.2f at the least and %.2f at the most over the next half second\n",
+                           c.leastTurn, c.mostTurn);
+                    CHECK(std::fabs(c.first - (-20 + 150 * 3 / 60.0)) < 0.2 && c.early < -4.9 && c.leastTurn > 2.4 && c.mostTurn < 3,
+                          "the stick held as it comes: the view goes on turning, with no stop and no start in it");
+                    const double flat = std::hypot(c.said.goes[0], c.said.goes[1]);
+                    CHECK(std::fabs(flat - 150 / kRad * 5.5) < 0.1 && std::fabs(c.said.goes[2]) < 0.01, "and it says that it goes round the car at that as it comes in");
+                    h.more = How().more;
                     // a picture that cut between two frames turned at no speed worth the name
                     h.pic = 60, h.picTurns = 3000;
                     c = comes(0, 0, 7, h);

@@ -73,7 +73,9 @@ plugin glides over it (`plugin/glidefx.h`). It is the last to look at the finish
 it knows no camera: it sees only that the picture jumped where a script said a change was coming, takes up the jump and lets
 it run out over about half a second. So the same few lines do the drift camera, the in-car views, the bow, the aircraft and
 the way out of a car, and a jump nobody announced (a cutscene, a respawn) stays a cut. What it adds is kept in the new
-view's own axes, so it rides along with the car while it runs out.
+view's own axes, so it rides along with the car while it runs out. How fast the picture went and turned as the change came is
+carried on and runs out with it, so nothing stops or starts from one frame to the next. And a camera that is only turned fast
+is no change: the drift camera says on every frame that it is still the same one.
 
 The way into first person goes the other way round, because the game hides the head there: the picture first moves in to
 the head while the game still shows third person, the game is asked to switch only when it is nearly there, and the rest runs
