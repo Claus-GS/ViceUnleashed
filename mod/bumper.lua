@@ -26,10 +26,10 @@ local LOOK = {FROM = 0.06, STEP = 0.04,  -- heights over the road looked at (met
   SIDE = {0, 0.4}, EACH = 4,                     -- metres from the car's middle line; rays a frame
   HANG = 0.95, UNDER = 0.30,                     -- a usual car: its tail behind the back axle, the bumper over the road
   BEHIND = 0.35}                                 -- less than this behind the axle is no bumper
-local STOP = {EASE = 0.06, SLOW = 1.0, TOUCH = 0.02, FIRM = 0.7, PAST = 3 * RAD, LEAST = 6 * RAD, PRESS = 6 * RAD}
+local STOP = {EASE = 0.06, SLOW = 1.0, TOUCH = 0.02, FIRM = 0.7, PAST = 3 * RAD, LEAST = 6 * RAD, PRESS = 3 * RAD}
 -- Damage, of a whole body's 1000: a knock for every m/s the bumper comes down at over KNOCK, and so much a second of
 -- scraping. Never under LEFT: a scraped bumper alone wrecks no car.
-local HURT = {KNOCK = 0.25, EACH = 80, MOST = 80, SCRAPE = 12, EVERY_MS = 250, LEFT = 300}
+local HURT = {KNOCK = 0.25, EACH = 80, MOST = 80, SCRAPE = 40, EVERY_MS = 250, LEFT = 300}
 
 local S = {}
 local box
