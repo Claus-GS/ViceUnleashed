@@ -263,7 +263,7 @@ menu says what it was taken for. If it is ever wrong, put the name from `ViceHoo
 | L1, held (when it is on) | `key_clutch` | Clutch |
 | Standing, pedals out: left stick round a full circle | `key_ignition` | Switch the engine off |
 | R1 held, then R3 | `key_view` | Next camera: the game's own, drift, driver's seat, hood, bumper |
-| R3, right stick | | Look behind, turn the view all the way round (drift camera) |
+| R3 held, right stick | | Look behind, back as you let go; turn the view all the way round (drift camera) |
 | L1 + D-pad down / up, held | | Set a spawn point / go back to it |
 | Standing: brake + throttle held, then the brake let go (when it is on) | the same | Drag wheelie: throttle up, brake down, left stick (Z / T) trims |
 | **On a bike:** throttle held, left stick up, then flicked down | throttle held, T, then Z | Kick it over |
@@ -306,7 +306,8 @@ with R1 raise it too.
   with a slide; it doesn't follow the road. The hood and bumper cameras are fixed to the car. First person on a
   bike is a rider's view, as the bike racing games have it: the horizon takes a third of the bike's lean, the view looks
   where the bike points, and the bike moves under you.
-  **Smooth switching** is how long one view takes to glide into the next, in every vehicle; 0 is a cut.
+  **Smooth switching** is how long one view takes to glide into the next, in every vehicle; 0 is a cut. The turn
+  round as you look behind with R3, and back, goes by it too.
   **Avoid walls** keeps every camera of the mod's out of walls, roofs and the ground. **Swing and field of view** is
   shared by the drift, bike and boat cameras.
 - **Aircraft**: the stunts in helicopters and planes.

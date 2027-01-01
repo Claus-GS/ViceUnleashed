@@ -20,6 +20,7 @@ local function said(name)
   return t
 end
 local function last(name) local t = said(name) return t[#t] end
+local function near(a, b, what) ok(type(a) == "number" and math.abs(a - b) < 0.002, string.format("%s: %s", what, a)) end
 local function label(s)
   for _, d in ipairs(fake.draws) do
     if (d.kind == "text" or d.kind == "text_styled") and d.text == s then return d end
@@ -44,6 +45,29 @@ test("smooth switching is on as the mod comes: the plugin is told how long a gli
   fake.event("viceunleashed:plugin", PLUGIN)
   w.step(1, 0.6)
   eq(#said("smooth"), n + 1, "the plugin says hello: told in that frame")
+end)
+
+-- claus, Jan 1, 2:41 PM: "the reverse camera is too aggressive of a switch. It needs to be smoother."
+test("the look behind where the game itself turns the view: the plugin is told how long it takes, there and back", function()
+  local w = start({cam_smooth = 0.55})
+  w.step(30, 0.6)
+  near(last("smooth").behind, 0.9625, "one and three quarters of Smooth switching")
+  near(last("smooth").ahead, 0.818, "the way back a little quicker")
+  fake.reset()
+  w = start({cam_smooth = 0.1})
+  w.step(30, 0.6)
+  near(last("smooth").behind, 0.5, "never under half a second")
+  near(last("smooth").ahead, 0.5, "nor the way back")
+  fake.reset()
+  w = start({cam_smooth = 1.5})
+  w.step(30, 0.6)
+  near(last("smooth").behind, 1.6, "nor over 1.6 s")
+  near(last("smooth").ahead, 1.36, "1.4 s back")
+  fake.reset()
+  w = start({cam_smooth = 0})
+  w.step(30, 0.6)
+  eq(last("smooth").behind, nil, "Smooth switching off: the game's own cut, as it was")
+  eq(last("smooth").ahead, nil)
 end)
 
 test("numbers for the drift camera as it comes in go to the plugin by its names, for tuning while the game runs", function()

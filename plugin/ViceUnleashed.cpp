@@ -435,13 +435,17 @@ bool pairGate(SdlButtonFn next, void* pad, int button, bool down, ULONGLONG now)
 std::atomic<uint32_t> g_reads[32];
 std::atomic<uint32_t> g_kept[32];
 
+constexpr int kR3 = 8;
+void r3Seen(void* pad, bool down, bool kept);  // (further down)
+
 bool hkButton(void* pad, int button) {
     const SdlButtonFn next = g_next.load(std::memory_order_acquire);
     const bool down = next ? next(pad, button) : false;
     if (button < 0 || button > 31) return down;
     g_reads[button].fetch_add(1, std::memory_order_relaxed);
-    const bool arrow = button >= 11 && button <= 14;
-    if (down && hiding(button)) {
+    const bool arrow = button >= 11 && button <= 14, hidden = down && hiding(button);
+    if (button == kR3) r3Seen(pad, down, hidden);
+    if (hidden) {
         // (the mod has it already: held back for the pair no longer, and no tap when it is let go)
         if (arrow && g_pair.load() == PAIR_HELD && g_pairButton.load() == button) g_pair.store(PAIR_MINE);
         g_kept[button].fetch_add(1, std::memory_order_relaxed);
@@ -1001,6 +1005,25 @@ std::atomic<uint8_t*> g_neckCar{nullptr};                // the player's CVehicl
 constexpr ULONGLONG kVouchMs = 150;
 std::atomic<ULONGLONG> g_carVouchedAt{0};
 inline bool carVouched() { return GetTickCount64() - g_carVouchedAt.load(std::memory_order_relaxed) < kVouchMs; }
+// R3 looks behind: the drift camera itself, which keeps it from the game (KEPT), or the game, which cuts there. Each press
+// and each letting go is handed on as the game reads it (viceGlideR3), on the pad it is pressed on.
+std::atomic<void*> g_r3Pad{nullptr};
+std::atomic<ULONGLONG> g_r3At{0};  // when it was last read as down there
+std::atomic<bool> g_r3Kept{false};
+void r3Seen(void* pad, bool down, bool kept) {
+    void* const was = g_r3Pad.load(std::memory_order_relaxed);
+    if (!down && (!was || was != pad)) return;  // (nearly every read there is)
+    const ULONGLONG now = GetTickCount64();
+    if (down) {
+        // (another pad's, while the first is still read as down: a pad that was taken away with R3 down isn't)
+        const bool held = was && (was == pad || now - g_r3At.load(std::memory_order_relaxed) < 500);
+        if (!was || was == pad || !held) g_r3At.store(now, std::memory_order_relaxed);
+        if (held) return;
+        g_r3Kept.store(kept, std::memory_order_relaxed);
+    }
+    g_r3Pad.store(down ? pad : nullptr, std::memory_order_relaxed);
+    viceGlideR3(down, g_r3Kept.load(std::memory_order_relaxed), g_neckCar.load(std::memory_order_relaxed) != nullptr);
+}
 std::atomic<uint32_t> g_neckFrames{0};                   // for the log: frames worked on, the furthest look and lean
 std::atomic<float> g_neckTurn{0.f}, g_neckLean{0.f};
 bool g_neckIn;                                           // the call goes through our thunk (script thread)
@@ -1763,6 +1786,7 @@ struct ChaseView {  // the mod's word
     bool rule = false;
     chasefx::Settings set;
     float look = 0, looks = 0, tvx = 0, tvy = 0;  // (looks: seconds the view takes to swing round to a look; 0: a cut)
+    bool soft = false;  // ... and it takes hold bit by bit: the look behind, and back from there (chasefx::Look)
     float glide = 0;  // seconds the distance and the height take to get to what is asked for (0: there at once)
     float heave = 0;  // seconds the camera takes to follow the vehicle's own height: a boat on waves (0: it rides along)
     // The camera keeps out of the world (roomfx.h): wanted, and how high the vehicle's top is over its middle (0: not
@@ -2003,7 +2027,7 @@ float lookHere(Chaser& k, const ChaseView& v, const Pose& game, float rule, floa
     }
     if (!(v.looks > 0)) return k.look.set(to), k.look.at() + k.swing.at();
     // (straight across with nothing else to go by, the look goes on round the side the view already leans to)
-    return (dt > 0 ? k.look.step(to, v.looks, dt, lean) : k.look.at()) + k.swing.at();
+    return (dt > 0 ? k.look.step(to, v.looks, dt, lean, v.soft) : k.look.at()) + k.swing.at();
 }
 
 // The player's own look, and his aim (orbitfx.h). With the stick left alone and no weapon out nothing here changes OFF
@@ -2850,6 +2874,7 @@ void onSmooth(const char*, const char* json, void*) {
         // (and for the drift camera as it comes in: above lookHere)
         const double s = field(json, "s", 0);
         g_smoothS.store(std::isfinite(s) ? std::clamp(static_cast<float>(s), 0.f, 1.5f) : 0.f, std::memory_order_relaxed);
+        viceGlideFlips(static_cast<float>(field(json, "behind", 0)), static_cast<float>(field(json, "ahead", 0)));
         const float base = static_cast<float>(field(json, "arrive", NAN)), turn = static_cast<float>(field(json, "aturn", NAN));
         const float times = static_cast<float>(field(json, "atimes", NAN)), show = static_cast<float>(field(json, "ashow", NAN));
         const float was = g_arriveSaid.exchange(base, std::memory_order_relaxed);
@@ -2973,7 +2998,7 @@ void onChase(const char*, const char* json, void*) {
     v.set.deadStraight = number("straight", built.deadStraight, 0.f, 1.f);
     v.set.deadOff = number("doff", built.deadOff, 0.f, 1.f);
     v.set.farthest = number("far", built.farthest, 0.5f, 3.1416f);
-    v.look = number("look", 0, -3.2f, 3.2f), v.looks = number("looks", 0, 0.f, 3.f);
+    v.look = number("look", 0, -3.2f, 3.2f), v.looks = number("looks", 0, 0.f, 3.f), v.soft = field(json, "soft", 0) > 0;
     v.glide = number("glide", 0, 0.f, 3.f);
     v.tvx = number("tvx", 0, -200.f, 200.f), v.tvy = number("tvy", 0, -200.f, 200.f);
     v.anew = static_cast<int>(number("anew", 0, 0.f, 1e6f));
@@ -2988,7 +3013,7 @@ void onChase(const char*, const char* json, void*) {
         const ChaseView was = g_chaseView;
         v.yaw = was.yaw, v.rate = 0, v.dist = was.dist, v.height = was.height, v.aim = was.aim;
         v.gx = was.gx, v.gy = was.gy, v.lens = was.lens;
-        v.rule = was.rule, v.set = was.set, v.look = was.look, v.looks = was.looks, v.glide = was.glide;
+        v.rule = was.rule, v.set = was.set, v.look = was.look, v.looks = was.looks, v.soft = was.soft, v.glide = was.glide;
         v.tvx = was.tvx, v.tvy = was.tvy, v.anew = was.anew;
         v.orb = was.orb, v.top = was.top, v.half = was.half;
     }

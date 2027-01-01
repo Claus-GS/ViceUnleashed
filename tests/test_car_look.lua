@@ -48,11 +48,11 @@ test("R3 looks behind and the game never gets it: from before the press until it
     hold(true)
     run(w, n)
     ok(behind(w), n .. " frames: the look behind")
-    eq(w.st.chase.looks, 0.5, "swung round to, as when backing up")
+    ok(math.abs(w.st.chase.looks - 0.7875) < 1e-9 and w.st.chase.soft == 1, "swung round to softly, as when backing up")
     hold(false)
     run(w, 2)
     eq(w.st.chase.look, 0, "let go: ahead")
-    eq(w.st.chase.looks, 0.5, "swung back")
+    ok(math.abs(w.st.chase.looks - 0.669375) < 1e-9 and w.st.chase.soft == 1, "swung back")
     run(w, 10)
   end
   eq(seen, 0, "not one frame of it reached the game")
@@ -76,7 +76,8 @@ test("the look behind held by hand is the move the view makes when backing up: t
     return out[1]
   end
   local a, b = words(true), words(false)
-  eq(a.look, b.look, "the same angle") eq(a.looks, b.looks, "at the same pace") eq(a.anew, b.anew, "nothing begun anew")
+  eq(a.look, b.look, "the same angle") eq(a.looks, b.looks, "at the same pace") eq(a.soft, b.soft, "as softly")
+  eq(a.anew, b.anew, "nothing begun anew")
 end)
 
 test("driving in automatic R3 is kept from the game too, and the plugin hears it often enough to go on keeping it",

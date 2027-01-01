@@ -470,9 +470,21 @@ HAND.SIDE, HAND.SIDE_IN, HAND.SIDE_OUT = math.rad(90), 0.6, 0.35  -- the side lo
 -- script cameras was "too slow and too choppy". And the view behind when reversing was off in the build: backing
 -- out after a crash, the cut and the rocking body twitched the view. Now it only comes when the car is backed up
 -- on purpose, and it swings.)
--- LOOK_S, BACK_S: about how many seconds a look to a side and the view behind take to swing round (0: a cut, as
--- before). The view behind has one pace, held with R3 or come by itself when backing up.
-HAND.LOOK_S, HAND.BACK_S = 0.3, 0.5
+-- LOOK_S: about how many seconds a look to a side takes to swing round (0: a cut, as before).
+HAND.LOOK_S = 0.3
+-- The view behind has one pace, held with R3 or come by itself when backing up. It was half a second. claus, Jan 1,
+-- 2:41 PM: "the reverse camera is too aggressive of a switch. It needs to be smoother. And then once you're done
+-- holding R3, it should instantly come back and recenter smoothly." So it takes as long as Smooth switching says,
+-- times TIMES (0.79 s at its usual 0.45 s; 0.96 s at claus's 0.55 s; with that at 0, half a second as before), and
+-- the way back sets off in the frame R3 is let go of and is a little quicker. The plugin lets it take hold bit by bit
+-- ("soft": chasefx.h). In the views from inside and behind an aircraft, where the game itself looks behind, the
+-- glide goes round at the same pace (HAND.smoothTick).
+HAND.BEHIND = {TIMES = 1.75, LEAST = 0.5, MOST = 1.6, BACK = 0.85}
+function HAND.behindS(back)
+  local B = HAND.BEHIND
+  local s = clamp((tonumber(cfg.cam_smooth) or 0) * B.TIMES, B.LEAST, B.MOST)
+  return back and math.max(s * B.BACK, B.LEAST) or s
+end
 -- Going straight again with the camera resting a little off behind the car (the aim steady within HAND.DEAD_STRAIGHT
 -- for HAND.DEAD_STILL seconds, the car settled), the camera goes back behind it the same soft way. His words (Dec
 -- 21): 1:13 AM, "when you're driving straight and you're not drifting, it feels a little weird ... maybe not
@@ -858,7 +870,9 @@ end
 HAND.ORBIT = {WHEEL_MS = 150, LOOK_MS = 200, word = {}, made = {},
   TUNE = {"yaw", "pitch", "curve", "gunyaw", "gunpitch", "guncurve", "boost", "boostin", "dead", "up", "down", "wait",
     "gunwait", "back", "lift", "level", "zoom"},
-  BUILT = {yaw = 170, pitch = 95, gunyaw = 75, gunpitch = 45, boost = 65}}
+  BUILT = {yaw = 170, pitch = 95, gunyaw = 75, gunpitch = 45, boost = 65},
+  -- (the stick after R3, HAND.orbitSay: of its way, at rest and pushed; how far it is moved from where it was; ms)
+  REST = 0.12, OVER = 0.5, MOVED = 0.35, CLICK_MS = 400, said = 0}
 function HAND.orbitOn() return C.pluginInfo ~= nil and C.pluginInfo.orbit == true end
 -- Is the weapon the player's to keep out with the drift camera up? (Not with L1 the clutch: he couldn't put it away.
 -- Nor without a pad: the mouse doesn't turn this camera.)
@@ -909,18 +923,44 @@ function HAND.gunTick(me, now, pad)
       math.deg(O.up or 0), wrap((O.yaw or 0) - math.pi / 2) * 180 / math.pi))
   end
 end
--- What the plugin is told: the stick (right, up) and what it is for.
+-- What the plugin is told: the stick (right, up) and what it is for. BEHIND: R3 is held, and looks behind.
+-- R3 is clicked with the thumb that has the stick, and as it is let go the stick is still a little way over. Taken for
+-- a look of his own, that kept the view where it was, behind him, for a second or two, and standing still for good
+-- (claus, Jan 1: "once you're done holding R3, it should instantly come back"). So after a look behind the stick does
+-- nothing until it has been let go of, or is pushed anew from where it was, or is still well over a moment later.
+-- Nor does a shot on the way back hold the view where it has got to: it does once that is ahead again.
 function HAND.orbitSay(pad, now, behind)
   local O = HAND.ORBIT
-  if behind then return 0, 0, 0 end
+  local sx, sy = pad and tonumber(pad.rx) or 0, pad and tonumber(pad.ry) or 0
+  if behind then
+    O.clicked, O.click, O.clickX, O.clickY, O.tilt = true, now, sx, sy, (sx * sx + sy * sy) ^ 0.5
+    return 0, 0, 0
+  end
   local mode = 1
   if O.out then
     mode = (pad and pad.rb == true or O.fires) and 3 or 2
+    if mode == 3 and O.click and now - O.click < HAND.behindS(true) * 1000 then mode = 2 end
+  end
+  if O.clicked then
+    -- (what it is moved by counts from where it has come back to: on its way to its middle it isn't pushed)
+    local over, was = (sx * sx + sy * sy) ^ 0.5, (O.clickX * O.clickX + O.clickY * O.clickY) ^ 0.5
+    if over <= was and sx * O.clickX + sy * O.clickY > 0 then O.clickX, O.clickY = sx, sy end
+    local moved = ((sx - O.clickX) ^ 2 + (sy - O.clickY) ^ 2) ^ 0.5
+    if over < O.REST or over >= O.OVER and (moved > O.MOVED or now - O.click >= O.CLICK_MS) then
+      O.clicked = nil
+      if O.tilt >= 0.05 and O.said < 6 then
+        O.said = O.said + 1
+        local why = over < O.REST and "at rest" or moved > O.MOVED and "pushed anew" or "held well over"
+        vh.log(string.format("%s: R3 let go of with the stick %.2f over: no look of the player's. The stick turns " ..
+          "the view again from %.2f s later (it is %s)", TAG, O.tilt, (now - O.click) / 1000, why))
+      end
+    else
+      sx, sy = 0, 0
+    end
   end
   -- (an arrow held, or L1 held to pick a weapon: the stick is the game's. The view stays as he left it)
   local wheel = O.lbAt and now - O.lbAt >= O.WHEEL_MS and mode ~= 3
   if not pad or C.navLook or wheel then return 0, 0, mode end
-  local sx, sy = tonumber(pad.rx) or 0, tonumber(pad.ry) or 0
   return sx, cfg.cam_look_invert and -sy or sy, mode
 end
 -- The numbers as the menu (Look speed, Aim speed) and config.lua (cam_orbit_tune) have them, into the word M
@@ -988,8 +1028,8 @@ end
 -- is where the plugin lets go of the camera for want of a word from here.)
 HAND.ONE = {WAIT = 2000, GAP = 400,
   -- what of the word to the plugin stays as it is from frame to frame
-  STAY = {"looks", "glide", "dist", "height", "aim", "fov", "swing", "lag", "ease", "far", "dead", "din", "still",
-    "quiet", "turn", "dslide", "straight", "doff", "heave", "walls", "top", "half"}}
+  STAY = {"looks", "soft", "glide", "dist", "height", "aim", "fov", "swing", "lag", "ease", "far", "dead", "din",
+    "still", "quiet", "turn", "dslide", "straight", "doff", "heave", "walls", "top", "half"}}
 for _, k in ipairs(HAND.ORBIT.TUNE) do HAND.ONE.STAY[#HAND.ONE.STAY + 1] = "o" .. k end
 function HAND.oneOk() return C.pluginInfo ~= nil and C.pluginInfo.rule == true end
 -- Why the drift camera isn't placed: in a few words for the menu, and in full for the log. Nothing when it is
@@ -1051,6 +1091,7 @@ function HAND.one(now, sw, snap, sx, sy, orb)
   end
   m.yaw, m.rate, m.look, m.anew = wrap(sw.y + (snap or 0)), sw.v, snap or 0, O.anew
   m.looks = S.lookS or HAND.LOOK_S  -- (seconds the view takes to swing round to a look, or back from it)
+  m.soft = S.lookSoft and 1 or 0  -- (the look behind, and back from there: it takes hold bit by bit)
   m.glide = S.glideUntil and now < S.glideUntil and HAND.DRAG_S or 0  -- (and the distance and the height likewise)
   m.dist, m.height = HAND.camBack(), camH()
   -- (a boat rides up and down the waves: the plugin keeps the camera's own height steady against that, over so many
@@ -1215,14 +1256,15 @@ local function camTick(pos, fv, dt, pad, now)
   -- Where a held look points, from where the view is: behind wins over a side. A look is no other camera and no
   -- cut: an angle added to where the one camera looks from, which the plugin swings round to on every frame drawn,
   -- and back from to where the view has got to meanwhile. To behind and back from there it swings at one pace,
-  -- whatever turned it (BACK_S), to a side and back at another.
+  -- whatever turned it (HAND.BEHIND), to a side and back at another.
   local snap = behind and math.pi or (S.side or 0) ~= 0 and S.side * HAND.SIDE or nil
   -- (the wheelie camera's place to the side is such a look too, a slow one)
   local round = drag == "run" and cfg.drag_cam_angle ~= 0 and math.rad(cfg.drag_cam_angle) or nil
   local slow = not snap and (round or S.dragLook) ~= nil and (S.snap == nil or S.snap == S.dragLook)
   if not snap then snap, S.dragLook = round, round end
   if snap ~= S.snap or not S.lookS then
-    S.lookS = (behind or S.snap == math.pi) and HAND.BACK_S or slow and HAND.DRAG_S or HAND.LOOK_S
+    S.lookSoft = behind or S.snap == math.pi
+    S.lookS = S.lookSoft and HAND.behindS(not behind) or slow and HAND.DRAG_S or HAND.LOOK_S
     S.snap = snap
   end
   -- At drift speeds the aim is eased into the spring (a first-order lag of an eighth of a second), so a swing into,
@@ -3995,7 +4037,9 @@ function HAND.smoothTick(now)
   local walls = cfg.mod_on and cfg.cam_walls and 1 or 0
   if s == M_.sent and walls == M_.walls and now - (M_.at or -1e9) < M_.EVERY then return end
   M_.sent, M_.walls, M_.at = s, walls, now
+  -- (and how long half a turn takes where the game itself looks behind: HAND.BEHIND)
   local word = {s = s, walls = walls}
+  if s > 0 then word.behind, word.ahead = HAND.behindS(), HAND.behindS(true) end
   local tune = cfg.cam_walls_tune
   for i = 1, #M_.TUNE do
     local k = M_.TUNE[i]
@@ -4194,7 +4238,7 @@ end
 -- is pressed, and the game's camera stays as it is under the view's swing. (Why a cut nobody sees costs frames is a
 -- guess: upscaling and the frames made in between start anew at a cut, wherever the view is.) So from before it is
 -- pressed, for as long as the drift camera shows, the plugin keeps R3 from the game, and R3 held is the very move
--- that backing up is, at the same pace (HAND.BACK_S).
+-- that backing up is, at the same pace (HAND.BEHIND).
 -- A press is whose it was as it began, until it is let go: one the plugin kept stays kept, the camera standing aside
 -- or not (the phone opened over a look: the game's camera would cut at once), and one the game has had stays the
 -- game's (R3 held as the camera comes back).
