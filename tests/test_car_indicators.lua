@@ -65,7 +65,7 @@ test("Rev arc: none of the scale's numbers is under the gear or the speed", func
   ok(n >= 2, "the gear and the speed were looked at: " .. n)
 end)
 
-test("the gear indicator is picked on the Gear panel row; leftmost is off", function()
+test("the gear indicator is picked on the Dial row; leftmost is off", function()
   fake.reset()
   local w = H.sim()
   fake.enter(w.car)
@@ -73,9 +73,9 @@ test("the gear indicator is picked on the Gear panel row; leftmost is off", func
   fake.press("F12")
   w.step(2, 1)
   ok(w.go("Screen and rumble >"), "its page")
-  ok(w.label("Gear panel: Sunset"), "the first row")
+  ok(w.label("Dial: Sunset"), "the first row")
   fake.key("RIGHT", true) w.step(1, 1) fake.key("RIGHT", false) w.step(2, 1)
-  ok(w.label("Gear panel: Analog"), "right picks the next: " .. w.store())
+  ok(w.label("Dial: Analog"), "right picks the next: " .. w.store())
   ok(w.store():find('"panel_style":2', 1, true), "kept")
 end)
 
@@ -111,16 +111,16 @@ test("going through all six indicators and back: each one's layers are its own",
   fake.press("F12") w.step(2, 1)
   ok(w.go("Screen and rumble >"), "its page")
   fake.key("RIGHT", true) w.step(1, 1) fake.key("RIGHT", false) w.step(3, 1)
-  ok(w.label("Gear panel: Analog"), "on the Gear panel row")
+  ok(w.label("Dial: Analog"), "on the Dial row")
   local seen = {}
   for _ = 1, 4 do
     fake.key("RIGHT", true) w.step(1, 1) fake.key("RIGHT", false) w.step(3, 1)
-    for _, n in ipairs(NAMES) do if w.label("Gear panel: " .. n) then seen[n] = true end end
+    for _, n in ipairs(NAMES) do if w.label("Dial: " .. n) then seen[n] = true end end
     ok(w.gear() ~= nil, "a gear shows")
   end
   ok(seen["Rev arc"] and seen["Minimal"] and seen["Retro LCD"] and seen["Rally bar"], "went through them all")
   for _ = 1, 5 do fake.key("LEFT", true) w.step(1, 1) fake.key("LEFT", false) w.step(3, 1) end
-  ok(w.label("Gear panel: Sunset"), "back on the first")
+  ok(w.label("Dial: Sunset"), "back on the first")
   eq(firstLayer(), sunset, "the sunset panel's own art is in its layer again, not the last indicator's")
   ok(#fake.text_styles < 120, "styles in all: " .. #fake.text_styles)
   local made, freed = #fake.layers - layersBefore, 0

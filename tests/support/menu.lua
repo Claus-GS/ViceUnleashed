@@ -17,8 +17,8 @@ local WHERE = {
   ["Reset to config.lua"] = {"Options >", "Reset all settings", "Sure? Press again"},
 }
 local NOW = {["Brakes and drifting"] = "Brakes and drift", ["Screen and rumble"] = "Screen",
-  ["Drift score (cars)"] = "Drift score", ["Balance dial (bikes)"] = "Balance dial",
-  ["Wheelie length (bikes)"] = "Wheelie length", ["Ignition start"] = "Turn the key to start"}
+  ["Drift score (cars)"] = "Score", ["Balance dial (bikes)"] = "Dial",
+  ["Wheelie length (bikes)"] = "Score", ["Ignition start"] = "Turn the key to start"}
 local function plain(s)
   s = s:gsub(" >$", "")
   if not s:find(": ", 1, true) then s = s:gsub(" %%$", "") end

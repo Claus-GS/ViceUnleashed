@@ -212,7 +212,7 @@ test("with the pad alone: Cross on the row, then Circle and Square turned round 
   menu(w)
   for _ = 1, 7 do tap(w, "down", 1) end
   tap(w, "a", 2)
-  tap(w, "down", 1)
+  for _ = 1, 3 do tap(w, "down", 1) end
   tap(w, "a", 2)
   run(w, 3)
   ok(row(w, "Shift up"), "the page is open, the cursor on its top row")
