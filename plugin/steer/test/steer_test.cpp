@@ -120,6 +120,37 @@ int main() {
     for (int i = 0; i < 20; i++) frame(1), b.pose(false);
     CHECK(length(b.hand(0) - h0) < 0.02f, "posed over our own pose it stays");
     CHECK(g_tally.again > 0, "and that is told apart");
+    // he shifts: the hand at the car's middle goes to the lever there, and is back a second later. The other one holds the wheel
+    for (float middle : {0.38f, -0.38f}) {
+        g_aside = middle;
+        const int k = middle > 0 ? 1 : 0;
+        const auto word = [&](int shift, int was, int gear) {
+            char t[200];
+            snprintf(t, sizeof(t), "{\"on\":1,\"hands\":1,\"lock\":900,\"radius\":0.17427,\"both\":0,\"shift\":%d,\"was\":%d,\"gear\":%d}", shift, was, gear);
+            return std::string(t);
+        };
+        for (int i = 0; i < 30; i++) frame(16), say(word(700, 1, 2).c_str()), wheelAngle(&car, 0), b.pose();  // (one it heard of a while ago)
+        const uint32_t before = g_tally.shifts;
+        for (int i = 0; i < 60; i++) frame(16), say(word(700, 1, 2).c_str()), wheelAngle(&car, 0), b.pose();
+        CHECK(g_tally.shifts == before, "said again it is the same shift");
+        const Vec rim = b.hand(k);
+        float nearest = 9, jump = 0;
+        Vec last = rim;
+        for (int i = 0; i < 90; i++) {
+            frame(16), say(word(701, 2, 3).c_str()), wheelAngle(&car, 0), b.pose();
+            const Place h = Bones::read(b.man.bones().object(b.man.arm[k][3]));
+            const Vec in = h.t + turn(h.q, g_driver.arm[k].through(g_driver.arm[k].forKnob(g_said.tune.of(kDrawn))));
+            const Vec knob{middle / kDrawn, b.man.w.middle.y + 0.035f / kDrawn, b.man.w.middle.z - 0.095f / kDrawn};
+            nearest = std::min(nearest, length(in - knob) + (h.t.z < knob.z ? 1 : 0)), jump = std::max(jump, length(h.t - last)), last = h.t;
+            CHECK(b.off(1 - k) < 0.002f, "the other one is on the rim: %.4f", b.off(1 - k));
+        }
+        CHECK(g_tally.shifts == before + 1, "one shift: %u", g_tally.shifts.load() - before);
+        CHECK(nearest < 0.03f, "hand %d has been at the lever: %.3f m from it", k, nearest);
+        CHECK(length(b.hand(k) - rim) < 0.01f && b.off(k) < 0.002f, "and is back on the rim: %.3f", length(b.hand(k) - rim));
+        CHECK(jump < 0.09f, "without a jump: %.3f m in a frame", jump);
+    }
+    g_aside = 0.37f;
+    for (int i = 0; i < 30; i++) frame(16), say(on), wheelAngle(&car, 0), b.pose();
     // one hand goes to the gears: that one is the game's
     b.pose();
     {
@@ -236,7 +267,7 @@ int main() {
     CHECK(std::fabs(g_said.tune.rest / kDeg - 42) < 0.1f, "on a straight at 10 and 2 o'clock, unless he wants it otherwise");
     // what the numbers of a message may be
     say("{\"on\":1,\"lock\":99999,\"over\":-5,\"move\":1e9,\"take_over\":500}");
-    CHECK(g_said.tune.lock <= 721 * kDeg && g_said.tune.over >= 59 * kDeg && g_said.tune.takeOver < g_said.tune.over, "numbers are held");
+    CHECK(g_said.tune.lock <= 721 * kDeg && g_said.tune.over >= 59 * kDeg && g_said.tune.takeOver <= g_said.tune.over, "numbers are held");
     sayDrive(g_testNow, true);
     printf("%s", g_log.c_str());
     printf("%s: %d checks, %d failed\n", g_bad ? "FAIL" : "PASS", g_n, g_bad);

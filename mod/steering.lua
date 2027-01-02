@@ -1,7 +1,8 @@
 -- The steering wheel: it turns as far as a real car's, 900 degrees from lock to lock, and the driver's hands go round
 -- with it, one letting go and taking it again further round while the other holds. The game's own wheel stops at 135
--- degrees to each side. The turning and the hands are the plugin's (plugin/steer); this file says when, and how far,
--- and has the menu's page. Nothing of how the car drives is changed: only what is seen of it.
+-- degrees to each side. And when he shifts by hand, the one on the gear lever's side goes to it and comes back. The
+-- turning and the hands are the plugin's (plugin/steer); this file says when, and how far, and has the menu's page.
+-- Nothing of how the car drives is changed: only what is seen of it.
 -- The same file is in ViceSteering and in ViceUnleashed: change both.
 local C = require("core")
 local SET = require("settings")
@@ -14,9 +15,12 @@ local EV = C.STEER_EV  -- what its messages begin with: each of the two mods has
 -- The plugin's numbers by the names config.lua has for them (steering_tune), and in its message
 local TUNE = {calm = "speed_small", brisk = "speed_big", slide = "speed_slide", back = "speed_back",
   quickness = "quickness", grip = "road", life = "life", steady = "steady",
-  rest = "hands_at", over = "reach_over", under = "reach_under", low = "reach_low", take_over = "take_over",
-  take_under = "take_under", move = "hand_time", quick = "hand_quick", lift = "hand_lift", settle = "settle",
-  guide = "guide_hand", loose = "loose_hands", both = "both_hands", elbow = "elbow", elbow_rest = "elbow_out",
+  rest = "hands_at", over = "reach_over", across = "reach_across", under = "reach_under", low = "reach_low",
+  take_over = "take_over", take_under = "take_under", behind = "take_behind", move = "hand_time", quick = "hand_quick",
+  lift = "hand_lift", settle = "settle", both = "both_hands", elbow = "elbow", elbow_rest = "elbow_out",
+  lever_ahead = "lever_ahead", lever_down = "lever_down", lever_aside = "lever_aside", lever_half = "lever_half",
+  lever_throw = "lever_throw", lever_fetch = "lever_fetch", lever_push = "lever_push", lever_stay = "lever_stay",
+  lever_leave = "lever_leave",
   round = "hand_turn", forward = "grip_forward", off = "grip_off", slant = "hand_slant", grasp = "grasp",
   radius = "rim_radius", tube = "rim_half",
   up = "middle_up", right = "middle_right", out = "hands_out", closer = "hands_closer", size = "body_size",
@@ -25,10 +29,11 @@ local TUNE = {calm = "speed_small", brisk = "speed_big", slide = "speed_slide", 
 local LOCKS = {360, 540, 720, 900, 1080}
 -- ms between two words while he drives; and how often a plugin is asked that hasn't answered
 local EVERY, AGAIN = 200, 1500
+local LOOK = 30  -- ms between two looks at the gear he is in
 -- The phone is out: ms for his hands to let go and the wheel to turn back to where the game has it, and then the mod is
 -- out of it; and ms after it is gone, for the hand that had it to be back
 local LET_GO, BACK = 450, 600
-local S = {at = -1e9, said = "", askedAt = -1e9, asked = 0, on = false}
+local S = {at = -1e9, said = "", askedAt = -1e9, asked = 0, on = false, lookedAt = -1e9}
 
 vh.on(EV .. "plugin", function(_, v)
   if type(v) ~= "table" then return end
@@ -45,12 +50,13 @@ local function word(on, hands)
     local n = type(cfg.steering_tune) == "table" and cfg.steering_tune[name]
     if type(n) == "number" and n == n then t[k] = n end
   end
+  if S.shift then t.shift, t.was, t.gear = S.shift, S.was, S.into end
   return t
 end
 
 local function rest()
   if not S.on then return end
-  S.on, S.said, S.eyes = false, "", nil
+  S.on, S.said, S.eyes, S.gear = false, "", nil, nil
   pcall(vh.emit, EV .. "state", word(false, false))
 end
 M.stop = rest
@@ -117,8 +123,23 @@ local function hiding()
   end
 end
 
+-- He shifts by hand: another gear than a moment ago, in the same car. (C.gearNow: the gear, and nil when the car shifts
+-- by itself. In ViceUnleashed it is its own, in ViceSteering that of the mod beside it that has the gears.)
+local function gears(now)
+  if now - S.lookedAt < LOOK then return end
+  S.lookedAt = now
+  local off = type(cfg.steering_tune) == "table" and cfg.steering_tune.shift_hand == 0
+  local _, v = C.seat()
+  local g = not off and C.gearNow() or nil
+  if g and S.gear and g ~= S.gear and v == S.gearCar then
+    S.shift, S.was, S.into = now, S.gear, g
+    S.at = -1e9  -- (at once)
+  end
+  S.gear, S.gearCar = g, v
+end
+
 function M.frame(now)
-  if S.on then hiding() end
+  if S.on then hiding() gears(now) end
   if (S.on or S.phoneAt) and phone(now) then return end
   if now - S.at < EVERY then return end
   S.at = now

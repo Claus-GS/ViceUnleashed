@@ -8,8 +8,8 @@
 //   the hands  The game keeps a driver's hands fixed to the rim wherever it is, which is fine up to 135 degrees and
 //              wrings his arms beyond. So once the game has posed the player's body, his arms are put where a hand that
 //              lets go and takes the rim again would be (steerfx.h, Hands and Arm). Only the arms, only his, and only
-//              while the game itself has that hand on the rim, or lying about: one it moves to the gears, the window or
-//              the radio is the game's.
+//              while the game itself has that hand on the rim, or lying about: one it moves to the window or the radio is
+//              the game's. When he shifts, the hand on the gear lever's side goes to it and comes back.
 //
 // Nothing is in the game until the player first drives a car with this switched on. From then on it is one look at a
 // number for each car's wheel and each body the game poses, and some microseconds for the player's own.
@@ -18,7 +18,9 @@
 // Messages on ViceHook's event bus:
 //   Lua -> plugin  VS_EVENTS "state"   {"on": 1 = he drives a car and the wheel is wanted, "hands": 1 = the hands too,
 //                                       "lock": degrees from lock to lock, and steerfx::Tune's numbers by the names in
-//                                       onState}: five times a second while he drives, and as anything changes
+//                                       onState; "shift": a number that is another one with every shift of his, 0: none
+//                                       yet, "was", "gear": the gears, -1 reverse, 0 neutral}: five times a second while
+//                                       he drives, and as anything changes
 //                  VS_EVENTS "hello"   {}: asks for the next message
 //   plugin -> Lua  VS_EVENTS "plugin"  {"build", "wheel": "" = it works, else why not, "hands": the same, "arms": which
 //                                       make of hands it has (2: the ones of 0.5.0)}
@@ -214,6 +216,11 @@ bool boneAt(Ent e, int bone, Vec& v) {
     pPush(e.a), pPush(e.b), pPush(static_cast<uint32_t>(bone));
     return vectorOf(pCall(), v);
 }
+bool placeOf(Ent e, Vec& v) {
+    pInit(0x6C660BB25792A0F9ull);  // ENTITY::GET_ENTITY_COORDS
+    pPush(e.a), pPush(e.b), pPush(1);
+    return vectorOf(pCall(), v);
+}
 bool boneTurn(Ent car, int bone, Vec& v) {
     pInit(0x8D09B8C0C54C5889ull);  // how a bone is turned in the world, radians, in the order 2
     pPush(car.a), pPush(car.b), pPush(static_cast<uint32_t>(bone)), pPush(0), pPush(2);
@@ -242,13 +249,16 @@ struct Said {  // the mod's word
     bool both = true;  // under way he drives with both hands: one that lies about comes to the wheel
     float lead = 1;  // the hands go by where the wheel will be drawn (0: by where it was)
     float size = 0;  // how big he is drawn, when the mod says it (0: as it is measured)
+    double shift = 0;  // his last shift
+    int was = 0, gear = 0;
     steerfx::Tune tune;
 };
 Said g_said;
 steerfx::Motion g_motion;  // (with g_said's lock)
 std::atomic<ULONGLONG> g_saidAt{0};
 steerfx::Wheel g_wheel;  // where it is, in the driver's axes, metres of the world
-int g_wheelKnown = 0;    // goes up with each car's; 0: not known
+float g_aside = 0.37f;   // and the car's middle: so far to his right, less than 0: to his left
+int g_wheelKnown = 0;    // another number for each car's; 0: not known
 float g_size = 1;        // and how big he is drawn: 1 as his skeleton is (the game draws Lucia at 0.942)
 int g_arms[2][3];        // upper arm, forearm, hand: their places in the skeleton
 std::atomic_flag g_wordLock = ATOMIC_FLAG_INIT;
@@ -268,13 +278,13 @@ void* g_rimCar;
 double g_rimWas;
 // Of it, for the hands: the angle, its speed, when, how long a turn lasts, and where it is bound
 struct Turned {
-    float at = 0, speed = 0, every = 0, runs = 0, slid = 0;
+    float at = 0, speed = 0, every = 0, slid = 0;
     double when = -1;
     steerfx::Bound bound;
 };
 Turned g_turned;
 std::atomic_flag g_turnedLock = ATOMIC_FLAG_INIT, g_rimBusy = ATOMIC_FLAG_INIT;
-std::atomic<uint32_t> g_rimCalls{0}, g_rimRuns{0};
+std::atomic<uint32_t> g_rimCalls{0};
 std::atomic<float> g_rimRate{0}, g_fastest{0}, g_sliding{0};  // and the quickest it was turned, the car's speed and slide
 std::atomic<float> g_rimGame{0}, g_rimMost{0}, g_rimOwn{0};  // for the log: furthest the game's, ours; the game's whole
 
@@ -297,7 +307,7 @@ float wheelAngle(void* car, float game) {
     const float to = g_rim.step(game, dt, said.tune, motion, on);
     {
         Lock l(g_turnedLock);
-        g_turned = {to, g_rim.speed, dt, g_rim.runs, g_rim.slid, now, steerfx::Bound(g_rim)};
+        g_turned = {to, g_rim.speed, dt, g_rim.slid, now, steerfx::Bound(g_rim)};
     }
     g_rimCalls.fetch_add(1, std::memory_order_relaxed);
     if (std::fabs(game) > g_rimGame.load(std::memory_order_relaxed)) g_rimGame.store(std::fabs(game), std::memory_order_relaxed);
@@ -305,7 +315,6 @@ float wheelAngle(void* car, float game) {
     g_rimOwn.store(g_rim.most, std::memory_order_relaxed);
     const float rate = std::fabs(g_rim.speed);
     if (rate > g_rimRate.load(std::memory_order_relaxed)) g_rimRate.store(rate, std::memory_order_relaxed);
-    if (g_rim.runs > 0.5f) g_rimRuns.fetch_add(1, std::memory_order_relaxed);
     return to;
 }
 
@@ -339,6 +348,7 @@ struct Driver {  // (one thread at a time: g_driverBusy)
     double when = -1;
     bool busy = false;  // the car goes, or the turn needs both hands
     float calm = 0;
+    double shift = -1;  // the last shift of his that was seen
 };
 Driver g_driver;
 std::atomic_flag g_driverBusy = ATOMIC_FLAG_INIT;
@@ -346,7 +356,7 @@ enum Odd : int { FINE, NO_WHEEL, NO_ARMS, LAYOUT, FAR_OFF, ODDS };
 const char* const kOdd[ODDS] = {"", "this car's wheel isn't where a driver has one", "his arms' bones weren't found",
                                 "his bones don't read as they should", "the wheel hasn't been turned by the mod"};
 struct Tally {
-    std::atomic<uint32_t> passes{0}, posed{0}, again{0}, taken{0}, slipped{0}, odd[ODDS];
+    std::atomic<uint32_t> passes{0}, posed{0}, again{0}, taken{0}, slipped{0}, shifts{0}, odd[ODDS];
     std::atomic<int> last{FINE};
     std::atomic<double> cost{0};
     std::atomic<float> radius{0}, before{0}, shorts{0}, twist{0};  // m, and the furthest a forearm was twisted
@@ -416,11 +426,11 @@ void driverPosed(uint8_t* skeleton) {
     Said said;
     steerfx::Wheel wheel;
     steerfx::Motion motion;
-    float size;
+    float size, aside;
     int known, ids[2][3];
     {
         Lock l(g_wordLock);
-        said = g_said, wheel = g_wheel, known = g_wheelKnown, size = g_size, motion = g_motion;
+        said = g_said, wheel = g_wheel, aside = g_aside, known = g_wheelKnown, size = g_size, motion = g_motion;
         memcpy(ids, g_arms, sizeof(ids));
     }
     if (said.size > 0.5f) size = said.size;
@@ -498,30 +508,44 @@ void driverPosed(uint8_t* skeleton) {
         side.share = std::clamp(side.share + (want ? dt : -dt) / 0.35f, 0.f, 1.f);
         on[k] = arm.handy && (want || side.share > 0);
     }
-    const steerfx::Ring ring = d.gauge.ring(wheel, said.tune, size);
+    steerfx::Ring ring = d.gauge.ring(wheel, said.tune, size);
     g_tally.radius.store(ring.radius * size, std::memory_order_relaxed), g_tally.before.store(ring.before * size, std::memory_order_relaxed);
+    // He has shifted: the hand that sits at the car's middle goes to the lever there
+    const int near_ = aside < -0.12f ? 0 : 1;
+    if (said.shift != d.shift) {
+        if (d.shift >= 0 && said.shift > 0 && live && on[near_]) d.hands.shift(near_, said.was, said.gear, tune), g_tally.shifts.fetch_add(1, std::memory_order_relaxed);
+        d.shift = said.shift;
+    }
     d.hands.rest(-tune.rest, tune.rest);
     const uint32_t took = d.hands.taken, slid = d.hands.slipped;
-    d.hands.step(turned, dt, tune, on, rim.bound, rim.runs, rim.slid);
+    d.hands.step(turned, dt, tune, on, rim.bound);
     g_tally.taken.fetch_add(d.hands.taken - took, std::memory_order_relaxed);
     g_tally.slipped.fetch_add(d.hands.slipped - slid, std::memory_order_relaxed);
+    const float middle = tune.leverAside > 0 ? tune.leverAside : std::clamp(std::fabs(aside), 0.28f, 0.46f) / size;
+    const Vec gate = d.hands.lever.at();
+    ring.knob = {(near_ ? middle : -middle) + gate.x * tune.throws * 0.6f, wheel.middle.y + tune.leverAhead + gate.y * tune.throws,
+                 wheel.middle.z - tune.leverDown};
+    steerfx::Arm::Plan plan[2];
     for (int k = 0; k < 2; k++) {
         auto& side = d.side[k];
-        steerfx::Arm& arm = d.arm[k];
         const float share = steerfx::smooth(side.share);
         if (!on[k] || share <= 0) {
-            side.wrote = false;
+            side.wrote = false, d.arm[k].had = {};
             continue;
         }
         if (!fresh[k] && share < 1) continue;  // (half way between ours and the game's: and the game's isn't here)
-        if (arm.pose(s, ring, d.hands.hand[k], d.hands.open[k], d.hands.raise[k], tune, share, side.collar, side.his)) {
-            side.wrote = true, side.last = Bones::read(s.object(arm.hand));
-            g_tally.posed.fetch_add(1, std::memory_order_relaxed);
-            if (share >= 1) {
-                if (arm.shorts * size > g_tally.shorts.load(std::memory_order_relaxed)) g_tally.shorts.store(arm.shorts * size, std::memory_order_relaxed);
-                if (std::fabs(arm.twisted) > std::fabs(g_tally.twist.load(std::memory_order_relaxed))) g_tally.twist.store(arm.twisted, std::memory_order_relaxed);
-            }
-        }
+        plan[k] = d.arm[k].plan(ring, d.hands.hand[k], d.hands.raise[k], tune, share, side.collar, side.his);
+    }
+    steerfx::Arm::apart(d.arm, plan, wheel.axis, d.hands.upper, dt);
+    for (int k = 0; k < 2; k++) {
+        auto& side = d.side[k];
+        steerfx::Arm& arm = d.arm[k];
+        if (!arm.put(s, plan[k], tune)) continue;
+        side.wrote = true, side.last = Bones::read(s.object(arm.hand));
+        g_tally.posed.fetch_add(1, std::memory_order_relaxed);
+        if (plan[k].share < 1) continue;
+        if (arm.shorts * size > g_tally.shorts.load(std::memory_order_relaxed)) g_tally.shorts.store(arm.shorts * size, std::memory_order_relaxed);
+        if (std::fabs(arm.twisted) > std::fabs(g_tally.twist.load(std::memory_order_relaxed))) g_tally.twist.store(arm.twisted, std::memory_order_relaxed);
     }
     const double took_ = (seconds() - now) * 1e6, was = g_tally.cost.load(std::memory_order_relaxed);
     g_tally.cost.store(was + (took_ - was) * 0.02, std::memory_order_relaxed);
@@ -625,20 +649,26 @@ void onState(const char*, const char* json, void*) {
     w.on = field(json, "on", 0) > 0, w.hands = field(json, "hands", 0) > 0, w.hide = field(json, "hide", 0) > 0;
     w.lead = f("lead", 1, 0, 2), w.both = field(json, "both", 1) > 0;
     w.size = f("size", 0, 0, 2);
+    w.shift = field(json, "shift", 0);
+    w.was = static_cast<int>(std::clamp(field(json, "was", 0), -1.0, 12.0)), w.gear = static_cast<int>(std::clamp(field(json, "gear", 0), -1.0, 12.0));
     steerfx::Tune& t = w.tune;
     t.lock = f("lock", plain.lock * 2, 180, 1440, kDeg) / 2;
     t.calm = f("calm", plain.calm, 60, 3600, kDeg), t.brisk = std::max(t.calm, f("brisk", plain.brisk, 60, 3600, kDeg));
     t.slide = f("slide", plain.slide, 60, 3600, kDeg), t.back = f("back", plain.back, 60, 3600, kDeg);
     t.quickness = f("quickness", plain.quickness, 3, 40), t.grip = f("grip", plain.grip, 0, 1);
-    t.guide = f("guide", plain.guide, 0, 1), t.steady = f("steady", plain.steady, 0, 40, kDeg);
-    t.life = f("life", plain.life, 0, 10, kDeg);
-    t.over = f("over", plain.over, 60, 260, kDeg), t.low = f("low", plain.low, 10, 100, kDeg);
+    t.steady = f("steady", plain.steady, 0, 40, kDeg), t.life = f("life", plain.life, 0, 10, kDeg);
+    t.over = f("over", plain.over, 60, 260, kDeg), t.across = std::max(f("across", plain.across, 60, 260, kDeg), t.over);
+    t.low = f("low", plain.low, 10, 100, kDeg), t.behind = f("behind", plain.behind, 0, 120, kDeg);
     t.under = std::min(f("under", plain.under, -30, 100, kDeg), t.low);
-    t.takeOver = std::min(f("take_over", plain.takeOver, 0, 250, kDeg), t.over - 5 * kDeg);
+    t.takeOver = std::min(f("take_over", plain.takeOver, 0, 250, kDeg), t.over);
     t.takeUnder = std::min(f("take_under", plain.takeUnder, -30, 90, kDeg), t.low - 5 * kDeg);
     t.move = f("move", plain.move, 0.05, 1.5), t.quick = std::min(f("quick", plain.quick, 0.03, 1.5), t.move);
     t.lift = f("lift", plain.lift, 0, 0.2), t.settle = f("settle", plain.settle, 0.05, 10);
-    t.rest = f("rest", plain.rest, 20, 110, kDeg), t.loose = f("loose", plain.loose, 0, 1);
+    t.rest = f("rest", plain.rest, 20, 110, kDeg);
+    t.leverAhead = f("lever_ahead", plain.leverAhead, -0.4, 0.4), t.leverDown = f("lever_down", plain.leverDown, -0.3, 0.6);
+    t.leverAside = f("lever_aside", 0, 0, 0.7), t.knob = f("lever_half", plain.knob, 0.008, 0.05);
+    t.throws = f("lever_throw", plain.throws, 0, 0.1), t.fetch = f("lever_fetch", plain.fetch, 0.05, 1);
+    t.push = f("lever_push", plain.push, 0.03, 1), t.stay = f("lever_stay", plain.stay, 0, 5), t.leave = f("lever_leave", plain.leave, 0.05, 1.5);
     t.radius = f("radius", plain.radius, 0, 0.3), t.tube = f("tube", plain.tube, 0.005, 0.04);
     if (t.radius < 0.1f) t.radius = 0;
     t.grasp = f("grasp", plain.grasp, 0.3, 1.5), t.round = f("round", plain.round, -40, 60, kDeg);
@@ -682,7 +712,7 @@ struct Finder {
     Ent car{}, ped{};
     int bone = -1, n = 0;
     bool slow = false, done = false, said = false;
-    float v[6][kLooks];
+    float v[7][kLooks];
     Vec last{};
     double when = -1;
 
@@ -701,8 +731,8 @@ struct Finder {
         }
         if (done && slow) return;
         Frame f;
-        Vec mid, turn;
-        if (!frameOf(body, f) || !boneAt(c, bone, mid) || !boneTurn(c, bone, turn)) return;
+        Vec mid, turn, own;
+        if (!frameOf(body, f) || !boneAt(c, bone, mid) || !boneTurn(c, bone, turn) || !placeOf(c, own)) return;
         const float speed = when >= 0 && now > when ? length(f.at - last) / static_cast<float>(now - when) : 1e9f;
         last = f.at, when = now;
         const bool still = speed < 1;
@@ -714,21 +744,22 @@ struct Finder {
         Vec ahead = f.in({-std::sin(turn.z) * std::cos(turn.x), std::cos(turn.z) * std::cos(turn.x), std::sin(turn.x)});
         const bool read = ahead.y > 0.3f && std::fabs(ahead.x) < 0.3f && ahead.z > -0.95f && ahead.z < 0.2f;
         if (!read) ahead = {0, std::cos(25 * kDeg), -std::sin(25 * kDeg)};
-        const float s[6] = {mid.x, mid.y, mid.z, -ahead.x, -ahead.y, -ahead.z};
-        for (int i = 0; i < 6; i++) v[i][n] = s[i];
+        const float s[7] = {mid.x, mid.y, mid.z, -ahead.x, -ahead.y, -ahead.z, f.in(own - f.at).x};
+        for (int i = 0; i < 7; i++) v[i][n] = s[i];
         if (++n < kLooks) return;
-        float m[6];
-        for (int i = 0; i < 6; i++) std::nth_element(v[i], v[i] + kLooks / 2, v[i] + kLooks), m[i] = v[i][kLooks / 2];
+        float m[7];
+        for (int i = 0; i < 7; i++) std::nth_element(v[i], v[i] + kLooks / 2, v[i] + kLooks), m[i] = v[i][kLooks / 2];
         n = 0, done = true;
         steerfx::Wheel w{{m[0], m[1], m[2]}, steerfx::unit(Vec{m[3], m[4], m[5]})};
         const bool sane = w.sane();
-        log("%s (%.2f, %.2f, %.2f) m from him, its column leaning %.0f degrees%s%s", slow ? "its middle is" : "on the move its middle is about",
-            double(m[0]), double(m[1]), double(m[2]), double(std::asin(std::clamp(m[5], -1.f, 1.f)) / kDeg),
+        log("%s (%.2f, %.2f, %.2f) m from him, its column leaning %.0f degrees, the car's middle %.2f m to his right%s%s",
+            slow ? "its middle is" : "on the move its middle is about", double(m[0]), double(m[1]), double(m[2]),
+            double(std::asin(std::clamp(m[5], -1.f, 1.f)) / kDeg), double(m[6]),
             read ? "" : " (a guess)", sane ? "" : ": not where a driver's own wheel is, so the hands stay the game's");
         static int count;
         Lock l(g_wordLock);
-        if (sane) g_wheel = w, g_wheelKnown = ++count;
-        else g_wheelKnown = 0;
+        if (!sane) g_wheelKnown = 0;
+        else if (g_wheel = w, g_aside = m[6]; !g_wheelKnown) g_wheelKnown = ++count;  // (the same car seen better: no fresh start)
     }
 } g_finder;
 
@@ -747,14 +778,14 @@ void sayDrive(ULONGLONG now, bool over) {
     const double span = std::max(1.0, double(now - saidAt) / 1000);
     log("turned %.0f times a second, to %.0f degrees at the most where the game's own went %.0f (of %.0f)", (c - calls) / span,
         double(g_rimMost.exchange(0) / kDeg), double(g_rimGame.exchange(0) / kDeg), double(g_rimOwn.load() / kDeg));
-    log("its quickest was %.0f degrees a second; it ran through his hands on %u turns; the car did %.0f km/h at the most, and %s",
-        double(g_rimRate.exchange(0) / kDeg), g_rimRuns.exchange(0), double(g_fastest.exchange(0) * 3.6f),
+    log("its quickest was %.0f degrees a second; the car did %.0f km/h at the most, and %s",
+        double(g_rimRate.exchange(0) / kDeg), double(g_fastest.exchange(0) * 3.6f),
         g_sliding.exchange(0) > 0.4f ? "slid" : "didn't slide");
     const int last = t.last.exchange(FINE);
-    log("the hands: %u passes, %u arms posed (%u on a pose of ours), taken anew %u times, slipped on %u; the rim is taken to be "
+    log("the hands: %u passes, %u arms posed (%u on a pose of ours), taken anew %u times, slipped on %u, %u times to the gear lever; the rim is taken to be "
         "%.3f m from its middle and %.3f before it; an arm was %.3f m short at the most, a forearm twisted to %.0f degrees; "
         "%.1f us a pass%s%s",
-        t.passes.exchange(0), p - posed, t.again.exchange(0), t.taken.exchange(0), t.slipped.exchange(0), double(t.radius.load()),
+        t.passes.exchange(0), p - posed, t.again.exchange(0), t.taken.exchange(0), t.slipped.exchange(0), t.shifts.exchange(0), double(t.radius.load()),
         double(t.before.load()), double(t.shorts.exchange(0)), double(t.twist.exchange(0) / kDeg), t.cost.load(),
         last ? "; not posed: " : "", kOdd[last]);
     saidAt = over ? 0 : now, calls = c, posed = p;

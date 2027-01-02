@@ -135,6 +135,14 @@ vh.on_unload(function()
   pcall(keys.free)
 end)
 
+-- The gear he is in with manual gears on, 0 in neutral (nil: it shifts by itself). For the hand on the lever in
+-- steering.lua
+function C.gearNow()
+  local G = PARTS[2].mod
+  if not G or not G.S.on or G.S.skip then return nil end
+  return G.S.neutral and 0 or G.S.gear
+end
+
 -- What the mod is doing, for other mods and the offline tests: a copy, so nothing can change it from outside.
 vh.exports.state = function()
   local G, W = PARTS[2].mod, PARTS[1].mod

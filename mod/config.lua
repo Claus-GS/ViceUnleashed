@@ -504,18 +504,30 @@ return {
     -- steady = 8,            -- in a slide it stands still while the stick trembles by less than this, degrees
     -- Where the hands go. Degrees are from the wheel's own side of a hand, its 9 or 3 o'clock
     -- hands_at = 42,         -- where they are on a straight, degrees from the top. 42: about 10 and 2 o'clock
-    -- reach_over = 205,      -- this far a hand goes along with the wheel, up and over to the other side (90: the top)
-    -- reach_under = 20,      -- and down, with a long way still to turn,
-    -- reach_low = 75,        -- or this far down at the most
-    -- take_over = 180,       -- how far across it may take the wheel again after that,
-    -- take_under = 45,       -- or how far down at its own side
+    -- reach_over = 170,      -- this far a hand goes along with the wheel, up and over to the other side (90: the top),
+    -- reach_across = 195,    -- or this far if that is where the turn ends
+    -- reach_under = 10,      -- and this far down at its own side,
+    -- reach_low = 20,        -- or this far if that is where the turn ends
+    -- take_over = 170,       -- how far across it may take the wheel again after that,
+    -- take_under = -5,       -- or how far down at its own side (less than 0: above the middle),
+    -- take_behind = 45,      -- and how far behind the other hand, over whose arm it reaches
     -- hand_time = 0.42,      -- seconds a hand takes to get there, at the most
-    -- hand_quick = 0.28,     -- and with the wheel spinning
-    -- hand_lift = 0.06,      -- metres it comes off the wheel on the way
+    -- hand_quick = 0.26,     -- and with the wheel spinning
+    -- hand_lift = 0.05,      -- metres it comes off the wheel on the way
     -- settle = 0.35,         -- seconds the wheel is nearly still before the hands go back to where they rest
-    -- guide_hand = 0.75,     -- in a slide the spinning wheel runs through the hands. 0: they stay on it
-    -- loose_hands = 0,       -- 1: the wheel runs back through both hands. 0: they take it back
     -- both_hands = 1,        -- 1: under way a hand that lies about comes to the wheel. 0: only for a big turn, a slide
+    -- The gear lever, with manual gears. The game doesn't say where a car has its lever, so this is where the Elegy has
+    -- it: if the hand misses it in another car, change these
+    -- shift_hand = 1,        -- 0: the hands stay on the wheel when he shifts
+    -- lever_ahead = 0.035,   -- metres from the wheel's middle to the knob: ahead (less than 0: nearer to him),
+    -- lever_down = 0.095,    -- and down (less than 0: up)
+    -- lever_aside = 0,       -- and to the side, from him. 0: the knob is in the middle of the car
+    -- lever_half = 0.023,    -- half of how thick the knob is
+    -- lever_throw = 0.02,    -- how far it goes into a gear
+    -- lever_fetch = 0.20,    -- seconds: the hand on its way there,
+    -- lever_push = 0.12,     -- moving the lever,
+    -- lever_stay = 0.14,     -- staying on it in case the next shift comes at once,
+    -- lever_leave = 0.32,    -- and on its way back to the wheel
     -- How a hand holds it
     -- rim_radius = 0,        -- metres from the wheel's middle to its rim. 0: as the game's own hands show
     -- rim_half = 0.013,      -- half of how thick the rim is, metres

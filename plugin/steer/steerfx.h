@@ -5,8 +5,9 @@
 // Rim       the angle the wheel is turned to. The game turns it 135 degrees each way in a car; a real one goes 450. So
 //           the game's own angle is stretched, and the wheel turns as fast as a driver would turn it there: unhurried on
 //           a road, quick to park, very quick to catch a slide, and by itself back to the middle.
-// Hands     who holds the rim where. A hand that holds it goes round with it. One that gets to the end of its reach lets
-//           go and takes the rim again further round, over the other arm, the other hand holding meanwhile.
+// Hands     who holds the rim where. He turns the wheel hand over hand: a hand that holds it goes round with it, in sight
+//           of him, and before it gets to the end of its reach the other one is back on the rim to pull on. And when he
+//           shifts, the one on the lever's side goes down to it, moves it, and comes back.
 // Arm       the driver's arms, so that his hands are there: the fingers round the rim, the hand in line with the forearm,
 //           shoulder and elbow bent, the forearm's twist shared out.
 //
@@ -88,10 +89,10 @@ inline float smooth(float x) { return x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 *
 // How the numbers were come by: people turn a wheel at up to 400 degrees a second in normal driving, 400 to 700 when they
 // are quick about it and 700 to 1200 to catch a car (Blundell and Harty; NHTSA measured 1187 for half a second and 831
 // for a whole one). One movement of the wheel takes 0.4 to 0.6 s however big it is, faster in the middle than at its
-// ends (Markkula and others). In a slide and out of a corner the wheel is let run through the hands.
+// ends (Markkula and others).
 // A drifter filmed in his car (20 s of it, measured frame by frame): half of the time the wheel all but stands still, nine
-// tenths of it goes slower than 270 degrees a second, and it is thrown across at 400 to 600. The hand on the lever's side
-// lies open at its place and the wheel runs through it. The other one throws it, lets go and waits for it.
+// tenths of it goes slower than 270 degrees a second, and it is thrown across at 400 to 600. Real hands let it run through
+// them then; on a screen that looks as if the wheel turned by itself, so here they turn it all the way, hand over hand.
 struct Tune {
     float lock = 450 * kDeg;    // the wheel, each way: half of 900
     float calm = 300 * kDeg;    // how fast he turns it, a second: a little further,
@@ -102,21 +103,30 @@ struct Tune {
     float grip = 1;             // 1: no more lock than the tyres have a use for at that speed. 0: always all of it
     float life = 1.2f * kDeg;   // the small corrections on a straight
     // The hands, as a driver's filmed from his own eyes: on a straight at a quarter to eleven and a quarter past one. One goes
-    // with the rim right across to the other side, the other lets go low at its own side and takes the rim again where the
-    // end of the turn will have it back at its place.
-    float over = 205 * kDeg;    // a hand goes this far up and over from the wheel's side (9 and 3 o'clock),
-    float under = 20 * kDeg;    // and this far down if there is a long way to go yet,
-    float low = 75 * kDeg;      // and this far at the most
-    float takeOver = 180 * kDeg;  // letting go it takes the rim again at the furthest here: reaching across,
-    float takeUnder = 45 * kDeg;  // or here at its own side, this far down
+    // with the rim right across to the other side, the other lets go at its own side and takes the rim again where the end of
+    // the turn will have it back at its place.
+    float over = 170 * kDeg;    // a hand goes this far up and over from the wheel's side (9 and 3 o'clock),
+    float across = 195 * kDeg;  // or this far if that is where the turn ends,
+    float under = 10 * kDeg;    // and this far down at its own side,
+    float low = 20 * kDeg;      // or this far if that is where the turn ends
+    float takeOver = 170 * kDeg;  // letting go it takes the rim again at the furthest here: reaching across,
+    float takeUnder = -5 * kDeg;  // or here at its own side, this far down
+    float behind = 45 * kDeg;   // and this far behind the other hand, over whose arm it reaches
     float move = 0.42f;         // how long that takes at the most, s
-    float quick = 0.28f;        // and at the least, with the wheel spinning
-    float lift = 0.06f;         // the hand comes off the rim by this much on the way, m
+    float quick = 0.26f;        // and at the least, with the wheel spinning
+    float lift = 0.05f;         // the hand comes off the rim by this much on the way, m
     float settle = 0.35f;       // the wheel (nearly) still for this long: a hand far from its place goes back to it, s
     float rest = 42 * kDeg;     // where the hands are on a straight, this far to each side of the top
-    float loose = 0;            // 1: the wheel runs through both hands on its way back. 0: they take it back
-    float guide = 0.75f;        // in a slide the spinning rim runs through the hands at their places. 0: they stay on it
-    float steady = 8 * kDeg;    // and the wheel stands still for less than this
+    float steady = 8 * kDeg;    // in a slide the wheel stands still for less than this
+    // The gear lever. Where its knob is from the wheel's middle, m: measured in the Elegy, in a picture from the driver's eyes
+    float leverAhead = 0.035f, leverDown = 0.095f;
+    float leverAside = 0;       // to the middle of the car. 0: as far as that is from the driver
+    float knob = 0.023f;        // half of how thick it is, m
+    float throws = 0.02f;       // how far it goes from the middle, ahead and back, m
+    float fetch = 0.20f;        // how long the hand takes to get there, to move it, s
+    float push = 0.12f;
+    float stay = 0.14f;         // how long it stays on it after that: the next shift may come at once
+    float leave = 0.32f;        // and how long it takes to get back to the rim
     // How a hand holds it
     float radius = 0;           // from the wheel's middle to the middle of its rim, m. 0: as the game's own hands show
     float tube = 0.013f;        // half of how thick the rim is, m
@@ -130,7 +140,8 @@ struct Tune {
     // The same for a body that is drawn at SIZE: a skeleton's metres are that much longer
     Tune of(float size) const {
         Tune t = *this;
-        for (float* m : {&t.lift, &t.radius, &t.tube, &t.up, &t.right, &t.out, &t.closer, &t.forward, &t.off})
+        for (float* m : {&t.lift, &t.radius, &t.tube, &t.up, &t.right, &t.out, &t.closer, &t.forward, &t.off, &t.leverAhead,
+                         &t.leverDown, &t.leverAside, &t.knob, &t.throws})
             *m /= size;
         return t;
     }
@@ -152,7 +163,6 @@ struct Rim {
     float most = 135 * kDeg;  // the furthest the game turns this car's own wheel
     float at = 0, speed = 0;
     float left = 0;           // how far it has still to go
-    float runs = 0;           // 0 .. 1: it runs through his hands
     float room = 1;           // how much of the lock there is a use for
     float clock = 0;
     float slid = 0;           // 0 .. 1: the car slides, or did a moment ago (from one side to the other it goes straight)
@@ -203,10 +213,6 @@ struct Rim {
             go(at, speed, want, h, fast, push, eager), more -= h;
         }
         left = want - at;
-        const float rate = std::fabs(speed);
-        const bool free_ = on && v > 3 && ((home && std::fabs(at) > 130 * kDeg && rate > 240 * kDeg) || (slide > 0.4f && rate > 300 * kDeg));
-        const bool stays = on && ((home && rate > 90 * kDeg) || (slide > 0.4f && rate > 150 * kDeg));  // (begun it goes on a little longer)
-        runs = std::clamp(runs + (free_ ? dt / 0.16f : stays ? 0.f : -dt / 0.22f), 0.f, 1.f);
         return at;
     }
     bool rests(float game) const { return fresh || std::fabs(at - game) < 0.02f; }
@@ -234,16 +240,38 @@ struct Bound {
 
 // ---- the hands ------------------------------------------------------------------------------------------------------
 
+// The gear lever: a shift takes it from one gear's place in the gate to the other's, through the middle
+struct Lever {
+    int gear = 0, next = 0, then = 0;  // where it is, where it goes, and where to after that
+    float gone = 1;                    // 0 .. 1 of the way
+    // A gear's place, x to his right and y ahead: 1 3 5 in front, 2 4 6 behind, reverse behind beyond them
+    static Vec gate(int gear) {
+        if (gear == 0) return {};
+        if (gear < 0) return {2, -1, 0};
+        return {float(std::min((gear - 1) / 2, 3) - 1), gear % 2 ? 1.f : -1.f, 0};
+    }
+    Vec at() const {
+        const Vec a = gate(gear), b = gate(next);
+        const float u = smooth(gone);
+        if (std::fabs(a.x - b.x) < 0.1f) return mix(a, b, u);
+        // (out of the one, across, into the other)
+        return {a.x + (b.x - a.x) * smooth((u - 0.2f) / 0.6f), a.y * (1 - smooth(u / 0.45f)) + b.y * smooth((u - 0.55f) / 0.45f), 0};
+    }
+};
+
 // Hand 0 is the left one, 1 the right one. INWARD is how far a hand is from the wheel's side, its 9 or 3 o'clock, towards
 // the top and over: 90 degrees at the top, 180 at the other side.
 struct Hand {
+    enum Leg : uint8_t { RIM, THERE, LEVER, BACK };  // at the wheel; on its way to the gear lever, on it, on its way back
+    Leg leg = RIM;
     float home = 0;         // where it rests, round from the top
     float at = 0;           // where it is
     bool moves = false;     // off the rim, on its way from one place on it to another. Both go round with the rim
     float from = 0, to = 0, gone = 0, takes = 1;
-    float wide = 1, rides = 1;  // 0 a step along the rim .. 1 right across; and how much the place it is bound for goes round with the rim
+    float aims = 0;         // where the place it is bound for will be by then, or a little before it: it comes to the rim going along with it
+    float wide = 1;         // 0 a step along the rim .. 1 right across
     float rise = 1;         // how high it goes on the way: over the other arm, or under it
-    bool waits = false;     // the rim runs through it until it turns more slowly
+    bool above = true;      // and along the rim, as the arm that reaches over does, or straight across
     float shut = 1;         // 0 the hand is open .. 1 its fingers are round the rim
     float way() const { return moves ? std::clamp(gone / takes, 0.f, 1.f) : 0.f; }
     float lifted() const { return moves ? std::sin(kPi * way()) * (0.12f + 0.88f * wide) * rise : 0.f; }  // 0 on the rim .. 1 furthest off it
@@ -251,12 +279,13 @@ struct Hand {
 
 struct Hands {
     Hand hand[2];
+    Lever lever;
     float rim = 0, still = 0;
     int upper = 1;            // the one that reached over the other arm last
     float raise[2] = {0, 0};  // 0 .. 1.5: that arm reaches over to the other side, its elbow up
-    float open[2] = {0, 0};   // 0 .. 1: the rim runs through that hand
+    float stays = 0;          // how long a hand has been on the lever with nothing to do
     bool fresh = true;
-    uint32_t taken = 0, slipped = 0;  // for the log: times one took the rim again; frames the rim ran through one
+    uint32_t taken = 0, slipped = 0, shifts = 0;  // for the log: times one took the rim again; frames the rim slipped through one; shifts
 
     static float side(int k) { return k == 0 ? 1.f : -1.f; }
     static float base(int k) { return k == 0 ? -90 * kDeg : 90 * kDeg; }
@@ -265,121 +294,133 @@ struct Hands {
     // Where it is, or is on its way
     float where(int k) const {
         const Hand& h = hand[k];
-        return h.moves ? h.from + (h.to - h.from) * smooth(h.way()) : h.at;
+        return h.moves ? h.from + (h.aims - h.from) * smooth(h.way()) : h.at;
     }
 
     void rest(float left, float right) {
         for (int k = 0; k < 2; k++) {
             const float was = hand[k].home;
             hand[k].home = k ? right : left;
+            if (hand[k].leg != Hand::RIM) continue;
             if (fresh) hand[k].at = hand[k].home, hand[k].moves = false;
             else if (!hand[k].moves && std::fabs(hand[k].at - was) < 0.02f) hand[k].at = hand[k].home;
         }
     }
     void reset() { *this = Hands(); }
 
-    // ON: which hands hold the wheel (the other is at the gears, at the window, on the phone). BOUND, RUNS, SLID: the rim's
-    void step(float now, float dt, const Tune& t, const bool on[2], const Bound& bound = {}, float runs = 0, float slid = 0) {
+    // He shifts: hand K goes to the lever, or moves it on if it is there
+    void shift(int k, int gear, int next, const Tune& t) {
+        Hand& h = hand[k];
+        shifts++;
+        lever.then = next;
+        if (h.leg == Hand::THERE) return void(lever.next = next);
+        if (h.leg == Hand::LEVER) return;
+        lever.gear = gear, lever.next = next, lever.gone = 0, stays = 0;
+        const float was = where(k);
+        if (inward(k, was) + inward(1 - k, where(1 - k)) < kCrossed) upper = k;
+        h.leg = Hand::THERE, h.moves = true, h.from = was, h.at = h.to = h.aims = outAt(k, kLever), h.gone = 0;
+        h.takes = std::max(t.fetch, 0.02f), h.wide = h.rise = 1, h.above = false;
+    }
+
+    // ON: which hands hold the wheel (the other is at the window, on the phone). BOUND: where the rim is going
+    void step(float now, float dt, const Tune& t, const bool on[2], const Bound& bound = {}) {
         dt = std::clamp(dt, 0.f, 0.1f);
         if (fresh) fresh = false, rim = now;
         const float by = now - rim, speed = dt > 0 ? by / dt : 0, rate = std::fabs(speed);
         rim = now;
         still = rate < 45 * kDeg ? still + dt : 0;
-        const bool alone = on[0] != on[1], slides = slid > 0.4f;
-        const float low = t.low + (alone ? 15 * kDeg : 0);
-        for (int k = 0; k < 2; k++) {
-            Hand& h = hand[k];
-            // In a slide the wheel is thrown and spins by itself. Both hands stay on their own sides: each goes with the rim
-            // while that is slow, and lets it run through when it spins or the hand is at the end of its reach there
-            const float in = inward(k, h.at) - inward(k, h.home), spins = (k ? 240 : 320) * kDeg;
-            const bool ends = speed * side(k) > 0 ? in > 40 * kDeg : in < -75 * kDeg;
-            if (!slides || !on[k]) h.waits = false;
-            else if (!h.moves && (rate > spins || (ends && rate > 30 * kDeg))) h.waits = true;
-            else if (rate < 0.5f * spins && !ends) h.waits = false;
-            open[k] += (std::max(runs * t.loose, h.waits ? t.guide : 0.f) - open[k]) * (1 - std::exp(-dt / 0.05f));
-        }
-        const float over = t.over + (alone ? 15 * kDeg : 0);
+        const auto there = [&](int k) { return on[k] && (hand[k].leg == Hand::RIM || hand[k].leg == Hand::BACK); };
+        const bool at[2] = {there(0), there(1)};  // (at the wheel, that is)
+        // (one hand alone goes along much further: there is none to hold the wheel while it lets go)
+        const bool alone = at[0] != at[1];
+        const float over = t.over + (alone ? 25 * kDeg : 0), across = std::max(t.across, t.over) + (alone ? 25 * kDeg : 0);
+        const float under = t.under + (alone ? 50 * kDeg : 0), low = t.low + (alone ? 50 * kDeg : 0);
         for (int k = 0; k < 2; k++) {
             Hand& h = hand[k];
             if (!on[k]) {  // (it comes back to where it rests)
-                h.moves = false, h.at = h.home, h.shut = 1;
+                h.leg = Hand::RIM, h.moves = false, h.at = h.home, h.shut = 1;
                 continue;
             }
-            if (h.moves) {
-                h.from += by, h.to += by * h.rides, h.gone += dt;
+            if (h.leg == Hand::LEVER) {
+                shiftOn(k, dt, t);
+            } else if (h.leg == Hand::THERE) {
+                h.from += by * std::max(0.f, 1 - h.way() / 0.45f), h.gone += dt;
+                if (h.gone >= h.takes) h.leg = Hand::LEVER, h.moves = false, h.at = h.to;
+            } else if (h.moves) {
+                // (it goes along with the rim a little as it lets go, and again as it takes it)
+                if (h.leg == Hand::RIM) h.from += by * std::max(0.f, 1 - h.way() / 0.45f);
+                h.to += by, h.gone += dt;
                 // (the rim goes on further than he thought, or not as far: he takes it where he can reach it)
-                const float in = inward(k, h.to + bound.after(h.takes - h.gone) * h.rides), can = std::clamp(in, -low, t.takeOver);
+                const float in = inward(k, h.to + bound.after(h.takes - h.gone)), can = std::clamp(in, -t.low, t.takeOver);
                 if (in != can) h.to += (can - in) * side(k) * (1 - std::exp(-dt / 0.05f));
-                if (h.gone >= h.takes) h.moves = false, h.at = h.to, taken++;
+                aim(h, bound, dt);
+                if (h.gone >= h.takes) h.leg = Hand::RIM, h.moves = false, h.at = h.to, taken++;
             } else {
-                // The rim runs through an open hand, which is back at its place meanwhile
-                // (and at the end of his reach it begins to slip through a closed one, and doesn't stop that one dead)
-                const float in = inward(k, h.at), past = by * side(k) > 0 ? in - over : -in - low;
-                h.at += by * (1 - open[k]) * (1 - smooth(past / (20 * kDeg)));
+                // (at the end of his reach the rim begins to slip through the hand, and doesn't stop it dead)
+                const float in = inward(k, h.at), past = by * side(k) > 0 ? in - across : -in - low;
+                h.at += by * (1 - smooth(past / (20 * kDeg)));
                 if (past > 0 && by != 0) slipped++;
-                if (open[k] > 0) {
-                    const float go = (h.home - h.at) * (1 - std::exp(-dt / 0.2f)) * open[k];
-                    h.at += std::clamp(go, -600 * kDeg * dt, 600 * kDeg * dt);
-                }
             }
             // (on its way a hand is half open, as a hand is that does nothing; for a step along the rim it hardly opens)
-            const float want = h.moves ? (h.way() < 0.72f ? 0.85f - 0.5f * h.wide : 0.85f) : 1 - 0.15f * open[k];
+            const float want = h.moves ? (h.way() < 0.72f ? 0.85f - 0.5f * h.wide : 0.85f) : 1;
             h.shut += (want - h.shut) * (1 - std::exp(-dt / 0.05f));
         }
-        // One hand at a time, the one that is furthest past its reach first. The quicker it goes the sooner he sees it coming
+        // He turns it hand over hand, and one hand at a time lets go. The quicker it goes the sooner he sees it coming
         const float pace = std::max(rate, std::fabs(bound.after(0.3f)) / 0.3f);
         const float takes = std::clamp(90 * kDeg / std::max(pace, 1e-3f), t.quick, t.move);
-        const float there = bound.after(takes), soon = bound.after(0.05f), margin = bound.after(takes + 0.04f);
-        const float rest = bound.left - there;  // what is left to turn once it has the rim again
+        const float way = speed < 0 ? -1.f : 1.f;
+        const float then = bound.after(takes), soon = bound.after(0.05f) * way, margin = bound.after(takes + 0.04f) * way;
+        // How much further each can go with the rim, over to the other side or down at its own; and a little further if that is
+        // where the turn ends
+        const float togo = bound.left * way;
+        float room[2], most[2];
+        for (int k = 0; k < 2; k++) {
+            const float in = inward(k, hand[k].at);
+            const bool up = way * side(k) > 0;
+            most[k] = up ? across - in : in + low;
+            room[k] = togo <= most[k] ? most[k] : up ? over - in : in + under;
+        }
         int go = -1;
         float worst = 0, to = 0;
         for (int k = 0; k < 2; k++) {
             const int o = 1 - k;
-            if (!on[k] || hand[k].moves || (on[o] && hand[o].moves)) continue;
-            const float in = inward(k, hand[k].at), goes = speed * side(k), next = in + soon * side(k);
-            float past = 0, at = hand[k].home;
-            if (slides) {  // (only one that is on the other side of the wheel, or low down, comes back to its place)
-                past = std::max(in - 120 * kDeg, -in - 50 * kDeg);
-            } else {
-                if (goes > 0) past = next - over;
-                if (goes < 0) {
-                    // Down at its own side: with little left to turn it goes along, or else he lets go in good time
-                    past = std::max(-next - low, in + bound.left * side(k) < -low ? -next - t.under : 0.f);
-                    // And the other one is nearly as far over as it goes: this one has to be there to take the rim from it, unless
-                    // where it is it can go on until that one is back
-                    const float until = over - inward(o, hand[o].at), goesOn = margin * side(o);
-                    if (on[o] && in < 100 * kDeg && in - std::max(0.f, until) - goesOn < -low) past = std::max(past, goesOn - until);
-                }
-                // He takes it where the end of the turn will have his hand back at its place: reaching across for a long pull,
-                // over the other arm, which is further across by then
-                float in_ = std::clamp(inward(k, hand[k].home - rest), -t.takeUnder, t.takeOver);
-                if (on[o] && in_ > 90 * kDeg) in_ = std::clamp(std::min(over, inward(o, hand[o].at + there)) - 45 * kDeg, 90 * kDeg, in_);
-                at = outAt(k, in_);
-            }
+            if (!at[k] || hand[k].moves || (at[o] && hand[o].moves) || rate < 10 * kDeg) continue;
+            // It is at the end of its reach; or the other one will be before this one could be back, and has further to go yet
+            float past = soon - room[k];
+            if (at[o] && togo > most[o] && room[k] < room[o]) past = std::max(past, margin - most[o]);
             if (!(past > 0) || (go >= 0 && past <= worst)) continue;
-            at = clear(k, at, there, on[o]);
-            if (std::fabs(at - hand[k].at - (slides ? 0 : there)) >= kWorth) go = k, worst = past, to = at;  // (not to the very place it is at)
+            const float place = landing(k, then, bound.left - then, t, over, at[o]);
+            if (std::fabs(place - hand[k].at - then) >= kWorth) go = k, worst = past, to = place;  // (not to the very place it is at)
         }
         if (go >= 0) {
-            send(go, to, takes, there, slides ? 0.f : 1.f);
+            send(go, to, takes, then);
         } else if (still > t.settle) {
             // The one that is further from its place first, or it would be in the other's way
             const bool straight = std::fabs(now) < 15 * kDeg;
-            const auto away = [&](int k) { return on[k] ? std::fabs(hand[k].at - hand[k].home) : 0.f; };
+            const auto away = [&](int k) { return at[k] ? std::fabs(hand[k].at - hand[k].home) : 0.f; };
             const int k = away(1) > away(0) ? 1 : 0;
             if (away(k) >= (straight ? 14 : 72) * kDeg && (straight || away(k) > 150 * kDeg || still > 2 * t.settle) && !hand[k].moves &&
-                !(on[1 - k] && hand[1 - k].moves)) {
-                to = clear(k, hand[k].home, 0, on[1 - k]);
-                if (std::fabs(to - hand[k].at) >= 10 * kDeg) send(k, to, t.move * 1.15f, 0, 1);
+                !(at[1 - k] && hand[1 - k].moves)) {
+                to = clear(k, hand[k].home, 0, at[1 - k]);
+                if (std::fabs(to - hand[k].at) >= 10 * kDeg) send(k, to, t.move * 1.15f, 0);
             }
         }
-        // Two hands aren't in one place: the one that the rim runs through gives way, or the one that is further over
-        if (on[0] && on[1] && !hand[0].moves && !hand[1].moves) {
+        // The lever is where it is to be: back to the wheel, to where the rest of the turn will have that hand at its place
+        for (int k = 0; k < 2; k++) {
+            Hand& h = hand[k];
+            if (h.leg != Hand::LEVER || stays < t.stay || (at[1 - k] && hand[1 - k].moves && stays < t.stay + 0.25f)) continue;
+            const float after = bound.after(t.leave);
+            const float place = landing(k, after, bound.left - after, t, over, at[1 - k]);
+            h.at = outAt(k, kLever);
+            send(k, place, t.leave, after);
+            h.leg = Hand::BACK, h.from = h.at, h.wide = h.rise = 1, h.above = false;
+        }
+        // Two hands aren't in one place: the one that is further over gives way
+        if (at[0] && at[1] && !hand[0].moves && !hand[1].moves) {
             const float d = std::remainder(hand[1].at - hand[0].at, 2 * kPi), gap = kApart - std::fabs(d);
             if (gap > 0) {
                 const float go_ = std::min(gap, 400 * kDeg * dt + 1e-4f) * (d < 0 ? -1.f : 1.f);
-                const int k = std::fabs(open[0] - open[1]) > 0.3f ? (open[1] > open[0] ? 1 : 0)
-                              : inward(0, hand[0].at) > inward(1, hand[1].at) ? 0 : 1;
+                const int k = inward(0, hand[0].at) > inward(1, hand[1].at) ? 0 : 1;
                 hand[k].at += k ? go_ : -go_;
             }
         }
@@ -397,23 +438,49 @@ struct Hands {
 private:
     static constexpr float kApart = 48 * kDeg;  // a hand is 9 cm wide, and that is 15 cm of the rim
     static constexpr float kWorth = 35 * kDeg;
+    static constexpr float kCrossed = 175 * kDeg;  // (hands at one place are 180 from their two sides)
+    static constexpr float kLever = -50 * kDeg;    // as far as the elbows go a hand on the lever is down there
+
+    // It comes to where the rim will be, and for the last part it goes along with it
+    static void aim(Hand& h, const Bound& bound, float dt) {
+        const float more = std::max(h.takes - h.gone, 0.f), goes = bound.after(more), last = 0.4f * h.takes, r = std::min(more, last);
+        const float want = h.to + goes - (more > 1e-3f ? goes / more : 0.f) * (r - r * r / (2 * last));
+        h.aims += (want - h.aims) * (1 - std::exp(-dt / (0.001f + 0.05f * more / h.takes)));
+    }
+    // Where round the wheel hand K takes the rim, which goes on by BY until then and by REST after it: where the end of the turn
+    // will have the hand back at its place. For a long pull it reaches across, over the other arm, which is further across by then
+    float landing(int k, float by, float rest, const Tune& t, float over, bool other) const {
+        float in = std::clamp(inward(k, hand[k].home - rest), -t.takeUnder, t.takeOver);
+        if (other && in > 90 * kDeg)
+            in = std::clamp(std::min(over, inward(1 - k, hand[1 - k].at + by)) - t.behind, 90 * kDeg, in);
+        return clear(k, outAt(k, in), by, other);
+    }
     // TO, or beside where the other one will be once the rim has gone on by BY
     float clear(int k, float to, float by, bool other) const {
         if (!other) return to;
-        const int o = 1 - k;
-        const float d = std::remainder(to - hand[o].at - by * (1 - open[o]), 2 * kPi);
+        const float d = std::remainder(to - hand[1 - k].at - by, 2 * kPi);
         return std::fabs(d) < kApart ? to + (k ? kApart : -kApart) - d : to;
     }
     // To: where round the wheel it is to take the rim, which goes on by BY until then
-    void send(int k, float to, float takes, float by, float rides) {
+    void send(int k, float to, float takes, float by) {
         Hand& h = hand[k];
-        h.moves = true, h.from = h.at, h.rides = rides, h.to = to - by * rides, h.gone = 0, h.takes = std::max(takes, 0.02f);
+        h.moves = true, h.from = h.at, h.to = to - by, h.aims = to, h.gone = 0, h.takes = std::max(takes, 0.02f);
         h.wide = smooth((std::fabs(to - h.at - by) - 10 * kDeg) / (70 * kDeg));
-        // (reaching across it goes over the other arm, and under it when it comes back from there)
-        const float was = inward(k, h.at), is = inward(k, to), other = inward(1 - k, hand[1 - k].at);
-        if (is > was + 20 * kDeg) upper = k;
-        else if (was > 90 * kDeg) upper = 1 - k;
-        h.rise = other > 90 * kDeg && (was > 90 * kDeg || is > 60 * kDeg) ? (upper == k ? 1.6f : 0.6f) : 1;
+        // (the one that lets go passes above the other. Arms that are crossed come apart again as they came together)
+        if (inward(k, h.at) + inward(1 - k, where(1 - k)) < kCrossed) upper = k;
+        h.above = upper == k, h.rise = h.above ? 1 : 0.6f;
+    }
+    // Hand K has the lever: it goes to where it is to be, and if he has shifted again meanwhile to the next
+    void shiftOn(int k, float dt, const Tune& t) {
+        if (lever.gone < 1) {
+            const bool straight = std::fabs(Lever::gate(lever.gear).x - Lever::gate(lever.next).x) < 0.1f;
+            lever.gone += dt / std::max(t.push * (straight ? 1 : 1.35f), 0.02f), stays = 0;
+        } else if (lever.then != lever.next) {
+            lever.gear = lever.next, lever.next = lever.then, lever.gone = 0;
+        } else {
+            lever.gear = lever.next, stays += dt;
+        }
+        hand[k].at = outAt(k, kLever);
     }
 };
 
@@ -451,6 +518,7 @@ struct Ring {
     Wheel w;
     float radius = 0.185f;  // from the wheel's middle to the middle of the rim
     float before = 0;       // and how far that is from the wheel's bone towards the driver
+    Vec knob{0.39f, 0.25f, 0.23f};  // and the gear lever's knob
     Vec out(float at) const { return w.up() * std::cos(at) + w.right() * std::sin(at); }
     Vec along(float at) const { return w.right() * std::cos(at) - w.up() * std::sin(at); }  // clockwise
     Vec point(float at) const { return w.middle + w.axis * before + out(at) * radius; }
@@ -696,6 +764,12 @@ struct Arm {
     float ahead(const Tune& t) const { return knuckles - 0.012f * big + t.forward; }
     float deep(const Tune& t) const { return t.tube + 0.0115f * big + t.off; }
     Vec through(const Tune& t) const { return along * ahead(t) + thumb * mid + palm * deep(t); }
+    // (the gear lever's knob is thicker, and lies in the palm)
+    Tune forKnob(const Tune& t) const {
+        Tune k = t;
+        k.tube = t.knob, k.forward = -0.016f * big, k.off = 0;
+        return k;
+    }
     void fist(const Tune& t, float shut, float slant, Fist& out) const {
         const float gap[3] = {t.tube + 0.0085f * big, t.tube + 0.0075f * big, t.tube + 0.0055f * big};
         static const float kMost[3] = {86 * kDeg, 112 * kDeg, 70 * kDeg}, kLoose[3] = {16 * kDeg, 30 * kDeg, 18 * kDeg};
@@ -789,6 +863,8 @@ struct Arm {
         float slant = 0;
         float twist = 0;  // the forearm's, and the wrist's bend after that
         Quat bend;
+        float tube = 0, forward = 0, off = 0;  // what it is closed round, and how that lies in it (as in Tune)
+        void round(const Tune& t) { tube = t.tube, forward = t.forward, off = t.off; }
     };
     Hold holds(const Ring& ring, float at, Vec sh, float l1, float l2, float swivel, const Tune& t) const {
         const Vec rim = ring.along(at) * (k ? -1.f : 1.f), outward = ring.out(at), axis = ring.w.axis, middle = ring.point(at);
@@ -807,11 +883,40 @@ struct Arm {
             wrist = middle - turn(h.hand.q, in);
         }
         h.hand.t = wrist;
-        Vec pole;
-        const Lie f(k, unit(wrist - elbowOf(k, sh, wrist, l1, l2, swivel, &pole)), hingeOf(pole, unit(wrist - sh, {0, 1, 0})));
         // (the further over the more it is twisted, and a higher elbow takes that off again)
-        const float about_ = 10 * kDeg + 0.9f * Hands::inward(k, at) - swivel;
+        wring(h, sh, l1, l2, swivel, 10 * kDeg + 0.9f * Hands::inward(k, at) - swivel);
+        h.round(t);
+        return h;
+    }
+    // What of H is the forearm's twist, about so much, and what the wrist's bend
+    void wring(Hold& h, Vec sh, float l1, float l2, float swivel, float about_) const {
+        Vec pole;
+        const Lie f(k, unit(h.hand.t - elbowOf(k, sh, h.hand.t, l1, l2, swivel, &pole)), hingeOf(pole, unit(h.hand.t - sh, {0, 1, 0})));
         h.twist = twistOf(h.hand.q, f, about_), h.bend = conj(straight(f, h.twist)) * h.hand.q;
+    }
+    // The hand on the gear lever: its palm on the knob, the thumb's side a little higher, the wrist bent back as far as
+    // makes it half as steep as the forearm
+    Hold grabs(Vec knob, Vec sh, float l1, float l2, float swivel, const Tune& t) const {
+        const Tune tk = forKnob(t);
+        const Vec in = through(tk);
+        Hold h;
+        Vec wrist = knob + Vec{0, -0.08f, 0.05f} * big;
+        for (int i = 0; i < 5; i++) {
+            const Vec arm = unit(wrist - elbowOf(k, sh, wrist, l1, l2, swivel));
+            const Vec l = unit(arm + unit(Vec{arm.x, arm.y, 0}, {0, 1, 0}));
+            h.hand.q = frames(along, thumb, l, unit(beside(Vec{k ? -0.94f : 0.94f, 0, 0.34f}, l)));
+            wrist = knob - turn(h.hand.q, in);
+        }
+        h.hand.t = wrist;
+        wring(h, sh, l1, l2, swivel, 65 * kDeg);
+        h.round(tk);
+        return h;
+    }
+    // H, gone round with the wheel by so much
+    Hold rolled(const Ring& ring, Hold h, float by, Vec sh, float l1, float l2, float swivel) const {
+        const Quat q = ring.w.spun(by);
+        h.hand = {q * h.hand.q, ring.w.middle + turn(q, h.hand.t - ring.w.middle)};
+        wring(h, sh, l1, l2, swivel, h.twist);
         return h;
     }
 
@@ -834,47 +939,153 @@ struct Arm {
         based = true;
     }
 
-    // Puts the arm so that its hand holds the rim as H says, SHARE of the way from where the game has it (1: all).
-    // COLLAR: the collarbone as the game has it. HIS: the game's own hand. False: not done.
-    bool pose(const Bones& s, const Ring& ring, const Hand& h, float loose, float raised, const Tune& t, float share, Place collarbone, Place his) {
-        if (!ok || !based || !handy || share <= 0 || !finite(collarbone.t) || !finite(his.t)) return false;
+    // What an arm is to do in this picture: where its shoulder, its hand and its elbow are to be
+    struct Plan {
+        Place collar;    // the collarbone, which comes along for a long reach
+        Vec shoulder;
+        float l1 = 0, l2 = 0, swivel = 0;
+        Hold to;
+        float off = 0;   // 0 the hand holds the rim .. 1 it is well on its way, and can go round something
+        float shut = 1, share = 0;
+        float at = 0;         // where round the wheel that is
+        bool leaves = false;  // on its way to the gear lever
+        bool ok = false;
+    };
+    Hold had;  // how it was the last time it wasn't on its way to the lever, and where round the wheel: from there it sets off
+    float hadAt = 0;
+    Vec pushed;  // out of the other arm's way, the hand and the elbow
+    float swung = 0;
+    static Place* room() {
         static Place now[kArmBones];  // (one thread at a time comes here: the caller sees to it)
-        const auto lay = [&](Place c) { for (int i = 0; i < n; i++) now[i] = (up[i] < 0 ? c : now[up[i]]) * base[i]; };
+        return now;
+    }
+    void lay(Place c) const {
+        Place* now = room();
+        for (int i = 0; i < n; i++) now[i] = (up[i] < 0 ? c : now[up[i]]) * base[i];
+    }
+    // H: where its hand holds the rim. SHARE of the way from where the game has it (1: all). COLLAR: the collarbone as the game
+    // has it. HIS: the game's own hand.
+    Plan plan(const Ring& ring, const Hand& h, float raised, const Tune& t, float share, Place collarbone, Place his) const {
+        Plan p;
+        if (!ok || !based || !handy || share <= 0 || !finite(collarbone.t) || !finite(his.t)) return p;
+        Place* now = room();
         lay(collarbone);
         const float l1 = length(now[jf].t - now[iu].t), l2 = length(now[ih].t - now[jf].t);
-        if (!(l1 > 0.05f && l1 < 1 && l2 > 0.05f && l2 < 1)) return false;
+        if (!(l1 > 0.05f && l1 < 1 && l2 > 0.05f && l2 < 1)) return p;
         const float way = smooth(h.way()), swivel = t.elbowRest + t.elbow * raised;
         // A long way to reach: the shoulder comes along, as far as a collarbone lets it
-        Place c = collarbone;
+        p.collar = collarbone;
         {
-            const Vec at = h.moves ? mix(ring.point(h.from), ring.point(h.to), way) : ring.point(h.at), sh = now[iu].t;
+            const Vec a = h.leg == Hand::BACK || h.leg == Hand::LEVER ? ring.knob : ring.point(h.moves ? h.from : h.at);
+            const Vec at = h.moves ? mix(a, h.leg == Hand::THERE ? ring.knob : ring.point(h.aims), way) : a, sh = now[iu].t;
             const float need = length(at - sh) - 0.075f * big - 0.955f * (l1 + l2), soft = 0.03f;
             const float give = std::min(0.09f, need <= -soft ? 0.f : need >= soft ? need : (need + soft) * (need + soft) / (4 * soft)) * share;
-            const Vec was = sh - c.t;
+            const Vec was = sh - p.collar.t;
             if (give > 0 && length(was) > 0.03f) {
-                c.q = unit(arc(unit(was), unit(was + unit(at - sh) * give)) * c.q);
-                lay(c);
+                p.collar.q = unit(arc(unit(was), unit(was + unit(at - sh) * give)) * p.collar.q);
+                lay(p.collar);
             }
         }
-        const Vec sh = now[iu].t, el = now[jf].t, wr = now[ih].t;
+        const Vec sh = now[iu].t;
         Hold to;
         if (h.moves) {
             // (an arm turns the hand over by its forearm, and by the near way: not by any short cut there is from one turn to another)
-            const Hold a = holds(ring, h.from, sh, l1, l2, swivel, t), b = holds(ring, h.to, sh, l1, l2, swivel, t);
-            // (off the rim the way the back of the hand is, and towards him)
-            const Vec off = ring.w.axis * 0.8f - mix(turn(a.hand.q, palm), turn(b.hand.q, palm), way) * 0.5f;
-            to.hand.t = mix(a.hand.t, b.hand.t, way) + off * (h.lifted() * t.lift);
+            const Hold a = h.leg == Hand::BACK ? grabs(ring.knob, sh, l1, l2, swivel, t)
+                         : h.leg == Hand::THERE && had.tube > 0 ? rolled(ring, had, h.from - hadAt, sh, l1, l2, swivel)
+                                                                : holds(ring, h.from, sh, l1, l2, swivel, t);
+            const Hold b = h.leg == Hand::THERE ? grabs(ring.knob, sh, l1, l2, swivel, t) : holds(ring, h.aims, sh, l1, l2, swivel, t);
+            to = b, to.hand.t = mix(a.hand.t, b.hand.t, way);
+            if (h.leg == Hand::RIM) {
+                // (off the rim the way the back of the hand is, and towards him)
+                const Vec off = ring.w.axis * 0.8f - mix(turn(a.hand.q, palm), turn(b.hand.q, palm), way) * 0.5f;
+                if (h.above) to.hand.t = holds(ring, h.from + (h.aims - h.from) * way, sh, l1, l2, swivel, t).hand.t;
+                to.hand.t = to.hand.t + off * (h.lifted() * t.lift);
+            } else {
+                // (round the outside of the rim, and before it if it was on the other side)
+                const float over = Hands::inward(k, h.leg == Hand::THERE ? h.from : h.aims);
+                const Vec off = ring.w.axis * (0.03f + 0.08f * smooth((over - 50 * kDeg) / (70 * kDeg))) + ring.w.right() * (k ? 0.03f : -0.03f);
+                to.hand.t = to.hand.t + off * std::sin(kPi * way);
+            }
             to.slant = a.slant + (b.slant - a.slant) * way, to.twist = a.twist + (b.twist - a.twist) * way;
+            to.tube = a.tube + (b.tube - a.tube) * way, to.forward = a.forward + (b.forward - a.forward) * way, to.off = a.off + (b.off - a.off) * way;
             Vec pole;
             const Lie f(k, unit(to.hand.t - elbowOf(k, sh, to.hand.t, l1, l2, swivel, &pole)), hingeOf(pole, unit(to.hand.t - sh, {0, 1, 0})));
             to.hand.q = straight(f, to.twist) * mix(a.bend, b.bend, way);
+            p.off = smooth(std::min(h.way() / 0.45f, (1 - h.way()) / 0.6f));
         } else {
-            to = holds(ring, h.at, sh, l1, l2, swivel, t);
-            to.hand.t = to.hand.t - turn(to.hand.q, palm) * (0.004f * loose);  // (the rim running through it, a little off it)
+            to = h.leg == Hand::LEVER ? grabs(ring.knob, sh, l1, l2, swivel, t) : holds(ring, h.at, sh, l1, l2, swivel, t);
         }
+        p.leaves = h.leg == Hand::THERE, p.at = h.moves ? h.from + (h.aims - h.from) * way : h.at;
         if (share < 1) to.hand = mix(his, to.hand, share);
+        p.shoulder = sh, p.l1 = l1, p.l2 = l2, p.swivel = swivel, p.to = to, p.shut = h.shut, p.share = share, p.ok = true;
+        return p;
+    }
+
+    // Two arms don't go through each other. Where the one that is UPPER passes over the other it is higher by as much as
+    // both are thick: a hand on its way goes further up, or down, and the elbows make room too. AXIS: the wheel's
+    static void apart(Arm arm[2], Plan p[2], Vec axis, int upper, float dt) {
+        if (!p[0].ok || !p[1].ok) return;
+        const Plan was[2] = {p[0], p[1]};
+        makeRoom(arm, p, axis, upper);
+        // (they begin to make room, and come back, in a few hundredths of a second)
+        const float soon = 1 - std::exp(-dt / 0.03f);
+        for (int k = 0; k < 2; k++) {
+            arm[k].pushed = mix(arm[k].pushed, p[k].to.hand.t - was[k].to.hand.t, soon);
+            arm[k].swung += (p[k].swivel - was[k].swivel - arm[k].swung) * soon;
+            p[k].to.hand.t = was[k].to.hand.t + arm[k].pushed * std::min(1.f, p[k].off * 3);
+            p[k].swivel = was[k].swivel + arm[k].swung;
+        }
+    }
+    static void makeRoom(const Arm arm[2], Plan p[2], Vec axis, int upper) {
+        static const float kThick[3] = {0.043f, 0.028f, 0.045f};  // half an arm at the elbow, at the wrist, and a hand, m
+        const Vec high = unit(axis + Vec{0, 0, 1});
+        for (int round = 0; round < 2; round++) {
+            Vec at[2][3];  // elbow, wrist, knuckles
+            for (int k = 0; k < 2; k++) {
+                const Place& hand = p[k].to.hand;
+                at[k][0] = elbowOf(k, p[k].shoulder, hand.t, p[k].l1, p[k].l2, p[k].swivel), at[k][1] = hand.t;
+                at[k][2] = hand.t + turn(hand.q, arm[k].along * (arm[k].knuckles * 1.15f) + arm[k].palm * 0.015f);
+            }
+            const int u = upper, l = 1 - upper;
+            float worst = 0, su = 0, sl = 0;
+            for (int i = 0; i <= 12; i++) {
+                const float s = float(i) / 6;  // 0 .. 1 along the forearm, 1 .. 2 along the hand
+                const int a = std::min(int(s), 1);
+                const Vec q = mix(at[u][a], at[u][a + 1], s - float(a));
+                const float thick = kThick[a] + (kThick[a + 1] - kThick[a]) * (s - float(a));
+                for (int b = 0; b < 2; b++) {
+                    // The nearest place on the other, seen from above
+                    const Vec d = beside(at[l][b + 1] - at[l][b], high), v = beside(q - at[l][b], high);
+                    const float f = std::clamp(dot(v, d) / std::max(dot(d, d), 1e-6f), 0.f, 1.f);
+                    const float away = length(v - d * f), is = dot(q - mix(at[l][b], at[l][b + 1], f), high);
+                    const float need = thick + kThick[b] + (kThick[b + 1] - kThick[b]) * f + 0.01f;
+                    const float lack = smooth(1 - (away - 0.02f) / 0.11f) * (need - is);
+                    if (lack > worst) worst = lack, su = s, sl = float(b) + f;
+                }
+            }
+            if (worst <= 1e-4f) return;
+            worst = std::min(worst, 0.16f);
+            // Who can give way: the hand that is on its way all of it, and the elbows the more the nearer to them it is
+            const float fu = p[u].off, fl = p[l].off * (1 - fu), left = worst * (1 - fu - fl);
+            p[u].to.hand.t = p[u].to.hand.t + high * (worst * fu / std::clamp(su, 0.5f, 1.f));
+            p[l].to.hand.t = p[l].to.hand.t - high * (worst * fl / std::clamp(sl, 0.5f, 1.f));
+            p[u].swivel += std::min(left * (1 - std::min(su, 1.f)) / 0.14f, 0.35f);
+            p[l].swivel -= std::min(left * (1 - std::min(sl, 1.f)) / 0.14f, 0.35f);
+            for (int k = 0; k < 2; k++) p[k].swivel = std::clamp(p[k].swivel, -15 * kDeg, 110 * kDeg);
+        }
+    }
+
+    // Puts the arm there. False: not done.
+    bool put(const Bones& s, const Plan& p, const Tune& t) {
+        if (!p.ok) return false;
+        if (!p.leaves) had = p.to, hadAt = p.at;
+        Place* now = room();
+        lay(p.collar);
+        const float l1 = p.l1, l2 = p.l2, share = p.share;
+        const Hold& to = p.to;
+        const Vec sh = now[iu].t, el = now[jf].t, wr = now[ih].t;
         Vec pole;
-        const Vec elbow = elbowOf(k, sh, to.hand.t, l1, l2, swivel, &pole), dir = unit(to.hand.t - sh, {0, 1, 0});
+        const Vec elbow = elbowOf(k, sh, to.hand.t, l1, l2, p.swivel, &pole), dir = unit(to.hand.t - sh, {0, 1, 0});
         const Vec fore1 = unit(to.hand.t - elbow), wrist = elbow + fore1 * l2, upper1 = unit(elbow - sh);
         shorts = length(to.hand.t - wrist);
         // The upper arm and the forearm turn with the elbow's own hinge, or the skin would be wrung there
@@ -889,38 +1100,45 @@ struct Arm {
         const float had = twistOf(now[ih].q, Lie(k, fore0, unit(beside(n0, fore0))), 30 * kDeg);
         twisted = twistOf(to.hand.q, Lie(k, fore1, unit(beside(n1, fore1))), to.twist);
         const float twist = (twisted - had) * (k ? -1.f : 1.f);
+        Tune round = t;
+        round.tube = to.tube, round.forward = to.forward, round.off = to.off;
         Fist f;
-        fist(t, h.shut, to.slant, f);
+        fist(round, p.shut, to.slant, f);
         for (int i = 0; i < n; i++) {
-            Place p = now[i];
+            Place b = now[i];
             if (part[i] == BESIDE) {  // the shoulder's helpers: by how far along the arm they are
-                const float much = std::clamp(0.5f + 2 * dot(p.t - sh, upper0) / l1, 0.f, 1.f);
+                const float much = std::clamp(0.5f + 2 * dot(b.t - sh, upper0) / l1, 0.f, 1.f);
                 const Quat q = mix(Quat{}, qu, much);
-                p = {q * p.q, sh + turn(q, p.t - sh)};
+                b = {q * b.q, sh + turn(q, b.t - sh)};
             } else if (part[i] == UPPER) {
-                p = {qu * p.q, sh + turn(qu, p.t - sh)};
+                b = {qu * b.q, sh + turn(qu, b.t - sh)};
             } else if (part[i] == FORE) {
-                p = {qf * p.q, elbow + turn(qf, p.t - el)};
+                b = {qf * b.q, elbow + turn(qf, b.t - el)};
                 if (i != jf) {
-                    const Quat q = about(fore1, twist * 0.85f * std::clamp(dot(p.t - elbow, fore1) / l2, 0.f, 1.f));
-                    p = {q * p.q, elbow + turn(q, p.t - elbow)};
+                    const Quat q = about(fore1, twist * 0.85f * std::clamp(dot(b.t - elbow, fore1) / l2, 0.f, 1.f));
+                    b = {q * b.q, elbow + turn(q, b.t - elbow)};
                 }
             } else {
                 Place in = open[i];
                 if (const int g = goes[i]; g >= 0) in = {f.q[g] * in.q, f.to[g] + turn(f.q[g], in.t - f.from[g])};
-                p = Place{to.hand.q, wrist} * in;
+                b = Place{to.hand.q, wrist} * in;
             }
-            p.q = unit(p.q);
-            now[i] = p;
-            if (!finite(p.t) || !std::isfinite(p.q.w + p.q.x + p.q.y + p.q.z)) return false;
+            b.q = unit(b.q);
+            now[i] = b;
+            if (!finite(b.t) || !std::isfinite(b.q.w + b.q.x + b.q.y + b.q.z)) return false;
         }
         for (int i = 0; i < n; i++)
             Bones::write(s.object(bone[i]), share >= 1 ? now[i] : mix(Bones::read(s.object(bone[i])), now[i], share));
-        Bones::write(s.object(collar), c);
-        if (above >= 0) Bones::write(s.local(collar), inverse(Bones::read(s.object(above))) * c);
+        Bones::write(s.object(collar), p.collar);
+        if (above >= 0) Bones::write(s.local(collar), inverse(Bones::read(s.object(above))) * p.collar);
         for (int i = 0; i < n; i++)
             Bones::write(s.local(bone[i]), inverse(Bones::read(s.object(parent[i]))) * Bones::read(s.object(bone[i])));
         return true;
+    }
+
+    // One arm by itself
+    bool pose(const Bones& s, const Ring& ring, const Hand& h, float raised, const Tune& t, float share, Place collarbone, Place his) {
+        return put(s, plan(ring, h, raised, t, share, collarbone, his), t);
     }
 
     // Not to be seen: all of it, from the shoulder on, is a speck inside his chest. The game poses every bone afresh on its
