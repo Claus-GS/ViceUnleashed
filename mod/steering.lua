@@ -12,9 +12,10 @@ local M = {}
 local EV = C.STEER_EV  -- what its messages begin with: each of the two mods has its own
 
 -- The plugin's numbers by the names config.lua has for them (steering_tune), and in its message
-local TUNE = {rate = "speed", soft = "softness", over = "reach_over", under = "reach_under", take_over = "take_over",
-  take_under = "take_under", move = "hand_time", quick = "hand_quick", lift = "hand_lift", wrist = "wrist",
-  settle = "settle", lead = "lead"}
+local TUNE = {calm = "speed_small", brisk = "speed_big", slide = "speed_slide", back = "speed_back",
+  quickness = "quickness", grip = "road", life = "life", over = "reach_over", under = "reach_under",
+  take_over = "take_over", take_under = "take_under", move = "hand_time", quick = "hand_quick", lift = "hand_lift",
+  wrist = "wrist", settle = "settle", elbow = "elbow", lead = "lead"}
 
 local LOCKS = {360, 540, 720, 900, 1080}
 -- ms between two words while he drives; and how often a plugin is asked that hasn't answered

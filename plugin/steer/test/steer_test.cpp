@@ -45,7 +45,12 @@ static void frame(double ms) {
     if (g_turned.when >= 0) g_turned.when -= ms / 1000;
 }
 
+static uint64_t g_ret[2];
 int main() {
+    pInit = [](uint64_t) {}, pPush = [](uint64_t) {};
+    pCall = []() -> uint64_t* { const float f[4] = {3, 12, 0, 0}; memcpy(g_ret, f, 16); return g_ret; };
+    Vec goes;
+    CHECK(motionOf({1, 1}, goes) && goes.x == 3 && goes.y == 12, "the car's own speed");
     pLog = [](const char* s) { g_log += s, g_log += "\n"; };
     pEmit = [](const char*, const char*) -> BOOL { return 1; };
     static int car, other;
@@ -58,12 +63,12 @@ int main() {
     CHECK(std::fabs(g_said.tune.lock / kDeg - 450) < 0.01f, "900 from lock to lock");
     CHECK(wheelAngle(&other, 1) == 1, "another car's wheel is its own");
     float a = 0;
-    for (int i = 0; i < 120; i++) frame(16), say(on), a = wheelAngle(&car, 135 * kDeg);
+    for (int i = 0; i < 180; i++) frame(16), say(on), a = wheelAngle(&car, 135 * kDeg);
     CHECK(std::fabs(a / kDeg - 450) < 1, "all of the way: %.0f", a / kDeg);
     say("{\"on\":0}");
     for (int i = 0; i < 120; i++) frame(16), a = wheelAngle(&car, 50 * kDeg);
     CHECK(a == 50 * kDeg, "switched off it goes back to the game's: %.1f", a / kDeg);
-    for (int i = 0; i < 60; i++) frame(16), say(on), a = wheelAngle(&car, 0);
+    for (int i = 0; i < 180; i++) frame(16), say(on), a = wheelAngle(&car, 0);
     CHECK(std::isnan(wheelAngle(&car, NAN)), "what isn't a number goes through as it came");
 
     // the hands
@@ -75,7 +80,7 @@ int main() {
     for (int k = 0; k < 2; k++) CHECK(length(b.hand(k) - home[k]) < 2e-3f, "but where they were: %.4f", length(b.hand(k) - home[k]));
     float most = 0, moved = 0;
     Vec was[2] = {b.hand(0), b.hand(1)};
-    for (int i = 0; i < 150; i++) {
+    for (int i = 0; i < 240; i++) {
         frame(16), say(on), a = wheelAngle(&car, std::min(1.f, float(i) / 60) * 135 * kDeg), b.pose();
         for (int k = 0; k < 2; k++) {
             const Vec h = b.hand(k);
@@ -84,7 +89,7 @@ int main() {
         }
     }
     CHECK(a > 445 * kDeg, "the wheel is at its lock");
-    CHECK(g_tally.taken >= 3, "they took it anew: %u", g_tally.taken.load());
+    CHECK(g_tally.taken >= 2, "they took it anew: %u", g_tally.taken.load());
     CHECK(moved > 0.15f, "they moved: %.2f", moved);
     CHECK(most < 0.11f, "no jump: %.3f m in a frame at the most", most);
     // the game doesn't pose him afresh: nothing adds up
@@ -118,6 +123,28 @@ int main() {
     const double from = seconds();
     for (int i = 0; i < 20000; i++) say(on), wheelAngle(&car, 0.5f), b.pose();
     printf("a pass: %.2f us for a body of %d bones\n", (seconds() - from) / 20000 * 1e6, b.man.bones().n);
+    {   // the car's bones have the wheel 4 cm too low: the game's own hands go round where it is
+        Body c;
+        const Wheel is = c.man.w;
+        g_wheel.middle = is.middle - is.up() * 0.04f, g_wheelKnown = 2;
+        g_driver = Driver(), g_rim.reset();
+        const std::vector<uint8_t> straight = c.game;
+        for (int i = 0; i < 700; i++) {
+            frame(16), say(on);
+            const float turned = wheelAngle(&car, 40 * kDeg * std::sin(float(i) / 60));
+            c.game = straight;
+            const Bones s{c.game.data(), c.man.bones().n};
+            for (int k = 0; k < 2; k++) {
+                Place h = Bones::read(s.object(c.man.arm[k][3]));
+                h.t = is.middle + turn(is.spun(turned), h.t - is.middle);
+                Bones::write(s.object(c.man.arm[k][3]), h);
+            }
+            c.pose();
+        }
+        CHECK(g_driver.foundShare == 1, "the wheel's true place is found (%.1f)", g_driver.foundShare);
+        const Vec d = g_driver.found.middle - is.middle;
+        CHECK(length(d - is.axis * dot(d, is.axis)) < 0.004f, "and right: %.4f m off", length(d - is.axis * dot(d, is.axis)));
+    }
     // what the numbers of a message may be
     say("{\"on\":1,\"lock\":99999,\"over\":-5,\"move\":1e9,\"take_over\":500}");
     CHECK(g_said.tune.lock <= 721 * kDeg && g_said.tune.over >= 39 * kDeg && g_said.tune.takeOver < g_said.tune.over, "numbers are held");

@@ -499,17 +499,23 @@ return {
   steering_hands = true,     -- one hand takes the wheel again while the other holds. false: the game's own hands
   -- The fine numbers (only here, not in the menu). Take the two dashes before one away to change it.
   steering_tune = {
-    -- speed = 900,           -- the wheel turns no faster than this, degrees a second. Lower: calmer hands
-    -- softness = 0.05,       -- seconds the wheel takes to follow: higher is smoother
-    -- reach_over = 110,      -- degrees from where it rests that a hand goes with the wheel, up and over the top
-    -- reach_under = 60,      -- and down
-    -- take_over = 75,        -- where it takes the wheel again after that: this far over the top,
-    -- take_under = 35,       -- or this far down
-    -- hand_time = 0.28,      -- seconds a hand takes to get there, at the most
-    -- hand_quick = 0.13,     -- and with the wheel spinning
-    -- hand_lift = 0.05,      -- metres it comes off the wheel on the way
-    -- wrist = 70,            -- degrees a wrist bends with the wheel, at the most
-    -- settle = 0.45,         -- seconds the wheel is still before the hands go back to where they rest
+    -- speed_small = 380,     -- how fast he turns the wheel, degrees a second: a little further,
+    -- speed_big = 700,       -- a long way, as to park or in a hairpin,
+    -- speed_slide = 1150,    -- and to catch a slide
+    -- speed_back = 720,      -- how fast it runs back to the middle once the car rolls
+    -- quickness = 11,        -- how soon a movement is done. Higher: snappier
+    -- road = 1,              -- 1: on a fast road the wheel turns only as far as the tyres can use. 0: always all of it
+    -- life = 1.2,            -- degrees of small corrections on a straight. 0: none
+    -- reach_over = 150,      -- degrees from the wheel's side that a hand goes with it, up and over the top
+    -- reach_under = 65,      -- and down
+    -- take_over = 95,        -- where it takes the wheel again after that: this far up from its side,
+    -- take_under = 5,        -- or this far down
+    -- hand_time = 0.34,      -- seconds a hand takes to get there, at the most
+    -- hand_quick = 0.16,     -- and with the wheel spinning
+    -- hand_lift = 0.06,      -- metres it comes off the wheel on the way
+    -- wrist = 65,            -- degrees a wrist bends with the wheel, at the most
+    -- settle = 0.5,          -- seconds the wheel is still before the hands go back to where they rest
+    -- elbow = 35,            -- degrees the upper arm's elbow comes up with the arms crossed
     -- lead = 1,              -- 1: the hands go by where the wheel will be in the picture. 0: by where it was
   },
 

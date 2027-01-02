@@ -3,8 +3,10 @@
 ## Next
 
 - **A real steering wheel.** The wheel of the car you drive turns 900 degrees from lock to lock, where the game's own
-  turns 270, and the driver's hands go round with it: one lets go and takes the wheel again while the other holds. A hand
-  that is busy (the gears, the phone, the window) stays there. How the car drives doesn't change. **Cars, Steering wheel**
+  turns 270, and the driver's hands go round with it: one lets go and takes the wheel again while the other holds. He
+  turns it as people do: unhurried in a bend, hand over hand to park, very quick to catch a slide, and out of a corner it
+  runs back by itself. On a fast road it turns only as far as the tyres can use. A hand that is busy (the gears, the
+  phone, the window) stays there. How the car drives doesn't change. **Cars, Steering wheel**
   has 360 to 1080 degrees and the two switches. Not driven in the game yet.
 
 ## 1.7.0

@@ -10,77 +10,140 @@ static int g_bad, g_n;
 #define CHECK(c, ...) do { g_n++; if (!(c)) { g_bad++; printf("FAIL %s:%d ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 static bool near(float a, float b, float e) { return std::fabs(a - b) <= e; }
 
+// Turns to WANT (of the game's whole, -1 .. 1) for S seconds; the quickest it went, degrees a second
+static float go(Rim& r, const Tune& t, float want, float s, Motion m, float fps = 60) {
+    float most = 0, was = r.at;
+    for (int i = 0; i < int(s * fps); i++) {
+        r.step(want * 135 * kDeg, 1 / fps, t, m);
+        most = std::max(most, std::fabs(r.at - was) * fps), was = r.at;
+    }
+    return most / kDeg;
+}
+
 static void wheel() {
+    Tune t;
+    t.life = 0;
+    const Motion parked{1, 0}, town{14, 0}, motorway{33, 0}, slide{15, 6};
     for (float fps : {30.f, 60.f, 144.f}) {
-        Tune t;
         Rim r;
         r.step(0, 1 / fps, t);
-        float most = 0, was = 0;
-        for (int i = 0; i < int(2 * fps); i++) {
-            r.step(135 * kDeg, 1 / fps, t);
-            most = std::max(most, (r.at - was) * fps), was = r.at;
-        }
+        const float most = go(r, t, 1, 2.5f, parked, fps);
         CHECK(near(r.at, 450 * kDeg, 0.02f), "full lock is 450 degrees: %.1f at %.0f fps", r.at / kDeg, fps);
-        CHECK(most <= 901 * kDeg, "no faster than arms: %.0f", most / kDeg);
-        for (int i = 0; i < int(2 * fps); i++) r.step(-67.5f * kDeg, 1 / fps, t);
+        CHECK(most > 500 && most < 705, "parking he spins it, but no faster than arms: %.0f", most);
+        go(r, t, -0.5f, 2.5f, parked, fps);
         CHECK(near(r.at, -225 * kDeg, 0.02f), "half lock the other way: %.1f", r.at / kDeg);
     }
-    Tune t;
+    {   // by what the car does
+        Rim a, b, c, d;
+        a.step(0, 0.016f, t, town), b.step(0, 0.016f, t, motorway), c.step(0, 0.016f, t, slide), d.step(0, 0.016f, t, motorway);
+        const float bend = go(a, t, 0.5f, 1.5f, town), lane = go(b, t, 0.3f, 1.5f, motorway), sliding = go(c, t, 1, 1.2f, slide);
+        CHECK(bend > 150 && bend < 400, "a bend in town isn't hurried: %.0f", bend);
+        CHECK(lane < bend, "and on a fast road less still: %.0f", lane);
+        CHECK(sliding > 1000 && sliding <= 1151, "a slide is caught as fast as people can: %.0f", sliding);
+        CHECK(near(c.at, 450 * kDeg, 0.03f), "with all of the lock: %.0f", c.at / kDeg);
+        go(d, t, 1, 2, motorway);
+        CHECK(d.at > 50 * kDeg && d.at < 110 * kDeg, "nobody turns it 450 degrees at 120: %.0f", d.at / kDeg);
+    }
+    {   // a movement gathers way and dies away, and doesn't overshoot
+        Rim r;
+        r.step(0, 1 / 120.f, t);
+        float peak = 0, far_ = 0;
+        int at = 0, done = 0;
+        for (int i = 1; i < 240; i++) {
+            r.step(0.15f * 135 * kDeg, 1 / 120.f, t, parked);
+            if (r.speed > peak) peak = r.speed, at = i;
+            if (!done && r.at > 0.95f * 67.5f * kDeg) done = i;
+            far_ = std::max(far_, r.at);
+        }
+        CHECK(at >= 4, "its quickest isn't at once: after %d of 120 a second", at);
+        CHECK(done > 36 && done < 72, "a movement takes about half a second: %.2f", done / 120.f);
+        CHECK(far_ <= 67.6f * kDeg, "never past it: %.1f", far_ / kDeg);
+    }
+    {   // out of a bend it runs back through his hands, and stands still at a stop
+        Rim r;
+        r.step(0, 0.016f, t);
+        go(r, t, 1, 2, {6, 0});
+        float runs = 0;
+        for (int i = 0; i < 60; i++) r.step(0, 1 / 60.f, t, {6, 0}), runs = std::max(runs, r.runs);
+        CHECK(runs == 1, "rolling it runs by itself: %.1f", runs);
+        go(r, t, 1, 2, {0, 0}), runs = 0;
+        for (int i = 0; i < 60; i++) r.step(0, 1 / 60.f, t, {0, 0}), runs = std::max(runs, r.runs);
+        CHECK(runs == 0, "standing he has to turn it: %.1f", runs);
+    }
+    CHECK(Motion({15, 0.5f}).sliding() == 0 && Motion({15, 6}).sliding() == 1 && Motion({-5, 4}).sliding() == 0, "what a slide is");
     Rim r;
     r.step(0, 0.016f, t);
     for (int i = 0; i < 300; i++) r.step(300 * kDeg, 0.016f, t);
     CHECK(near(r.at, 375 * kDeg, 0.02f), "a model with 360 of its own: %.1f", r.at / kDeg);
     const float at = r.at;
     CHECK(r.step(NAN, 0.016f, t) == at, "no number: it stays");
+    r.step(0, 0.016f, t, {NAN, 1});
+    CHECK(std::isfinite(r.at), "nor a speed that isn't one");
 }
 
 struct Drive {
     Tune t;
     Hands h;
-    float time = 0, worstJump = 0, rim = 0;
-    bool both = false, cross = false, unheld = false;
+    float time = 0, rim = 0, worst = 0, want = 0, runs = 0;
+    bool both = false, same = false;
     bool on[2] = {true, true};
     Drive() { h.rest(-80 * kDeg, 80 * kDeg), tick(60); }
-    void to(float want, float speed, float fps = 60) {
-        while (std::fabs(want - rim) > 1e-4f) {
-            const float d = std::clamp(want - rim, -speed / fps, speed / fps);
-            rim += d, tick(fps);
-        }
+    void to(float w, float speed, float fps = 60) {
+        want = w;
+        while (std::fabs(want - rim) > 1e-4f) rim += std::clamp(want - rim, -speed / fps, speed / fps), tick(fps);
     }
     void wait(float s, float fps = 60) { for (int i = 0; i < int(s * fps); i++) tick(fps); }
     void tick(float fps) {
         const float a[2] = {h.hand[0].at, h.hand[1].at};
-        h.step(rim, 1 / fps, t, on);
+        h.step(rim, 1 / fps, t, on, runs, want - rim);
         time += 1 / fps;
-        for (int k = 0; k < 2; k++) worstJump = std::max(worstJump, std::fabs(h.hand[k].at - a[k]) * fps);
+        for (int k = 0; k < 2; k++) worst = std::max(worst, std::fabs(h.hand[k].at - a[k]) * fps);
         if (h.hand[0].moves && h.hand[1].moves) both = true;
-        if (on[0] && on[1] && h.hand[1].at - h.hand[0].at < 31 * kDeg) cross = true;
+        if (on[0] && on[1] && !h.hand[0].moves && !h.hand[1].moves && std::fabs(h.hand[1].at - h.hand[0].at) < 12 * kDeg) same = true;
     }
 };
 
 static void hands() {
-    {   // a small correction: nobody lets go, and both are home again after it
+    {   // a bend on a road: nobody lets go, and both are home again after it
         Drive d;
-        d.to(45 * kDeg, 200 * kDeg), d.to(-45 * kDeg, 200 * kDeg), d.to(0, 200 * kDeg);
-        CHECK(d.h.taken == 0, "45 degrees either way: the hands stay on (%u)", d.h.taken);
+        d.to(70 * kDeg, 200 * kDeg), d.to(-70 * kDeg, 200 * kDeg), d.to(0, 200 * kDeg);
+        CHECK(d.h.taken == 0, "70 degrees either way: the hands stay on (%u)", d.h.taken);
         CHECK(near(d.h.hand[0].at, -80 * kDeg, 0.01f) && near(d.h.hand[1].at, 80 * kDeg, 0.01f), "home again");
     }
-    for (float way : {1.f, -1.f}) for (float speed : {200.f, 400.f, 600.f, 900.f}) for (float fps : {30.f, 60.f, 144.f}) {
+    for (float way : {1.f, -1.f}) for (float speed : {200.f, 400.f, 600.f, 800.f}) for (float fps : {30.f, 60.f, 144.f}) {
         Drive d;
         d.to(way * 450 * kDeg, speed * kDeg, fps);
-        CHECK(d.h.taken >= (speed < 800 ? 3u : 2u), "full lock hand over hand at %.0f: %u", speed, d.h.taken);
+        CHECK(d.h.taken >= 2 && d.h.taken <= 5, "full lock hand over hand at %.0f: %u", speed, d.h.taken);
         CHECK(!d.both, "one hand always holds it (%.0f, %.0f fps)", speed, fps);
-        CHECK(!d.cross, "the hands never cross (%.0f, %.0f fps)", speed, fps);
+        CHECK(!d.same, "never two hands in one place (%.0f, %.0f fps)", speed, fps);
         for (int k = 0; k < 2; k++) {
             const float in = d.h.inward(k, d.h.hand[k].at);
-            CHECK(in < 135 * kDeg && in > -115 * kDeg, "within reach: hand %d %.0f", k, in / kDeg);
+            CHECK(in < 165 * kDeg && in > -115 * kDeg, "within reach: hand %d %.0f", k, in / kDeg);
         }
-        if (speed <= 400) CHECK(d.h.slipped < unsigned(fps / 4), "the rim hardly slips at %.0f, %.0f fps: %u frames", speed, fps, d.h.slipped);
+        if (speed <= 600) CHECK(d.h.slipped <= unsigned(fps / 10), "the rim hardly slips at %.0f, %.0f fps: %u frames", speed, fps, d.h.slipped);
         d.wait(2.5f, fps);
         for (int k = 0; k < 2; k++)
-            CHECK(std::fabs(d.h.inward(k, d.h.hand[k].at)) < 41 * kDeg, "held there: hand %d is back in its place: %.0f", k, d.h.inward(k, d.h.hand[k].at) / kDeg);
+            CHECK(std::fabs(d.h.hand[k].at - d.h.hand[k].home) < 41 * kDeg, "held there: hand %d is back in its place: %.0f", k, d.h.hand[k].at / kDeg);
         d.to(0, speed * kDeg, fps), d.wait(2.5f, fps);
-        CHECK(!d.both && !d.cross, "and back");
+        for (int k = 0; k < 2; k++)
+            CHECK(std::fabs(d.h.hand[k].at - d.h.hand[k].home) < 17 * kDeg, "straight again: hand %d is home: %.0f", k, d.h.hand[k].at / kDeg);
+        CHECK(!d.both && !d.same, "and back");
+        CHECK(d.worst < 2600 * kDeg, "no hand jumps: %.0f", d.worst / kDeg);
+    }
+    {   // the arms cross in a quick turn, and the one that came last is the upper
+        Drive d;
+        float r[2] = {0, 0};
+        d.want = 450 * kDeg;
+        for (int i = 0; i < 45; i++) { d.rim += 10 * kDeg, d.tick(60); for (int k = 0; k < 2; k++) r[k] = std::max(r[k], d.h.raise[k]); }
+        CHECK(r[0] > 0.3f || r[1] > 0.3f, "one goes over the other: %.2f %.2f", r[0], r[1]);
+    }
+    {   // the wheel runs by itself: they wait for it at their places
+        Drive d;
+        d.to(450 * kDeg, 400 * kDeg), d.wait(2);
+        const uint32_t n = d.h.taken;
+        d.runs = 1, d.to(30 * kDeg, 700 * kDeg);
+        CHECK(d.h.taken <= n + 1, "nobody takes it: %u", d.h.taken - n);
+        for (int k = 0; k < 2; k++) CHECK(std::fabs(d.h.hand[k].at - d.h.hand[k].home) < 15 * kDeg, "hand %d waits at home: %.0f", k, d.h.hand[k].at / kDeg);
     }
     {   // one hand at the window: the other steers by itself
         Drive d;
@@ -94,13 +157,35 @@ static void hands() {
         uint32_t seed = 7;
         for (int i = 0; i < 20000; i++) {
             seed = seed * 1103515245u + 12345u;
-            const float want = (float((seed >> 8) % 901) - 450) * kDeg;
+            d.want = (float((seed >> 8) % 901) - 450) * kDeg;
+            d.runs = (seed >> 27) % 4 ? 0.f : 1.f;
             const float fps = 20 + float((seed >> 20) % 160);
-            for (int j = 0; j < 3; j++) d.rim += std::clamp(want - d.rim, -900 * kDeg / fps, 900 * kDeg / fps), d.tick(fps);
+            for (int j = 0; j < 3; j++) d.rim += std::clamp(d.want - d.rim, -900 * kDeg / fps, 900 * kDeg / fps), d.tick(fps);
         }
         CHECK(std::isfinite(d.h.hand[0].at) && std::isfinite(d.h.hand[1].at), "numbers");
-        CHECK(!d.both && !d.cross, "thrown about: one always holds, never crossed");
+        CHECK(!d.both, "thrown about: one always holds");
     }
+}
+
+// The bone says the wheel is here, and the hands go round there
+static void rounds() {
+    const Wheel bone{{0, 0.45f, 0.05f}, unit(Vec{0, -0.9f, 0.43f})};
+    const Wheel is{{0.02f, 0.46f, 0.08f}, unit(Vec{0.03f, -0.85f, 0.55f})};
+    const Vec wrist = is.middle + is.up() * 0.2f + is.axis * 0.05f;
+    const auto seen = [&](float from, float to, float wobble, Wheel& w) {
+        Rounds r;
+        int i = 0;
+        for (float a = from; a <= to; a += 2, i++) r.look(bone, is.middle + turn(is.spun(a * kDeg), wrist - is.middle) + Vec{0, i / 8 % 2 ? wobble : -wobble, 0});
+        return r.fit(bone, w);
+    };
+    Wheel w;
+    CHECK(seen(-170, 20, 0, w), "found");
+    CHECK(length(w.axis - is.axis) < 0.01f, "its column: %.3f off", length(w.axis - is.axis));
+    const Vec d = w.middle - is.middle;
+    CHECK(length(d - is.axis * dot(d, is.axis)) < 0.003f, "its middle: %.4f off", length(d - is.axis * dot(d, is.axis)));
+    CHECK(seen(-170, 20, 0.002f, w), "he sways a little");
+    CHECK(!seen(-90, -50, 0, w), "too little of it is a guess");
+    CHECK(!seen(-170, 20, 0.05f, w), "what isn't a circle isn't taken");
 }
 
 static void arms() {
@@ -125,7 +210,7 @@ static void arms() {
         CHECK(off < 1e-3f, "straight ahead nothing moves: %.5f m", off);
         const float l1 = length(Bones::read(s.object(a.fore)).t - Bones::read(s.object(a.upper)).t);
         const float l2 = length(Bones::read(s.object(a.hand)).t - Bones::read(s.object(a.fore)).t);
-        for (float in = -80; in <= 130; in += 5) {
+        for (float in = -85; in <= 155; in += 5) {
             m.mem = was;
             const float at = a.round + (k ? -in : in) * kDeg;
             const Place g = a.goal(m.w, at, 0, 70 * kDeg);
@@ -143,6 +228,15 @@ static void arms() {
                 CHECK(length(o.t - Bones::read(s.object(b)).t) < 1e-3f, "bone %d: its place from its parent fits", b);
             }
         }
+        // the elbow goes up with the arms crossed, and the hand stays where it is
+        m.mem = was;
+        const Place high = a.goal(m.w, a.round + (k ? -60 : 60) * kDeg, 0, 65 * kDeg);
+        a.pose(s, high, 1);
+        const float low = Bones::read(s.object(a.fore)).t.z;
+        m.mem = was;
+        a.pose(s, high, 1, 35 * kDeg);
+        CHECK(Bones::read(s.object(a.fore)).t.z > low + 0.01f, "the elbow comes up: %.3f", Bones::read(s.object(a.fore)).t.z - low);
+        CHECK(length(Bones::read(s.object(a.hand)).t - high.t) < 0.02f, "its hand doesn't");
         // the body sways: the hand stays on the rim
         m.mem = was;
         for (int b = 0; b < s.n; b++) { Place p = Bones::read(s.object(b)); p.t = p.t + Vec{0.05f, 0, 0}; Bones::write(s.object(b), p); }
@@ -161,7 +255,7 @@ static void arms() {
 }
 
 int main() {
-    wheel(), hands(), arms();
+    wheel(), hands(), rounds(), arms();
     printf("%s: %d checks, %d failed\n", g_bad ? "FAIL" : "PASS", g_n, g_bad);
     return g_bad != 0;
 }
