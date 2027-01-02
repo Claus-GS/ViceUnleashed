@@ -256,19 +256,22 @@ end)
 -- His word, Dec 23: "there's the pause, there's the map, there's the hold down, hold right, hold left, and that's
 -- that. In any of those menus, there can't be any UI stuff from the mod." The D-pad's down, right and left arrows
 -- held open menus of the game's. The game's scripts run on under them, so here the frames go on: nothing of the
--- mod's may be drawn in any frame from the one the arrow goes down in.
+-- mod's may be drawn in any frame once the arrow has been down for 0.2 s. Until then all stays: a tap on left or right
+-- is the game's blinkers (his word, Jan 2: "0.05 of a second more than just a click").
+local TAP = 13  -- (frames of 16 ms with the arrow down in which all still shows)
 local ARROW = {down = 1 << 12, left = 1 << 13, right = 1 << 14}
 local ARROWS = ARROW.down | ARROW.left | ARROW.right
 
-test("the game's hold menus (the down, right or left arrow held): nothing of the mod's is drawn from the frame the " ..
-  "arrow goes down, and the panel is back half a second after it is let go", function()
+test("the game's hold menus (the down, right or left arrow held): nothing of the mod's is drawn once it is " ..
+  "held for more than a tap, and the panel is back half a second after it is let go", function()
   for _, arrow in ipairs({"down", "right", "left"}) do
     local w = drive()
     ok(w.gear(), arrow .. ": the gear panel shows")
     fake.pad_state[arrow] = true
     for i = 1, 90 do
       run(w, 1)
-      if #fake.draws ~= 0 then error(arrow .. ", frame " .. i .. " of the hold: something of the mod's is drawn") end
+      if i <= TAP then ok(w.gear(), arrow .. ", frame " .. i .. ": no more than a tap yet, the panel stays")
+      elseif #fake.draws ~= 0 then error(arrow .. ", frame " .. i .. " of the hold: something of the mod's is drawn") end
       if w.st.hide & ARROWS ~= 0 then error(arrow .. ", frame " .. i .. ": an arrow is kept from the game") end
     end
     fake.pad_state[arrow] = false
@@ -282,16 +285,18 @@ test("the game's hold menus (the down, right or left arrow held): nothing of the
   end
 end)
 
-test("a tap on an arrow: the panel is away for the tap and as long again, and no longer", function()
+test("a tap on an arrow, the blinkers': the panel stays, and the game gets the arrow", function()
   local w = drive()
-  fake.pad_state.down = true
-  run(w, 5)  -- 80 ms
-  eq(#fake.draws, 0, "nothing on screen while the arrow is down")
-  fake.pad_state.down = false
-  run(w, 5)
-  eq(#fake.draws, 0, "nor for as long again")
-  run(w, 2)
-  ok(w.gear(), "the panel is back then")
+  for _, arrow in ipairs({"left", "right", "down"}) do
+    for _, frames in ipairs({5, 9, 12}) do  -- (80, 144 and 192 ms)
+      for i = 1, frames + 40 do
+        fake.pad_state[arrow] = i <= frames
+        run(w, 1)
+        ok(w.gear(), arrow .. " for " .. frames .. " frames, frame " .. i .. ": the panel went")
+        eq(w.st.hide & ARROWS, 0, arrow .. ": the game's")
+      end
+    end
+  end
   ok(not w.logged("was the game's for"), "and a tap isn't worth a line in the log")
 end)
 
@@ -311,7 +316,7 @@ test("every overlay goes for a hold menu too: each of the six gear panels with t
     for i = 1, 20 do
       w.st.speed = 20
       run(w, 1, 0)
-      if #fake.draws ~= 0 then error("panel " .. style .. ", frame " .. i .. " of the hold: something is drawn") end
+      if i > TAP and #fake.draws ~= 0 then error("panel " .. style .. ", frame " .. i .. " of the hold: something is drawn") end
     end
     fake.pad_state.left = false
     run(w, 30, 0)
@@ -326,10 +331,12 @@ test("every overlay goes for a hold menu too: each of the six gear panels with t
     run(w, 10, 0)
     ok(w.label("L"), "the key's dial shows (panel " .. tostring(hud) .. ")")
     fake.pad_state.right = true
+    run(w, TAP, 0)
+    ok(w.label("L"), "a tap's length: the dial is still there (panel " .. tostring(hud) .. ")")
     run(w, 1, 0)
-    eq(#fake.draws, 0, "the dial is gone in the frame the arrow goes down (panel " .. tostring(hud) .. ")")
+    eq(#fake.draws, 0, "the dial is gone once the arrow is held (panel " .. tostring(hud) .. ")")
     fake.pad_state.right = false
-    run(w, 4, 0)
+    run(w, 20, 0)
     ok(w.label("L"), "and back after it")
   end
 end)
@@ -386,7 +393,7 @@ test("with the mod's menu open the arrows work it: it stays up and the game does
   eq(w.st.hide & ARROWS, 0, "the arrow let go: the arrows are the game's again")
   ok(w.gear(), "and the panel shows")
   fake.pad_state.down = true
-  run(w, 2)
+  run(w, TAP + 1)
   eq(#fake.draws, 0, "the next press is the game's: the mod keeps off the screen")
 end)
 
@@ -436,13 +443,13 @@ test("the combo's arrow a moment before R1: the combo takes it from the game (wh
   local w = drive()
   fake.pad_state.right = true
   run(w, 3)
-  eq(#fake.draws, 0, "the arrow alone: the game's, and the mod keeps off the screen")
+  ok(w.gear(), "the arrow alone, no longer than a tap: the panel stays")
   eq(w.st.hide & ARROW.right, 0, "the game gets it")
   fake.pad_state.rb = true
   run(w, 1)
   eq(w.st.hide & ARROW.right, ARROW.right, "R1 joins: the arrow is kept from the game")
   run(w, 4)
-  ok(w.gear(), "the panel is back as long after as the game had the arrow")
+  ok(w.gear(), "the panel stays")
   run(w, 30)
   ok(w.menuUp(), "and the mod's menu opens half a second after R1")
   fake.pad_state.rb, fake.pad_state.right = false, false
@@ -508,13 +515,13 @@ test("the spawn point's arrow (L1 first) is the mod's: the panel stays, and the 
   fake.pad_state.down = false
   run(w, 2)
   eq(w.st.hide & ARROWS, 0, "the arrow let go: the game's again")
-  -- L1 and the arrow in the same frame: the game sees a tap, the panel blinks, the spawn point is set all the same
+  -- L1 and the arrow in the same frame: the game sees a tap, the panel stays, the spawn point is set all the same
   fake.notes = {}
   fake.pad_state.lb, fake.pad_state.down = true, true
   run(w, 1)
-  eq(#fake.draws, 0, "the frame they land in: the game has the arrow")
+  ok(w.gear(), "the frame they land in: the panel is there")
   run(w, 3)
-  ok(w.gear(), "kept from the game from the next frame: the panel is back")
+  ok(w.gear(), "kept from the game from the next frame: the panel is there")
   run(w, 66)
   ok(fake.noted("Spawn point set") and w.gear(), "and the spawn point is set with the panel up")
   fake.pad_state.lb, fake.pad_state.down = false, false
@@ -541,7 +548,7 @@ test("with the phone up the arrows work the phone: the panel stays and nothing i
   fake.phone_open = false
   run(w, 3)
   fake.pad_state.down = true
-  run(w, 1)
+  run(w, TAP + 1)
   eq(#fake.draws, 0, "the phone away: an arrow held is the game's hold menu again")
 end)
 
@@ -553,7 +560,7 @@ test("back from the pause with an arrow down (it worked the pause menu): the gam
   run(w, 3)
   hold(6000)
   fake.pad_state.down = true
-  run(w, 10)
+  run(w, TAP + 1)
   eq(#fake.draws, 0, "nothing while it is held")
   eq(w.st.hide & ARROWS, 0, "and the game gets it")
   fake.pad_state.down = false
@@ -596,10 +603,10 @@ test("on foot and without the plugin: the combo's arrow is the mod's, an arrow a
   run(w3, 120)
   ok(w3.gear(), "no plugin: the panel shows")
   fake.pad_state.down = true
-  run(w3, 1)
-  eq(#fake.draws, 0, "no plugin: nothing on screen in the frame the arrow goes down")
+  run(w3, TAP + 1)
+  eq(#fake.draws, 0, "no plugin: nothing on screen with the arrow held")
   fake.pad_state.down = false
-  run(w3, 10)
+  run(w3, 20)
   fake.pad_state.rb, fake.pad_state.right = true, true
   run(w3, 40)
   ok(w3.menuUp(), "no plugin: the combo still opens the menu")

@@ -14,7 +14,7 @@ local C = {
   -- the plugin: nil still asked for, true there, false not there; what it said of itself; does it hide buttons
   plugin = nil, pluginInfo = nil, hooked = false, hellos = 0, helloAt = 0,
   paused = false, faded = false, shy = false, menuOpen = false, viceMenu = false, drew = false,
-  nav = nil, navLook = nil, comboSince = nil, arrowHide = 0, sentHide = 0,
+  nav = nil, navLook = nil, comboSince = nil, arrowHide = 0, arrowDown = false, sentHide = 0,
   aside = nil,      -- (the cars' half: standing in a shop or a garage)
   wheelie = false,  -- (the bikes' half: a wheelie or a stoppie is up)
   padUsedAt = nil,  -- when the controller was last in the player's hands
@@ -438,27 +438,29 @@ local function anyKey(names)
   end
   return false
 end
--- An arrow key held: off the screen for as long, and after more than a tap a moment longer, while the game's menu
+-- An arrow key held for more than a tap (HELD): off the screen for as long, and a moment longer, while the game's menu
 -- closes. Only on two wheels: E is a car's horn, and a driver on the keyboard would lose the gears at each toot.
 local function keysHeld(now)
   if C.onTwo() and anyKey(SHY.ARROW_KEYS) then
     SHY.keyAt = SHY.keyAt or now
     if now - SHY.keyAt >= SHY.HELD then SHY.keyTill = now + SHY.TAIL end
-    return true
+  else
+    SHY.keyAt = nil
   end
-  SHY.keyAt = nil
   return SHY.keyTill ~= nil and now < SHY.keyTill
 end
 -- The D-pad's arrows held down, right and left are the game's Quick Navigation, vehicle menu and partner menu. The
--- game runs on under those: nothing is drawn from the frame an arrow goes down, for as long as the game is getting
--- it, and after it for as long again as it was held, TAIL at most, while the game's menu closes.
+-- game runs on under those: nothing is drawn while the game is getting an arrow held for SHOWS or more, and after it
+-- for as long again as it was held, TAIL at most, while the game's menu closes. A tap hides nothing: left and right
+-- are the game's blinkers (claus, 2027-01-02: "0.05 of a second more than just a click"; a click is about 0.15 s). The
+-- mod's own menu and quick buttons wait for the arrow from its first frame on (C.arrowDown).
 -- An arrow is the game's unless the mod has it: it is kept from the game already (the mod's menu is open, L1 is held
 -- with it for the spawn point, it is a shift button), or the menu's combo takes it within GRACE of its going down.
 -- An arrow the mod has had stays kept from the game until it is let go: handed over held down, up came its menu.
 -- D-pad up is the game's phone and no hold menu: it is looked at only as the arrow of the menu's combo, nothing is
 -- hidden for it, and with the phone out it is the phone's.
 local HOLD = {ARROWS = {"down", "left", "right"}, WITH_UP = {"down", "left", "right", "up"}, TAIL = 500, GRACE = 350,
-  TAP = 250, st = {}}
+  TAP = 250, SHOWS = 200, st = {}}
 
 -- Is every button of the menu's combo down but SKIP, one of its arrows?
 local function comboRest(pad, skip)
@@ -499,6 +501,7 @@ function C.elsewhere() return C.viceMenu == true or C.aside ~= nil or C.phoneOpe
 -- True while the mod is to keep off the screen for one of the arrows' menus. STALE: the mod wasn't run for a while,
 -- so what it knew of the arrows is old.
 local function holdTick(now, pad, stale)
+  C.arrowDown = false
   if C.paused or not pad then
     if next(HOLD.st) then HOLD.st = {} end
     C.arrowHide, C.arrowWait, HOLD.till = 0, 0, nil
@@ -538,8 +541,11 @@ local function holdTick(now, pad, stale)
       elseif name ~= "up" then
         game = true
         if not other then
-          st.seen = st.seen or now
-          held = true
+          C.arrowDown = true
+          if now - st.at >= HOLD.SHOWS then
+            st.seen = st.seen or st.at
+            held = true
+          end
         end
       end
     elseif st then
