@@ -20,6 +20,9 @@ local TUNE = {calm = "speed_small", brisk = "speed_big", slide = "speed_slide", 
 local LOCKS = {360, 540, 720, 900, 1080}
 -- ms between two words while he drives; and how often a plugin is asked that hasn't answered
 local EVERY, AGAIN = 200, 1500
+-- The phone is out: ms for his hands to let go and the wheel to turn back to where the game has it, and then the mod is
+-- out of it; and ms after it is gone, for the hand that had it to be back
+local LET_GO, BACK = 450, 600
 local S = {at = -1e9, said = "", askedAt = -1e9, asked = 0, on = false}
 
 vh.on(EV .. "plugin", function(_, v)
@@ -63,7 +66,23 @@ local function armed()
   return thing and drawn or held ~= 0 and held ~= bare and (thing or drawn)
 end
 
+-- His hands hold the phone beside the wheel, where a hand on the rim would be: the plugin can't tell the two
+-- apart. So all
+-- of it is the game's own while the phone is out. True: nothing more to say.
+local function phone(now)
+  if C.phoneOpen() then
+    S.phoneLast = now
+    if not S.phoneAt then S.phoneAt, S.at = now, -1e9 end  -- (at once)
+  elseif S.phoneAt and now - S.phoneLast >= BACK then
+    S.phoneAt, S.at = nil, -1e9
+  end
+  if not S.phoneAt then return false end
+  if now - S.phoneAt >= LET_GO then rest() return true end
+  return false
+end
+
 function M.frame(now)
+  if (S.on or S.phoneAt) and phone(now) then return end
   if now - S.at < EVERY then return end
   S.at = now
   if not (cfg.mod_on and cfg.steering) or C.rival then return rest() end
@@ -76,6 +95,12 @@ function M.frame(now)
     end
   end
   S.on = true
+  if S.phoneAt then  -- (270 is the game's own wheel, and it goes back to that quickly)
+    local w = word(true, false)
+    w.lock, w.grip, w.life, w.quickness = 270, 0, 0, 14
+    w.calm, w.brisk, w.back, w.slide = 900, 900, 900, 900
+    return vh.emit(EV .. "state", w)
+  end
   -- (with a weapon out his arms are the game's: it aims with them)
   vh.emit(EV .. "state", word(true, cfg.steering_hands and not armed()))
 end
