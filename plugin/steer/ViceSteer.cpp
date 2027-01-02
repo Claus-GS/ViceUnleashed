@@ -408,10 +408,12 @@ void driverPosed(uint8_t* skeleton) {
         if (!steerfx::finite(hand.t)) return odd(LAYOUT);
         fresh[k] = !(side.wrote && memcmp(&hand, &side.last, sizeof(hand)) == 0);
         if (fresh[k]) {
-            const bool holds = wheel.holds(hand.t, side.on ? 0.07f : 0.f);
+            // (the wheel far round, the game's own arm is wrung and its hand comes off it: it is still his to steer with)
+            const bool far_ = std::fabs(rim.at) > 120 * kDeg && rim.when >= 0 && age < 0.5;
+            const bool holds = wheel.holds(hand.t, !side.on ? 0.f : far_ ? 0.14f : 0.07f);
             side.held = holds ? side.held + dt : 0, side.away = holds ? 0 : side.away + dt;
             if (side.held > 0.12f) side.on = true;
-            if (side.away > 0.06f) side.on = false;
+            if (side.away > (far_ ? 0.4f : 0.12f)) side.on = false;
             side.steady = steerfx::length(hand.t - side.was) < 0.015f ? side.steady + dt : 0;
             if (side.steady == 0) side.was = hand.t;
             // Once a wheel: where its middle is, from the game's own hand going round with it
@@ -448,7 +450,7 @@ void driverPosed(uint8_t* skeleton) {
             g_tally.again.fetch_add(1, std::memory_order_relaxed);
         }
         const bool want = live && side.on && arm.learnt;
-        side.share = std::clamp(side.share + (want ? dt : -dt) / 0.22f, 0.f, 1.f);
+        side.share = std::clamp(side.share + (want ? dt : -dt) / 0.35f, 0.f, 1.f);
         on[k] = arm.learnt && (want || side.share > 0);
     }
     // (the game has some drivers lounge, a hand on top of the wheel. To steer it takes both, between 10 and 9, 2 and 3)

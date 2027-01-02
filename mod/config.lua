@@ -499,19 +499,19 @@ return {
   steering_hands = true,     -- one hand takes the wheel again while the other holds. false: the game's own hands
   -- The fine numbers (only here, not in the menu). Take the two dashes before one away to change it.
   steering_tune = {
-    -- speed_small = 380,     -- how fast he turns the wheel, degrees a second: a little further,
-    -- speed_big = 700,       -- a long way, as to park or in a hairpin,
-    -- speed_slide = 1150,    -- and to catch a slide
-    -- speed_back = 720,      -- how fast it runs back to the middle once the car rolls
-    -- quickness = 11,        -- how soon a movement is done. Higher: snappier
+    -- speed_small = 300,     -- how fast he turns the wheel, degrees a second: a little further,
+    -- speed_big = 440,       -- a long way, as to park or in a hairpin,
+    -- speed_slide = 780,     -- and to catch a slide
+    -- speed_back = 440,      -- how fast it runs back to the middle once the car rolls
+    -- quickness = 7.5,       -- how soon a movement is done. Higher: snappier
     -- road = 1,              -- 1: on a fast road the wheel turns only as far as the tyres can use. 0: always all of it
     -- life = 1.2,            -- degrees of small corrections on a straight. 0: none
-    -- reach_over = 150,      -- degrees from the wheel's side that a hand goes with it, up and over the top
+    -- reach_over = 145,      -- degrees from the wheel's side that a hand goes with it, up and over the top
     -- reach_under = 65,      -- and down
     -- take_over = 95,        -- where it takes the wheel again after that: this far up from its side,
     -- take_under = 5,        -- or this far down
-    -- hand_time = 0.34,      -- seconds a hand takes to get there, at the most
-    -- hand_quick = 0.16,     -- and with the wheel spinning
+    -- hand_time = 0.45,      -- seconds a hand takes to get there, at the most
+    -- hand_quick = 0.34,     -- and with the wheel spinning
     -- hand_lift = 0.06,      -- metres it comes off the wheel on the way
     -- wrist = 65,            -- degrees a wrist bends with the wheel, at the most
     -- settle = 0.5,          -- seconds the wheel is still before the hands go back to where they rest

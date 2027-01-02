@@ -92,19 +92,19 @@ inline float smooth(float x) { return x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 *
 // ends (Markkula and others). In a slide and out of a corner the wheel is let run through the hands.
 struct Tune {
     float lock = 450 * kDeg;    // the wheel, each way: half of 900
-    float calm = 380 * kDeg;    // how fast he turns it, a second: a little further,
-    float brisk = 700 * kDeg;   // a long way, as in a hairpin or to park,
-    float slide = 1150 * kDeg;  // and to catch a slide
-    float back = 720 * kDeg;    // and it runs back to the middle by itself, once the car rolls
-    float quickness = 11;       // how soon it is under way and there, 1/s (a movement takes about 5 of these)
+    float calm = 300 * kDeg;    // how fast he turns it, a second: a little further,
+    float brisk = 440 * kDeg;   // a long way, as in a hairpin or to park,
+    float slide = 780 * kDeg;   // and to catch a slide
+    float back = 440 * kDeg;    // and it runs back to the middle by itself, once the car rolls
+    float quickness = 7.5f;      // how soon it is under way and there, 1/s (a movement takes about 5 of these)
     float grip = 1;             // 1: no more lock than the tyres have a use for at that speed. 0: always all of it
     float life = 1.2f * kDeg;   // the small corrections on a straight
-    float over = 150 * kDeg;    // a hand goes this far up and over from the wheel's side (9 and 3 o'clock),
+    float over = 145 * kDeg;    // a hand goes this far up and over from the wheel's side (9 and 3 o'clock),
     float under = 65 * kDeg;    // and this far down
     float takeOver = 95 * kDeg;   // letting go it takes the rim again here: reaching over the top,
     float takeUnder = 5 * kDeg;   // or back at its own side, this far down
-    float move = 0.34f;         // how long that takes at the most, s
-    float quick = 0.16f;        // and at the least, with the wheel spinning
+    float move = 0.45f;         // how long that takes at the most, s
+    float quick = 0.34f;        // and at the least, with the wheel spinning
     float lift = 0.06f;         // the hand comes off the rim by this much on the way, m
     float wrist = 65 * kDeg;    // a hand turns with the rim up to about here, and then the rim turns in it
     float settle = 0.5f;        // the wheel still for this long: a hand far from its place goes back to it, s
@@ -169,16 +169,16 @@ struct Rim {
         for (float left = dt; left > 1e-6f;) {
             const float h = std::min(left, 0.004f);
             const float next = std::clamp(speed + (w * w * (want - at) - 2 * w * speed) * h, -fast, fast);
-            // (arms have to get it going: that takes a tenth of a second or so. To slow it down they are as quick as need be)
-            const float gain = std::max(fast, t.calm) / 0.11f * h, had = speed * next > 0 ? std::fabs(speed) : 0;
-            speed = std::clamp(next, -had - gain, had + gain);
+            // (arms have to get it going: that takes a tenth of a second or so. To slow it down they are three times as quick)
+            const float gain = std::max(fast, t.calm) / 0.18f * h, lose = gain * 3;
+            speed = std::clamp(next, speed - (speed > 0 ? lose : gain), speed + (speed < 0 ? lose : gain));
             at += speed * h, left -= h;
         }
         left = want - at;
         const float rate = std::fabs(speed);
-        const bool free_ = on && v > 3 && ((home && std::fabs(at) > 130 * kDeg && rate > 330 * kDeg) || (slide > 0.4f && rate > 800 * kDeg));
-        const bool stays = on && ((home && rate > 90 * kDeg) || (slide > 0.4f && rate > 400 * kDeg));  // (begun it goes on a little longer)
-        runs = std::clamp(runs + (free_ ? dt / 0.08f : stays ? 0.f : -dt / 0.12f), 0.f, 1.f);
+        const bool free_ = on && v > 3 && ((home && std::fabs(at) > 130 * kDeg && rate > 240 * kDeg) || (slide > 0.4f && rate > 560 * kDeg));
+        const bool stays = on && ((home && rate > 90 * kDeg) || (slide > 0.4f && rate > 280 * kDeg));  // (begun it goes on a little longer)
+        runs = std::clamp(runs + (free_ ? dt / 0.16f : stays ? 0.f : -dt / 0.22f), 0.f, 1.f);
         return at;
     }
     bool rests(float game) const { return fresh || std::fabs(at - game) < 0.02f; }
@@ -237,7 +237,9 @@ struct Hands {
             }
             if (!h.moves) {
                 // The rim runs through an open hand, which is back at its place meanwhile
-                h.at += by * (1 - runs);
+                // (and at the end of his reach it begins to slip through a closed one, and doesn't stop that one dead)
+                const float in = inward(k, h.at), out = by * side(k) > 0 ? in - t.over : -in - t.under;
+                h.at += by * (1 - runs) * (1 - smooth(out / (25 * kDeg)));
                 if (runs > 0) {
                     const float go = (h.home - h.at) * (1 - std::exp(-dt / 0.14f)) * runs;
                     h.at += std::clamp(go, -600 * kDeg * dt, 600 * kDeg * dt);
