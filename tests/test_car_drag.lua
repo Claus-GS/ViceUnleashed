@@ -77,21 +77,6 @@ test("it holds whether the game makes half or twice as much of a push, whichever
   end
 end)
 
-test("the angle slider's whole range: the nose rides about there", function()
-  local last = 0
-  for _, angle in ipairs({8, 14, 24, 45}) do
-    fake.reset()
-    local w = sim({drag_angle = angle, drag_difficulty = 1})
-    launch(w)
-    local sum, n = 0, 0
-    drive(w, 6, function(i) if i > 180 then sum, n = sum + w.pitch(), n + 1 end end)
-    local mean = sum / n
-    ok(math.abs(mean - angle) < 7, "asked " .. angle .. ", rode " .. mean)
-    ok(mean > last, "higher with each")
-    last = mean
-  end
-end)
-
 test("the throttle let go sets it down, and the car is the game's until the next launch", function()
   local w = sim()
   launch(w)

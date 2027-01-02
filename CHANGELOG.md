@@ -7,7 +7,18 @@
   turns it as people do: unhurried in a bend, hand over hand to park, very quick to catch a slide, and out of a corner it
   runs back by itself. On a fast road it turns only as far as the tyres can use. A hand that is busy (the gears, the
   phone, the window) stays there. With the phone out wheel and hands are the
-  game's own. How the car drives doesn't change. **Cars, Steering wheel** has 360 to 1080 degrees and the two switches. Not driven in the game yet.
+  game's own. How the car drives doesn't change. **Cars, Steering wheel** has 360 to 1080 degrees, moving hands on or off,
+  and a switch that hides the hands in first person, so only the wheel is seen.
+- **The back bumper touches the road in a drag wheelie.** It used to go through it when the nose got too high. The mod
+  now finds the lowest point at the back of the car as you hold both pedals, and the nose goes no higher than where that
+  point meets the road, on a slope too. The dial fits the car, so the green stays clear of the road and the end of the
+  red scrapes. Hit it hard or lean on it and the car loses body health. It is built in, with nothing to set. With
+  the flip switched on a car going over still passes through.
+- **Wheelie bars hold the car.** They are found by themselves when you hold both pedals. The bar stops the wheelie and
+  carries the back of the car, so the nose rides low and steady, and it costs no body health. On a thin bar the small
+  wheel can still dip into the road: the game has nothing solid there.
+- **No Wheelie angle slider for cars.** The car's own lowest point sets how high the nose rides, so a low car stays low and
+  a tall one comes up higher.
 
 ## 1.7.0
 
