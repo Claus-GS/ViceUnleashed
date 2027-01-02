@@ -29,11 +29,11 @@ local function start(changes, opts)
   fake.enter(w.car)
   return w
 end
--- driving for N frames, the plugin answering ANSWER five times a second (nil: it says nothing)
 local function kept(w, name)
   local n = tonumber(w.store():match('"' .. name .. '":(%-?[%d%.]+[eE%+%-%d]*)'))
   return n and tonumber(string.format("%.9g", n))
 end
+-- driving for N frames, the plugin answering ANSWER five times a second (nil: it says nothing)
 local function drive(w, n, answer)
   for i = 1, n do
     if answer and i % 12 == 1 then fake.event("viceunleashed:view", answer) end
