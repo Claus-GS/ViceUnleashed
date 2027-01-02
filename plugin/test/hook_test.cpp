@@ -844,6 +844,27 @@ static void inCarTests() {
         g_cam[kLookedAt + 4] = 0, d.off = 0;
         CHECK(std::fabs(fast - 6) < 0.1f && std::fabs(slow) < 0.1f && std::fabs(his - 6) < 0.1f,
               "the game's own view 6 degrees off the nose: kept at 65 km/h, turned back at 11, left alone while he looks round");
+        // with his look into a slide the head's turning is all the rule's: the game's own is off it at speed too
+        neck("{\"in\":1,\"look\":1,\"track\":0,\"steer\":0,\"inertia\":1,\"velocity\":1.2,\"horizon\":0.3}");
+        d.off = 6, run(3, 18, 0, 0);
+        CHECK(std::fabs(turned()) < 0.1f, "the look of his Neck FX: the game's own 6 degrees are turned back at 65 km/h too");
+        d.off = 0;
+        {
+            // the car rolled 10 degrees: the view takes 30 % of that off
+            const float a = 10 / 57.29578f;
+            d.frame(18, 0, 0);
+            for (uint8_t* at : {g_vehicle + 0x40, g_cam + 0x20}) {
+                Pose q;
+                memcpy(&q, at, sizeof(q));
+                const neckfx::Vec r = q.right.vec(), u = q.up.vec();
+                q.right.set(r * std::cos(a) + u * -std::sin(a)), q.up.set(u * std::cos(a) + r * std::sin(a));
+                memcpy(at, &q, sizeof(q));
+            }
+            finalize();
+            const float roll = -std::asin(camPose().right.z) * 57.29578f;
+            CHECK(std::fabs(roll - 7) < 0.15f, "horizon lock at 30 %: a car leaning 10 degrees shows 7");
+            neck("{\"in\":1,\"look\":1,\"track\":0,\"steer\":0,\"inertia\":1}");
+        }
         run(2, 18, 0, 0);
         neck("{\"in\":1,\"look\":1,\"smooth\":5,\"inertia\":-1,\"qswing\":9,\"qneck\":0}");
         run(0.1, 18, 0, 25);

@@ -971,6 +971,7 @@ std::atomic<float> g_optUp{0.f}, g_optFwd{0.f};                                 
 std::atomic<float> g_optSlidePace{1.f}, g_optSteerPace{1.f}, g_optRoadPace{1.f};     // how fast each look follows
 std::atomic<float> g_optSlideFrom{1.f};                                              // NeckFX's dead zone, the share kept
 std::atomic<float> g_optSmooth{1.f}, g_optInertia{0.f};                              // neckfx::Settings: smooth, inertia
+std::atomic<float> g_optVelocity{-1.f}, g_optHorizon{0.f};  // neckfx::Settings: velocity; the share of the car's roll taken off
 // The head by inertia's own numbers, when the mod says any (neck_tune in config.lua, for dialling it in while the game
 // runs): neckfx::Tune's, in its order. Not a number: the built-in one.
 constexpr struct { const char* name; float neckfx::Tune::* at; float low, high; } kTune[] = {
@@ -980,7 +981,8 @@ constexpr struct { const char* name; float neckfx::Tune::* at; float low, high; 
     {"qpower", &neckfx::Tune::power, 0.f, 0.05f},  {"qnod", &neckfx::Tune::nod, 0.f, 0.08f},
     {"qbob", &neckfx::Tune::bob, 0.f, 0.05f},      {"qneck", &neckfx::Tune::neck, 0.01f, 0.5f},
     {"qspring", &neckfx::Tune::spring, 0.01f, 0.5f},
-    {"qslow", &neckfx::Tune::slow, 0.f, 30.f},     {"qfull", &neckfx::Tune::full, 0.f, 60.f}};
+    {"qslow", &neckfx::Tune::slow, 0.f, 30.f},     {"qfull", &neckfx::Tune::full, 0.f, 60.f},
+    {"qlook", &neckfx::Tune::look, 0.5f, 50.f}};
 constexpr size_t kTunes = sizeof(kTune) / sizeof(kTune[0]);
 std::atomic<float> g_tune[kTunes];
 std::atomic<bool> g_tuneSaid{false};
@@ -1413,10 +1415,12 @@ void leanCamera(uint8_t* cam) {
     if (view != 0) centred = fixView(c.pose, p, !look && !aims, step, nosed), g_centre.armed = false;
     else if (riding) g_centre.armed = false, g_fixed = Fixed();
     else centred = centreView(c.pose, p, !g_neckLook.load(std::memory_order_relaxed) || aims || (known && looked.now), step);
-    // The game's own first-person view comes round after the car too, by itself. At speed that is part of the swing; in
-    // a slow car, where the head is to stay put (neckfx.h, Tune::slow), it is turned back onto the nose as it is for the hood.
-    if (view == 0 && !riding && g_optInertia.load(std::memory_order_relaxed) > 0)
-        centred = fixView(c.pose, p, !look && !aims, step, nosed, 1 - g_head.neck().pace()) || centred;
+    // The game's own first-person view comes round after the car too, by up to 13 degrees in his drives of Jan 2. The
+    // head's turning is all neckfx.h's, as it is in Assetto Corsa, so that is turned back onto the nose as it is for the
+    // hood; a mod from before his look into a slide (no "velocity") has it so in a slow car only.
+    const bool his = g_optVelocity.load(std::memory_order_relaxed) >= 0;
+    if (view == 0 && !riding && (his || g_optInertia.load(std::memory_order_relaxed) > 0))
+        centred = fixView(c.pose, p, !look && !aims, step, nosed, his ? 1 : 1 - g_head.neck().pace()) || centred;
     centred = centred || nosed;
 
     neckfx::Settings s;
@@ -1430,14 +1434,19 @@ void leanCamera(uint8_t* cam) {
     s.roadSpeed = g_optRoadPace.load(std::memory_order_relaxed);
     s.slideFrom = g_optSlideFrom.load(std::memory_order_relaxed);
     s.smooth = g_optSmooth.load(std::memory_order_relaxed), s.inertia = g_optInertia.load(std::memory_order_relaxed);
+    s.velocity = g_optVelocity.load(std::memory_order_relaxed);
     if (g_tuneSaid.load(std::memory_order_relaxed))
         for (size_t i = 0; i < kTunes; i++) {
             const float v = g_tune[i].load(std::memory_order_relaxed);
             if (std::isfinite(v)) s.tune.*kTune[i].at = std::clamp(v, kTune[i].low, kTune[i].high);
         }
     s.rigid = view != 0;
-    const neckfx::Lean l = g_head.at(p, ms, step, look && !aims, s, g_neckFar.load(std::memory_order_relaxed));
+    neckfx::Lean l = g_head.at(p, ms, step, look && !aims, s, g_neckFar.load(std::memory_order_relaxed));
     if (g_inCarAgain.exchange(false, std::memory_order_relaxed)) g_inCarNow = InCar();
+    // "Horizon lock: 30%": that share of the car's roll is taken off the seat's view. A car on its side or its roof
+    // keeps its own horizon.
+    if (view == 0 && !riding)
+        l.tiltSide += g_optHorizon.load(std::memory_order_relaxed) * p.right.z * smooth01((p.up.z - 0.3f) / 0.5f);
     const neckfx::Car* const now = g_head.fresh();
     if (now) g_inCarNow.add(l, *now, g_head.neck(), s, off, !look || aims, view);
     // The rider's view: the game's camera is turned to it and moved to its place, and the head's own few millimetres
@@ -2805,7 +2814,7 @@ void sayHello() {
     snprintf(json, sizeof(json),
              "{\"version\":%d,\"build\":\"%s\",\"hooked\":%s,\"native\":true,\"inside\":true,\"gate\":true,"
              "\"back\":true,\"chase\":true,\"rule\":true,\"looks\":true,\"brief\":true,\"glides\":true,\"bow\":true,"
-             "\"smooth\":true,\"orbit\":true,\"aim\":true,\"inertia\":true,\"rider\":true,\"walls\":%s,\"pad\":%d,"
+             "\"smooth\":true,\"orbit\":true,\"aim\":true,\"inertia\":true,\"velocity\":true,\"rider\":true,\"walls\":%s,\"pad\":%d,"
              "\"gradient\":%s,\"styled\":%s%s}",
              kProtocol, MG_VERSION_STR, g_hooked.load() ? "true" : "false", pRaycast ? "true" : "false", g_padKind,
              g_gradient ? "true" : "false", g_styled ? "true" : "false", g_family.load() ? ",\"family\":true" : "");
@@ -2858,6 +2867,8 @@ void onNeck(const char*, const char* json, void*) {
     option(g_optBow, "bow", 2, -20.f, 30.f), option(g_optBowUp, "bowup", 0, -2.f, 2.f);
     // (a mod from before these two says neither: the smoothing as built, and no inertia, NeckFX's own movement)
     option(g_optSmooth, "smooth", 1, 0.f, 2.f), option(g_optInertia, "inertia", 0, 0.f, 2.f);
+    // (nor the look into a slide of his Neck FX, nor its horizon lock)
+    option(g_optVelocity, "velocity", -1, -1.f, 2.5f), option(g_optHorizon, "horizon", 0, 0.f, 1.f);
     for (size_t i = 0; i < kTunes; i++)
         g_tune[i].store(static_cast<float>(field(json, kTune[i].name, NAN)), std::memory_order_relaxed);
     g_tuneSaid.store(true, std::memory_order_relaxed);

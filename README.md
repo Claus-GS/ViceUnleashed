@@ -420,8 +420,8 @@ every push and pull request; its Release workflow (run from the Actions tab, or 
 
 Made by Claus. Built on [ViceHook](https://github.com/0x000NULL/vicehook) by Ethan Aldrich. Where the game finishes its
 cameras was found in [FirstPersonRealism](https://github.com/watafoki/FirstPersonRealism) by watafoki and
-[fp-drivecam](https://github.com/reqlay/fp-drivecam) by reqlay (both MIT). In the in-car view the preset Inertia is our own;
-the head movement of the others follows Assetto Corsa's NeckFX, in code of our own.
+[fp-drivecam](https://github.com/reqlay/fp-drivecam) by reqlay (both MIT). The in-car view's head movement is our own; its look into a
+slide follows Neck FX's for Assetto Corsa, in code of our own.
 
 ## Licence
 

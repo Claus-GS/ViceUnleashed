@@ -22,7 +22,7 @@ local SET = require("settings")
 local keys = require("keys")
 local cfg, HAS, try, call, broken = SET.cfg, C.HAS, C.try, C.call, C.broken
 local TAG = C.TAG
-local RANGES, SDL_BUTTON = SET.RANGES, SET.SDL_BUTTON
+local SDL_BUTTON = SET.SDL_BUTTON
 local ELECTRIC = {raiden = true, schutzen = true}  -- one gear, like Forza's EVs: left automatic
 
 local M = {}  -- what main.lua and the menu use
@@ -558,163 +558,16 @@ end
 -- the views: the menu's name, the settings that move each, and the plugin's number for it
 HAND.VIEWS = {{"Driver's seat", "neck_seat_height", "neck_seat_forward", 0},
   {"Hood", "neck_hood_height", "neck_hood_forward", 1}, {"Bumper", "neck_bumper_height", "neck_bumper_forward", 2}}
--- Ready-made settings for the in-car view, from the calmest to the keenest (his word, Dec 23: "a slider system that
--- you can change between presets, and it has like a racing mode, a drifting mode, because ... you don't want the full
--- sensitivity of drifting in the in-view camera when you're racing ... as many categories as you think are needed to
--- cover all the ranges"). Each is every setting of the Following page and the head's four shares; the view and its
--- place are left alone. Standard is NeckFX's own values, the mod's defaults. The others are worked out from what
--- each setting does, not measured in the game: the racing ones take the slide look and the body's movement down
--- (sim racers halve the g-force movement so a braking zone doesn't nod the view), the drifting ones follow the slide
--- from its first moment and two to four times as fast as NeckFX, whose half second behind is what he saw as "the
--- camera is not going as fast as the actual drift is happening".
---
--- Inertia is the one that is meant to do for everything (his word, Dec 31: "I don't really want it to turn into the
--- bend. I just want it to be like an inertia based on how hard it's being swing, and not if there's just a road
--- coming up ... If we can dial this in and smoothen it, we'll probably can get rid of all the different options that
--- there were, like standard, rally, drift, and then it could just be just one good one"). It is the mod's default
--- and the first in the list; the head's movement in it is the plugin's own (neckfx.h, Settings::inertia), not
--- NeckFX's, and nothing in it looks at the road. The others stay until he has driven it and says it is the one.
-HAND.PRESET_KEYS = {"neck_slide", "neck_slide_amount", "neck_slide_speed", "neck_slide_from", "neck_track",
-  "neck_track_amount", "neck_track_speed", "neck_track_distance", "neck_steering", "neck_steer_speed", "neck_lean",
-  "neck_tilt", "neck_push", "neck_bumps", "neck_inertia"}
-HAND.PRESETS = {
-  -- name,          slide: amount, speed, from;  track: amount, speed, metres;  steering, speed;  lean, tilt, push,
-  -- bumps;  inertia
-  {"Inertia",       true, 0.6, 1.5, 0.75, false, 0.7, 1, 20,     0, 1,      1, 1, 1, 1,           1},
-  {"Steady",        false, 0.5, 1, 1,     false, 0.7, 1, 20,     0, 1,      0, 0, 0, 0,           0},
-  {"Race",          true, 0.3, 1, 1.5,    true, 0.5, 1, 20,      0.7, 1,    0.5, 0.25, 0.5, 0.5,  0},
-  {"Standard",      true, 0.5, 1, 1,      true, 0.7, 1, 20,      0.7, 1,    1, 1, 1, 1,           0},
-  {"Rally",         true, 0.6, 1.5, 0.75, true, 0.6, 1.5, 15,    0.7, 1,    0.75, 0.5, 0.75, 1.5, 0},
-  {"Drift",         true, 0.8, 2.5, 0.5,  false, 0.7, 1, 20,     1, 1.5,    1, 0.75, 1, 1,        0},
-  {"Drift, sharp",  true, 1, 4, 0,        false, 0.7, 1, 20,     1.2, 2,    1, 1, 1, 1,           0},
-}
-HAND.PRESET_TIPS = {
-  {"Preset: Inertia", "The head swings by inertia, and with a slide. It never follows the road"},
-  {"Preset: Steady", "A fixed view: nothing turns or moves"},
-  {"Preset: Race", "Calm: a little look into the bend, little movement"},
-  {"Preset: Standard", "NeckFX's own values"},
-  {"Preset: Rally", "Quicker, looks into slides and bends, more bumps"},
-  {"Preset: Drift, sharp", "The fastest and furthest look into a slide"},
-  {"Preset: Drift", "Follows the slide fast and far, and the wheels"},
-  {"Reset presets", "Every preset back to its built-in values"},
-  {"Sure? Press again", "Your own preset values will be lost"},
-}
--- Each preset keeps what the player changed in it (his word, Dec 23, 1:06 AM: "maybe the user can save their own
--- preferred settings on the category they've selected, and then they can be like a restart all to default. At the
--- bottom just in case they fuck their saves ... I just made the rally a little better, for rallying, but you know
--- you should be able to save it"). One preset is the chosen one (sel); the settings in force are its values. A
--- setting of the Following or Head pages that is moved is kept as that preset's own (own[its name], only what
--- differs from the built-in), in the store under "presets"; going to another preset and back brings it back.
--- Before, a changed setting made the preset "Custom", and the next move of the slider lost it.
-HAND.PRE = {own = {}, sel = 1, SURE = 3000}
-HAND.PRESET_KEY = {}
-for k, key in ipairs(HAND.PRESET_KEYS) do HAND.PRESET_KEY[key] = k end
-function HAND.presetSame(a, b)
-  if type(b) == "boolean" then return a == b end
-  return type(a) == "number" and type(b) == "number" and math.abs(a - b) < 0.004
-end
--- A preset's value for its k-th setting: the player's own, else the built-in
-function HAND.presetValue(i, k)
-  local p = HAND.PRESETS[i]
-  local own = HAND.PRE.own[p[1]]
-  if own and own[HAND.PRESET_KEYS[k]] ~= nil then return own[HAND.PRESET_KEYS[k]] end
-  return p[k + 1]
-end
-function HAND.presetSave()
-  local own, any = {}, false
-  for name, t in pairs(HAND.PRE.own) do own[name], any = t, true end
-  -- (inertia: this store has seen the preset Inertia, see presetLoad)
-  vh.store.set("presets", {sel = HAND.PRESETS[HAND.PRE.sel][1], own = any and own or nil, inertia = true})
-end
--- The settings in force are the chosen preset's: what differs from its built-in values is the player's own.
--- Says whether that changed anything (then it is kept).
-function HAND.presetOwn()
-  local P = HAND.PRE
-  local p = HAND.PRESETS[P.sel]
-  local mine, any, was = {}, false, P.own[p[1]]
-  local changed = false
-  for k, key in ipairs(HAND.PRESET_KEYS) do
-    if not HAND.presetSame(cfg[key], p[k + 1]) then mine[key], any = cfg[key], true end
-    if (was and was[key]) ~= mine[key] then changed = true end
-  end
-  P.own[p[1]] = any and mine or nil
-  if changed then HAND.presetSave() end
-  return changed
-end
--- At the start, and after Reset to config.lua: what is kept, read with care (a store written by hand or by an older
--- version), and the chosen preset. None chosen yet (the first run of this version): the built-in the settings are,
--- else the nearest one, which takes them as its own (his Rally of Dec 23, made while it still said "Custom").
-function HAND.presetLoad()
-  local P = HAND.PRE
-  P.own, P.sel, P.sure = {}, nil, nil
-  local t = vh.store.get("presets", nil)
-  for i, p in ipairs(HAND.PRESETS) do
-    if type(t) == "table" and t.sel == p[1] then P.sel = i end
-    local o = type(t) == "table" and type(t.own) == "table" and t.own[p[1]]
-    if type(o) == "table" then
-      local mine = {}
-      for k, key in ipairs(HAND.PRESET_KEYS) do
-        local v, r = o[key], RANGES[key]
-        if type(v) == "boolean" and type(p[k + 1]) == "boolean" then
-          mine[key] = v
-        elseif type(v) == "number" and v == v and type(p[k + 1]) == "number" then
-          mine[key] = r and clamp(v, r[1], r[2]) or v
-        end
-      end
-      if next(mine) then P.own[p[1]] = mine end
-    end
-  end
-  if not P.sel then
-    local least
-    for i, p in ipairs(HAND.PRESETS) do
-      local n = 0
-      for k, key in ipairs(HAND.PRESET_KEYS) do
-        if not HAND.presetSame(cfg[key], p[k + 1]) then n = n + 1 end
-      end
-      if not least or n < least then P.sel, least = i, n end
-    end
-  end
-  -- Settings kept by a version from before there was Inertia (a store of presets without its mark, or older still,
-  -- in-car settings in the menu's store and no presets): Inertia is picked, once (he asked for it in place of the
-  -- one he had, Dec 31). The one he had and his own values in it are kept, a few moves along the Preset row; what
-  -- was kept then knew no inertia, so that preset has none.
-  local before = type(t) == "table" and t.inertia ~= true
-  if t == nil then
-    local menu = vh.store.get("menu", nil)
-    before = type(menu) == "table" and menu.neck_inertia == nil and (menu.neck_slide_amount ~= nil or
-             menu.neck_track ~= nil or menu.neck_slide ~= nil or menu.neck_lean ~= nil)
-  end
-  if before and HAND.PRESETS[P.sel][1] ~= "Inertia" then
-    local was = HAND.PRESETS[P.sel]
-    cfg.neck_inertia = was[HAND.PRESET_KEY.neck_inertia + 1]
-    HAND.presetOwn()
-    vh.log(TAG .. ": the in-car view's preset is Inertia now (it was " .. was[1] ..
-           ", which is still on the Preset row)")
-    return HAND.presetSet(1)
-  end
-  HAND.presetOwn()
-end
-function HAND.presetSet(i)
-  if not HAND.PRESETS[i] then return end
-  HAND.PRE.sel = i
-  local t = {}
-  for k, key in ipairs(HAND.PRESET_KEYS) do t[key] = HAND.presetValue(i, k) end
-  SET.keepAll(t)
-  HAND.presetSave()
-end
--- Every preset back to its built-in values; the chosen one stays the chosen one
-function HAND.presetReset()
-  HAND.PRE.own, HAND.PRE.sure = {}, nil
-  HAND.presetSet(HAND.PRE.sel)
-end
-HAND.presetLoad()
-SET.watchers[#SET.watchers + 1] = function(key)
-  if HAND.PRESET_KEY[key] then HAND.presetOwn() end
-end
+-- One in-car camera, no presets (his word, Jan 2, with a picture of his Neck FX settings in Assetto Corsa: "See if we
+-- can make this, implement that into our in-cam inertia camera. And we can remove all the other options as like the
+-- standard value ones and stuff"). The head goes by inertia, and looks into a slide and holds the horizon as his
+-- settings have it: Velocity 120 % (neck_velocity), full from 50 km/h, its filtering speed 10 %, no steering, no look
+-- ahead, horizon lock 30 % (neck_horizon). What the old presets kept is let go.
+if vh.store.get("presets", nil) ~= nil then vh.store.delete("presets") end
 -- leftAt: the view was given back then, and the plugin hasn't said yet that the game is in third person again
 HAND.IN = {WAIT = 4000, LEAVE = 1000}
 HAND.NECK_TUNE = {"swing", "hold", "rest", "lean", "tilt", "brake", "power", "nod", "bob", "neck", "spring",
-  "slow", "full"}
+  "slow", "full", "look"}
 -- The car's own body numbers, said always, so that a ViceUnleashed.asi from before them goes by them too: next to
 -- nothing forward, back, up and down (claus, Jan 2: "I don't really want a lot of vertical inertia. More of like
 -- horizontal left and right. And not really forward and backwards from braking either"). The same as neckfx.h's.
@@ -743,7 +596,7 @@ HAND.SEAT, HAND.BOW = {"First person", "", "", 0}, {"Bow", "", "", 3}
 --    His own look round and his aim stay his;
 --  - the view doesn't look into a slide (slide: the share of the car's slide following that is kept), nor into a bend
 --    or after the wheels;
---  - the head goes by inertia whatever the car's preset is, and by little of it: its heading is the rider's view's
+--  - the head goes by inertia whatever the car's share of it is, and by little of it: its heading is the rider's view's
 --    (swing 0), its body movement is a share of the car's (body) through a neck that gives more slowly (neck,
 --    spring).
 -- (A ViceUnleashed.asi from before the rider's view doesn't know its words: the rest is there without.)
@@ -766,7 +619,7 @@ function HAND.bikeNeck(word, tune)
   local body = math.max(n("body"), 0)
   word.slide, word.track, word.steer = word.slide * math.min(math.max(n("slide"), 0), 1), 0, 0
   word.lean, word.tilt, word.push, word.bumps = word.lean * body, word.tilt * body, word.push * body, word.bumps * body
-  word.inertia = 1
+  word.inertia, word.velocity, word.horizon = 1, nil, nil
   for i = 1, #HAND.BIKE_RIDER do
     local key = HAND.BIKE_RIDER[i]
     word[key[2]] = n(key[1])
@@ -824,12 +677,12 @@ function HAND.insideTick(now)
       bowUp = cfg.boat_bow_height
     end
     local word = {["in"] = 1, bow = bow, bowup = bowUp, look = look,
-      slide = cfg.neck_slide and cfg.neck_slide_amount or 0,
-      track = cfg.neck_track and cfg.neck_track_amount or 0, steer = cfg.neck_track and 0 or cfg.neck_steering,
-      far = cfg.neck_track_distance, lean = cfg.neck_lean, tilt = cfg.neck_tilt, push = cfg.neck_push,
+      velocity = cfg.neck_velocity, horizon = cfg.neck_horizon,
+      -- (for a ViceUnleashed.asi from before those two: the look into a slide as it was, and none at the road)
+      slide = 0.6, sspeed = 1.5, from = 0.75, track = 0, steer = 0,
+      lean = cfg.neck_lean, tilt = cfg.neck_tilt, push = cfg.neck_push,
       bumps = cfg.neck_bumps, up = cfg[view[2]] or 0, fwd = cfg[view[3]] or 0, view = view[4],
-      sspeed = cfg.neck_slide_speed, from = cfg.neck_slide_from, tspeed = cfg.neck_track_speed,
-      stspeed = cfg.neck_steer_speed, inertia = cfg.neck_inertia, smooth = cfg.neck_smooth}
+      inertia = cfg.neck_inertia, smooth = cfg.neck_smooth}
     -- (the head by inertia's own numbers, when config.lua has any: neck_tune, for dialling it in while the game runs)
     local tune = type(cfg.neck_tune) == "table" and cfg.neck_tune or {}
     if S.class == "bike" then tune = HAND.bikeNeck(word, tune) end
@@ -4366,7 +4219,6 @@ function M.unload()
   M.stop()
 end
 function M.reset()  -- (every setting back to config.lua's)
-  HAND.presetLoad()
   if not HAND.driftOn() then camOff() end
   S.ready = false
 end

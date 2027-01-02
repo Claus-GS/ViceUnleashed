@@ -619,6 +619,46 @@ int main() {
                   "a slide at 70 km/h: the view goes all the way it went, %.1f degrees", slid(70, 0.5));
             CHECK(std::fabs(slid(12, 0.5)) < 0.1, "the same slide run out to 12 km/h: the view is ahead again (%.2f degrees)", slid(12, 0.5));
         }
+        // His Neck FX settings in Assetto Corsa (Jan 2): velocity 120 %, full from 50 km/h, filtering speed 10 %
+        {
+            const auto set = [&](Both& b) { inert(b), b.s.tune = neckfx::Tune(), b.s.velocity = 1.2f; };
+            const auto held = [&](double kmh, double slide) {  // a slide held straight on: where the view ends
+                Both b;
+                set(b);
+                Car c;
+                c.speed = kmh / 3.6, c.slide = slide;
+                b.run(c, 4);
+                return degrees(b.now.lookSide);
+            };
+            const double some = held(70, 0.35), deep = held(70, 0.87), other = held(70, -0.87);
+            CHECK(std::fabs(some - 10.8) < 1 && deep > 23 && deep < 30 && std::fabs(deep + other) < 0.2,
+                  "his velocity 120 %%: 20 degrees sideways turns the view %.1f, 50 degrees %.1f (the other way %.1f)", some, deep, other);
+            CHECK(std::fabs(held(12, 0.87)) < 0.1 && held(31, 0.87) > 0.3 * deep && held(31, 0.87) < 0.7 * deep && std::fabs(held(50, 0.87) - deep) < 0.3,
+                  "the same 50 degrees at 12, 31 and 50 km/h: %.1f, %.1f and %.1f", held(12, 0.87), held(31, 0.87), held(50, 0.87));
+            CHECK(std::fabs(held(60, 3.14159)) < 0.1, "backing up straight: the view stays ahead (%.2f degrees)", held(60, 3.14159));
+            double most = 0;
+            for (int i = -31; i <= 31; i++) most = std::max(most, std::fabs(held(80, i * 0.1)));
+            CHECK(most < 52, "spun all the way round: never further than %.0f degrees", most);
+            // thrown from one side to the other and over shaking ground: no jerk
+            Both b;
+            set(b);
+            Car c;
+            c.speed = 22, c.shake = 0.006;
+            b.run(c, 3);
+            Seen look;
+            for (int i = 0; i < 46 * 12; i++) c.slide = 0.6 * std::sin(i / 46.0 * 2.5), b.frame(c, 1 / 46.0), look.add(b.neck.look());
+            CHECK(look.most > 12 && look.least < -12 && look.rough() < 0.1,
+                  "from one slide into the other: %.0f to %.0f degrees, unevenly by %.3f degrees a frame", look.least, look.most, look.rough());
+            // reversing round on full lock at 10 km/h, which swung the view to one side in his clip of Jan 1
+            neckfx::Neck n;
+            double far = 0;
+            for (int i = 0; i < 120; i++) {
+                neckfx::Car r;
+                r.dt = 1 / 60.f, r.speed = 2.8f, r.turn = 2, r.side = r.turn * 1.35f, r.ahead = -1;
+                far = std::max(far, std::fabs(degrees(n.step(r, b.s).lookSide)));
+            }
+            CHECK(far < 0.1, "reversing round on full lock: the view stays ahead (%.2f degrees)", far);
+        }
         // As built, braking, power and bumps hardly move the head (his word, Jan 2)
         {
             Both b;
