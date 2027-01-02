@@ -273,7 +273,10 @@ function M.look(now, dt, car, o, pitch, turn)
   S.baseWas = base
   if not raw then M.stop, M.touching = nil, false return end
   M.stop = M.stop and M.stop + (raw - M.stop) * math.min(1, dt / STOP.EASE) or raw
-  S.slow = (S.slow or S.rest) + (raw - (S.slow or S.rest)) * math.min(1, dt / STOP.SLOW)
+  -- (what the dial is laid out by. On bars: the angle it touches at once the road has lifted the back up again. By the
+  -- angle of the moment, its springs sunk, the dial asked for too little, and the front wheels hardly left the road)
+  local most = raw + (bar and S.sunk and arm and arm > 0.3 and math.max(S.sunk, 0) / arm or 0)
+  S.slow = (S.slow or S.rest) + (most - (S.slow or S.rest)) * math.min(1, dt / STOP.SLOW)
   -- (how fast the bumper came down a moment ago: by the time it is there it has been slowed for the road)
   S.down = math.max((S.down or 0) * math.max(0, 1 - dt / 0.15), turn * (arm or 1))
   local was = M.touching
