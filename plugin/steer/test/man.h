@@ -6,7 +6,7 @@
 using namespace steerfx;
 
 // A made-up driver: pelvis, chest, and for each side a collarbone, a helper, upper arm, a helper, forearm, a roll bone,
-// hand, two fingers of two bones.
+// hand, two fingers of two bones. The right arm is the left one's image, its bones' axes turned half round about FLIP.
 struct Man {
     std::vector<uint8_t> mem;
     std::vector<int> parent;
@@ -21,11 +21,23 @@ struct Man {
         const Bones s = bones();
         for (int b = 0; b < s.n; b++) Bones::write(s.local(b), local[size_t(b)]), Bones::write(s.object(b), object(b));
     }
-    Man() {
+    explicit Man(Quat flip = {0, 1, 0, 0}) {
         add(-1, {0, 0, 0});
         add(0, {0, 0.02f, 0.45f}, about({1, 0, 0}, 0.2f));
         for (int k = 0; k < 2; k++) {
-            const float x = k ? 1.f : -1.f;
+            if (k) {
+                const int first = arm[0][0], n = int(parent.size()) - first;
+                for (int b = first; b < first + n; b++) {
+                    const Place o = object(b);
+                    const Place me{Quat{o.q.x, -o.q.y, -o.q.z, o.q.w} * flip, {-o.t.x, o.t.y, o.t.z}};
+                    const int up = parent[size_t(b)] < first ? parent[size_t(b)] : parent[size_t(b)] + n;
+                    const Place l = inverse(object(up)) * me;
+                    add(up, l.t, l.q);
+                }
+                for (int i = 0; i < 4; i++) arm[1][i] = arm[0][i] + n;
+                break;
+            }
+            const float x = -1;
             const int c = add(1, {x * 0.08f, 0, 0}, about({0, 0, 1}, x * 0.3f));
             add(c, {x * 0.12f, 0.02f, 0.01f});
             const Place cw = object(c);

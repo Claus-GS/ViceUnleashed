@@ -352,7 +352,7 @@ struct Wheel {
     // A wrist there can be a hand's that holds the rim
     bool holds(Vec wrist, float loose = 0) const {  // (LOOSE: and so much beside it, m: one that held it just now)
         const float o = out(wrist), b = before(wrist);
-        return o > 0.08f - loose && o < 0.36f + loose && b > -0.10f - loose && b < 0.24f + loose;
+        return o > 0.10f - loose && o < 0.30f + loose && b > -0.06f - loose && b < 0.16f + loose;
     }
 };
 
@@ -511,6 +511,63 @@ struct Arm {
         hold = learnt ? mix(hold, h, k) : h, palm = learnt ? mix(palm, grip, k) : grip;
         round = w.round(palm);
         learnt = finite(hold.t) && finite(palm);
+    }
+
+    // The other arm's hold, as in a mirror. Right and left are each other's image, but for the axes of their bones, which
+    // may point the other way: which do is read from where the bones are on their parents. OF is the other arm, learnt,
+    // and its bones come in the same order. False: these two aren't a pair, and nothing is changed.
+    bool mirror(const Bones& s, const Wheel& w, const Arm& of) {
+        if (!ok || !of.ok || !of.learnt) return false;
+        const int by = hand - of.hand;
+        if (upper - of.upper != by || fore - of.fore != by) return false;
+        static int16_t twin[kArmBones];  // (one thread, as in pose)
+        static const Vec kFlip[4] = {{-1, 1, 1}, {1, -1, 1}, {1, 1, -1}, {-1, -1, -1}};
+        float off[4] = {0, 0, 0, 0};
+        int pairs = 0;
+        for (int i = 0, j = 0; i < n; i++) {
+            twin[i] = -1;
+            const int b = bone[i] - by;
+            while (j < of.n && of.bone[j] < b) j++;
+            if (j >= of.n || of.bone[j] != b || of.part[j] != part[i] || part[i] == BESIDE) continue;
+            if (bone[i] != upper && of.parent[j] != parent[i] - by) continue;
+            const Vec me = Bones::read(s.local(bone[i])).t, it = Bones::read(s.local(b)).t;
+            if (bone[i] != upper) {
+                if (std::fabs(length(me) - length(it)) > 0.004f) continue;
+                for (int f = 0; f < 4; f++) off[f] += length(me - Vec{it.x * kFlip[f].x, it.y * kFlip[f].y, it.z * kFlip[f].z});
+                pairs++;
+            }
+            twin[i] = int16_t(j);
+        }
+        int f = 0;
+        for (int i = 1; i < 4; i++) if (off[i] < off[f]) f = i;
+        if (pairs < 6 || off[f] > 0.004f * float(pairs)) return false;
+        const Vec flip = kFlip[f];
+        const auto image = [&](Place p) {  // in a pair's own axes
+            return Place{{-p.q.x * flip.x, -p.q.y * flip.y, -p.q.z * flip.z, p.q.w}, {p.t.x * flip.x, p.t.y * flip.y, p.t.z * flip.z}};
+        };
+        static Place had[kArmBones];
+        const Place back = inverse(Bones::read(s.object(collar)));
+        int at[3] = {-1, -1, -1};
+        for (int i = 0; i < n; i++) {
+            had[i] = learnt ? rest[i] : back * Bones::read(s.object(bone[i]));
+            if (bone[i] == upper) at[0] = i;
+            if (bone[i] == fore) at[1] = i;
+            if (bone[i] == hand) at[2] = i;
+        }
+        for (int i : at) if (i < 0 || twin[i] < 0) return false;
+        for (int i = 0; i < n; i++) {
+            if (twin[i] >= 0) { rest[i] = image(of.rest[twin[i]]); continue; }
+            rest[i] = had[i];
+            for (int j = 0; j < i; j++)  // (a sleeve's bone goes with the one it hangs from)
+                if (bone[j] == parent[i]) { rest[i] = rest[j] * (inverse(had[j]) * had[i]); break; }
+        }
+        const float mid = 2 * w.middle.x;
+        const auto across = [&](Vec v) { return Vec{mid - v.x, v.y, v.z}; };
+        // The image of the turn: seen in the mirror, and then the axes that point the other way
+        const Quat seen{of.hold.q.x, -of.hold.q.y, -of.hold.q.z, of.hold.q.w};
+        const Quat axes = f == 0 ? Quat{} : f == 1 ? Quat{0, 0, 1, 0} : f == 2 ? Quat{0, 1, 0, 0} : Quat{1, 0, 0, 0};
+        hold = {seen * axes, across(of.hold.t)}, palm = across(of.palm), round = w.round(palm);
+        return learnt = finite(hold.t) && finite(palm);
     }
 
     // Where the hand is, holding the rim at AT round it, LIFTED metres off it, ACROSS of the way to its middle

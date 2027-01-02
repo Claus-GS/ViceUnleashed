@@ -75,7 +75,7 @@ int main() {
     Body b;
     const Vec home[2] = {b.hand(0), b.hand(1)};
     for (int i = 0; i < 60; i++) frame(16), say(on), wheelAngle(&car, 0), b.pose();
-    CHECK(g_tally.learnt == 2, "straight ahead both holds are learnt: %u (%s)", g_tally.learnt.load(), kOdd[g_tally.last]);
+    CHECK(g_tally.learnt >= 1 && g_driver.pair, "straight ahead the left hold is learnt, and the right one is its image: %u (%s)", g_tally.learnt.load(), kOdd[g_tally.last]);
     CHECK(g_driver.side[0].share == 1 && g_driver.side[1].share == 1, "and the hands are the mod's");
     for (int k = 0; k < 2; k++) CHECK(length(b.hand(k) - home[k]) < 2e-3f, "but where they were: %.4f", length(b.hand(k) - home[k]));
     float most = 0, moved = 0;
@@ -108,8 +108,20 @@ int main() {
         }
     }
     const Vec gear = Bones::read(Bones{b.game.data(), b.man.bones().n}.object(b.man.arm[1][3])).t;
-    for (int i = 0; i < 60; i++) frame(16), say(on), wheelAngle(&car, 135 * kDeg), b.pose();
-    CHECK(length(b.hand(1) - gear) < 1e-4f, "the hand at the gears is left alone");
+    for (int i = 0; i < 300; i++) frame(16), say(on), wheelAngle(&car, 0), b.pose();
+    CHECK(length(b.hand(1) - gear) < 1e-4f, "straight ahead the hand at the gears is left alone");
+    for (int i = 0; i < 120; i++) frame(16), say(on), wheelAngle(&car, 135 * kDeg), b.pose();
+    CHECK(length(b.hand(1) - gear) > 0.2f && b.man.w.holds(b.hand(1), 0.07f), "a lot to turn: it comes to help");
+    for (int i = 0; i < 40; i++) {  // the game moves it: to change gear, say
+        const Bones s{b.game.data(), b.man.bones().n};
+        for (int f = b.man.arm[1][3]; f < s.n; f++) {
+            Place p = Bones::read(s.object(f));
+            p.t = p.t + Vec{0.01f, 0, 0};
+            Bones::write(s.object(f), p);
+        }
+        frame(16), say(on), wheelAngle(&car, 135 * kDeg), b.pose();
+    }
+    CHECK(length(b.hand(1) - gear) < 0.45f && g_driver.side[1].share < 0.3f, "busy with something the game has it back: %.2f", g_driver.side[1].share);
     CHECK(g_driver.side[0].share == 1, "the other still steers");
     // the mod falls silent: the game's own again
     for (int i = 0; i < 120; i++) frame(16), wheelAngle(&car, 0), b.pose();

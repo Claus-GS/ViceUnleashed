@@ -285,8 +285,44 @@ static void arms() {
     }
 }
 
+// The right hand lies limp in his lap: it gets the left one's hold, mirrored
+static void mirrored() {
+    for (const Quat flip : {Quat{0, 1, 0, 0}, Quat{1, 0, 0, 0}, Quat{0, 0, 1, 0}, Quat{}}) {
+        Man m(flip);
+        const Bones s = m.bones();
+        const auto up = [&](int b) { return m.parent[size_t(b)]; };
+        Arm l, r;
+        CHECK(l.find(s.n, m.arm[0][1], m.arm[0][2], m.arm[0][3], up) && r.find(s.n, m.arm[1][1], m.arm[1][2], m.arm[1][3], up), "two arms");
+        const std::vector<uint8_t> held = m.mem;
+        CHECK(!r.mirror(s, m.w, l), "nothing to mirror yet");
+        l.learn(s, m.w, 1);
+        // bent and turned at the shoulder, the elbow, the wrist and a finger
+        for (int b : {m.arm[1][1], m.arm[1][2], m.arm[1][3], m.arm[1][3] + 1}) m.local[size_t(b)].q = m.local[size_t(b)].q * about(unit(Vec{1, float(b % 3), 0.5f}), 0.6f);
+        m.put();
+        CHECK(length(Bones::read(s.object(r.hand)).t - Bones::read(held.data() + (s.object(r.hand) - s.at)).t) > 0.04f, "it is somewhere else");
+        CHECK(r.mirror(s, m.w, l), "a pair");
+        CHECK(near(r.round, -l.round, 0.01f), "on the other side: %.1f", r.round / kDeg);
+        CHECK(r.pose(s, r.goal(m.w, r.round, 0, 65 * kDeg), 1), "posed");
+        for (int i = 0; i < r.n; i++) {  // every bone is where it was as he held it with both
+            if (r.part[i] == BESIDE) continue;
+            const Place is = Bones::read(s.object(r.bone[i])), want = Bones::read(held.data() + (s.object(r.bone[i]) - s.at));
+            CHECK(length(is.t - want.t) < 2e-3f, "bone %d: %.4f m off", r.bone[i], length(is.t - want.t));
+            CHECK(std::fabs(is.q.x * want.q.x + is.q.y * want.q.y + is.q.z * want.q.z + is.q.w * want.q.w) > 0.9999f, "bone %d is turned right", r.bone[i]);
+        }
+        CHECK(r.mirror(s, m.w, l) && near(r.round, -l.round, 0.01f), "and again");
+    }
+    Man m;  // not each other's image: left as it is
+    m.local[size_t(m.arm[1][3] + 1)].t = {0.2f, 0.1f, 0}, m.local[size_t(m.arm[1][3] + 2)].t = {0.2f, 0.1f, 0}, m.local[size_t(m.arm[1][3])].t = {0.1f, 0.2f, 0};
+    m.put();
+    const auto up = [&](int b) { return m.parent[size_t(b)]; };
+    Arm l, r;
+    l.find(m.bones().n, m.arm[0][1], m.arm[0][2], m.arm[0][3], up), r.find(m.bones().n, m.arm[1][1], m.arm[1][2], m.arm[1][3], up);
+    l.learn(m.bones(), m.w, 1);
+    CHECK(!r.mirror(m.bones(), m.w, l) && !r.learnt, "no pair");
+}
+
 int main() {
-    wheel(), hands(), rounds(), arms();
+    wheel(), hands(), rounds(), arms(), mirrored();
     printf("%s: %d checks, %d failed\n", g_bad ? "FAIL" : "PASS", g_n, g_bad);
     return g_bad != 0;
 }

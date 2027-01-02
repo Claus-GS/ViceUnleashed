@@ -318,9 +318,16 @@ struct Driver {  // (one thread at a time: g_driverBusy)
         float held = 0, away = 0, steady = 0, share = 0;  // seconds the game's hand is on the rim, off it, and still
         Vec was;
         bool on = false, wrote = false;
+        float rests = 0;  // seconds the game's hand lies still somewhere, and where
+        Vec lies;
+        bool fetched = false;  // and was taken from there to help
         Place last;  // what was written for the hand: the game doesn't pose him afresh on every pass
     } side[2];
     double when = -1;
+    bool pair = false;  // the right hand has the left one's hold, mirrored
+    int looks = 0;
+    bool busy = false;  // the turn needs both hands
+    float calm = 0;
 };
 Driver g_driver;
 std::atomic_flag g_driverBusy = ATOMIC_FLAG_INIT;
@@ -399,6 +406,10 @@ void driverPosed(uint8_t* skeleton) {
         for (auto& a : d.arm) if (a.learnt) a.round = wheel.round(a.palm);
     }
 
+    // A lot to turn, or a slide: that takes both hands, and a hand that lies about is fetched
+    if (std::fabs(rim.at) > 60 * kDeg || rim.slid > 0.4f) d.busy = true, d.calm = 0;
+    else if (std::fabs(rim.at) < 25 * kDeg && (d.calm += dt) > 2) d.busy = false;
+
     bool on[2], fresh[2];
     for (int k = 0; k < 2; k++) {
         auto& side = d.side[k];
@@ -416,6 +427,10 @@ void driverPosed(uint8_t* skeleton) {
             if (side.away > (far_ ? 0.4f : 0.12f)) side.on = false;
             side.steady = steerfx::length(hand.t - side.was) < 0.015f ? side.steady + dt : 0;
             if (side.steady == 0) side.was = hand.t;
+            const float gone = steerfx::length(hand.t - side.lies);
+            side.rests = gone < (side.fetched ? 0.10f : 0.04f) ? side.rests + dt : 0;
+            if (side.rests == 0) side.lies = hand.t;
+            side.fetched = d.busy && !side.on && side.rests > 0.6f;
             // Once a wheel: where its middle is, from the game's own hand going round with it
             if (d.foundShare < 0 && side.on && age < 0.5 && std::fabs(rim.at) < 150 * kDeg) {
                 auto& r = d.rounds[k];
@@ -441,7 +456,13 @@ void driverPosed(uint8_t* skeleton) {
             if (side.on && side.steady > 0.25f && std::fabs(rim.at) < 4 * kDeg && std::fabs(rim.speed) < 15 * kDeg &&
                 rim.when >= 0 && age < 0.5 && wheel.holds(hand.t)) {
                 const bool first = !arm.learnt;
-                arm.learn(s, wheel, first ? 1.f : std::min(1.f, 2 * dt));
+                if (k == 0 || !d.pair) arm.learn(s, wheel, first ? 1.f : std::min(1.f, 2 * dt));
+                // The game often has his right hand only lie there, limp. The left one truly holds the wheel: both do as that
+                if (k == 0 && arm.learnt && (!d.pair || ++d.looks % 30 == 0)) {
+                    const bool was = d.pair;
+                    d.pair = d.arm[1].mirror(s, wheel, arm);
+                    if (d.pair != was || first) log("his right hand %s", d.pair ? "holds it as the left one does" : "can't be made like the left one: it is as the game has it");
+                }
                 if (first && arm.learnt) g_tally.learnt.fetch_add(1, std::memory_order_relaxed);
                 g_tally.home[k].store(arm.round, std::memory_order_relaxed);
                 g_tally.off[k].store(wheel.out(arm.palm), std::memory_order_relaxed);
@@ -449,7 +470,7 @@ void driverPosed(uint8_t* skeleton) {
         } else {
             g_tally.again.fetch_add(1, std::memory_order_relaxed);
         }
-        const bool want = live && side.on && arm.learnt;
+        const bool want = live && (side.on || side.fetched) && arm.learnt;
         side.share = std::clamp(side.share + (want ? dt : -dt) / 0.35f, 0.f, 1.f);
         on[k] = arm.learnt && (want || side.share > 0);
     }
