@@ -12,6 +12,7 @@
 --   air.lua       helicopters and planes: the air camera (flight.lua, Vice Flight's own file)
 --   stunts.lua    helicopters and planes: flips, loops and rolls (stuntfly.lua, Vice Stunts' flying)
 --   boats.lua     the airboat: its speed, steering, land and spins (boatdrive.lua, Vice Airboat's driving)
+--   steering.lua  cars: the steering wheel's turning and the driver's hands (ViceSteering's own file)
 --   motorboat.lua every other motorboat: planing, weight (hull.lua: how it rides)
 --   menu.lua      the one menu (buttons.lua: its pages for the buttons and the keys)
 --   keys.lua      the keys and the buttons, bound and said in one place
@@ -30,7 +31,7 @@ local TAG = C.TAG
 local PARTS = {{file = "wheelie", what = "the bike side"}, {file = "gears", what = "the car side and the gears"},
   {file = "rally", what = "the rally side"}, {file = "air", what = "the air camera"},
   {file = "stunts", what = "the stunt side"}, {file = "boats", what = "the airboat side"},
-  {file = "motorboat", what = "the motorboat side"}}
+  {file = "motorboat", what = "the motorboat side"}, {file = "steering", what = "the steering wheel"}}
 
 local menu
 local function off(part, err)
@@ -60,6 +61,7 @@ do
     boats.motor = PARTS[7].mod
     menu.put("motorboat", PARTS[7].mod.pages)
   end
+  if PARTS[8].mod then menu.put("steering", PARTS[8].mod.pages) end
   if rally then menu.add("rally", "rally", "Rally", rally.tip, rally.pages, rally) end
   menu.failed = function(name, err)
     for _, part in ipairs(PARTS) do if part.file == name then off(part, err) end end
@@ -133,6 +135,14 @@ vh.on_unload(function()
   pcall(keys.free)
 end)
 
+-- The gear he is in with manual gears on, 0 in neutral (nil: it shifts by itself). For the hand on the lever in
+-- steering.lua
+function C.gearNow()
+  local G = PARTS[2].mod
+  if not G or not G.S.on or G.S.skip then return nil end
+  return G.S.neutral and 0 or G.S.gear
+end
+
 -- What the mod is doing, for other mods and the offline tests: a copy, so nothing can change it from outside.
 vh.exports.state = function()
   local G, W = PARTS[2].mod, PARTS[1].mod
@@ -148,6 +158,7 @@ end
 vh.exports.stunts = function() if PARTS[5].mod then return PARTS[5].mod.inside() end end  -- (for the tests)
 vh.exports.boats = function() if PARTS[6].mod then return PARTS[6].mod.inside() end end
 
+vh.exports.steering = function() if PARTS[8].mod then return PARTS[8].mod.inside() end end
 vh.exports.motorboat = function() if PARTS[7].mod then return PARTS[7].mod.inside() end end
 
 vh.log(string.format("%s %s loaded: the key %s in cars, the kickstart %s on bikes, manual gears %s / %s, menu on %s",

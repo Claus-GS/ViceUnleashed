@@ -75,5 +75,9 @@ stage can be recorded by driving it.
 The stage names, "Animal Crackers" and the groups' names are the names the game gives its races and are used as labels.
 Apart from the stages' lines the mod holds no game data.
 
+What the plugin knows about the steering wheel and a body's bones in build 1.0.2.1 was found by
+[gta6-wheel](https://github.com/kipavy/gta6-wheel) (GPL-3.0), [gta6-vr](https://github.com/vilaherba-design/gta6-vr)
+(GPL-3.0) and [ViceHook](https://github.com/0x000NULL/vicehook) (MIT). Only those facts are used: the code is our own.
+
 ViceUnleashed is a fan-made mod. It is not made by, endorsed by or affiliated with Rockstar Games or Take-Two
 Interactive. Grand Theft Auto and GTA are their trademarks.

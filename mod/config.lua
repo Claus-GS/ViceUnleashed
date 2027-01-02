@@ -483,6 +483,75 @@ return {
   boat_power = 100,          -- what is added to the game's engine, in percent (0 to 200, 0: nothing)
   boat_steering = 100,       -- how hard it turns, in percent (0 to 200, 0: the game's own)
 
+  -- ==== THE STEERING WHEEL ==========================================================================================
+  -- The car's steering wheel turns as far as a real one, and the driver's hands go round with it. How the car drives
+  -- doesn't change. In the menu: Cars, Steering wheel.
+  steering = true,           -- false: the game's own, which turns 270 degrees from lock to lock
+  steering_lock = 900,       -- degrees from one lock to the other (180 to 1440). Most road cars have about 900, a
+                             -- sports car 720, a racing car 360 to 540
+  steering_show_hands = true, -- false: in first person only the wheel is seen, without hands. From outside they stay
+  steering_hands = true,     -- (only here) false: the hands are the game's own, which hold the wheel loosely
+  -- The fine numbers (only here, not in the menu). Take the two dashes before one away to change it.
+  steering_tune = {
+    -- The wheel
+    -- speed_small = 300,     -- how fast he turns the wheel, degrees a second: a little further,
+    -- speed_big = 440,       -- a long way, as to park or in a hairpin,
+    -- speed_slide = 560,     -- and to catch a slide
+    -- speed_back = 440,      -- how fast it runs back to the middle once the car rolls
+    -- quickness = 7.5,       -- how soon a movement is done. Higher: snappier
+    -- road = 1,              -- 1: on a fast road the wheel turns only as far as the tyres can use. 0: always all of it
+    -- life = 1.2,            -- degrees of small corrections on a straight. 0: none
+    -- steady = 8,            -- in a slide it stands still while the stick trembles by less than this, degrees
+    -- Where the hands go. Degrees are from the wheel's own side of a hand, its 9 or 3 o'clock
+    -- hands_at = 42,         -- where they are on a straight, degrees from the top. 42: about 10 and 2 o'clock
+    -- arms_cross = 150,      -- how much he minds reaching over his other arm: 1000 never, 30 often. At 150 he does it
+    --                        -- now and then, for a moment at the top, in a long quick turn
+    -- hands_change = 120,    -- how much he minds letting go. Higher: fewer and longer pulls
+    -- hands_low = 40,        -- and how much he minds having both hands low when the turn ends
+    -- reach_over = 125,      -- this far a hand goes along with the wheel, up and over to the other side (90: the top),
+    -- reach_across = 150,    -- and this far at the most
+    -- reach_under = -13,     -- this far down at its own side he can see it (less than 0: above the middle),
+    -- reach_low = 72,        -- and this far down it goes at the most
+    -- take_over = 90,        -- letting go it takes the wheel again this far over at the most: at the top,
+    -- take_beyond = 125,     -- (reaching over the other arm: here)
+    -- take_under = -25,      -- or this far down at its own side
+    -- hand_step = 45,        -- degrees the wheel turns while a hand is off it, as long as that takes
+    -- hand_time = 0.42,      -- no more seconds than this
+    -- hand_quick = 0.20,     -- and no fewer than this, with the wheel spinning
+    -- hand_lift = 0.05,      -- metres it comes off the wheel on the way
+    -- settle = 0.35,         -- seconds the wheel is nearly still before the hands go back to where they rest
+    -- both_hands = 1,        -- 1: under way a hand that lies about comes to the wheel. 0: only for a big turn, a slide
+    -- The gear lever, with manual gears. The game doesn't say where a car has its lever, so this is where the Elegy has
+    -- it: if the hand misses it in another car, change these
+    -- shift_hand = 1,        -- 0: the hands stay on the wheel when he shifts
+    -- lever_ahead = 0.035,   -- metres from the wheel's middle to the knob: ahead (less than 0: nearer to him),
+    -- lever_down = 0.095,    -- and down (less than 0: up)
+    -- lever_aside = 0,       -- and to the side, from him. 0: the knob is in the middle of the car
+    -- lever_half = 0.023,    -- half of how thick the knob is
+    -- lever_throw = 0.02,    -- how far it goes into a gear
+    -- lever_fetch = 0.20,    -- seconds: the hand on its way there,
+    -- lever_push = 0.12,     -- moving the lever,
+    -- lever_stay = 0.14,     -- staying on it in case the next shift comes at once,
+    -- lever_leave = 0.32,    -- and on its way back to the wheel
+    -- How a hand holds it
+    -- rim_radius = 0,        -- metres from the wheel's middle to its rim. 0: as the game's own hands show
+    -- rim_half = 0.013,      -- half of how thick the rim is, metres
+    -- grasp = 1,             -- how far the fingers close
+    -- hand_turn = 0,         -- degrees more the hand is turned round the rim, its back towards him (-40 to 60)
+    -- grip_forward = 0,      -- metres the rim lies further towards the fingers (less than 0: towards the wrist)
+    -- grip_off = 0,          -- and metres the palm is further off it
+    -- hand_slant = 27,       -- degrees a hand lies across the rim at the most, in line with its arm
+    -- elbow_out = 18,        -- degrees the elbows are out at the side,
+    -- elbow = 58,            -- and how far they come up as a hand goes over to the other side
+    -- For when the hands aren't on the rim, metres: the middle of the circle they go round
+    -- middle_up = 0,         -- higher,
+    -- middle_right = 0,      -- further to the right,
+    -- hands_out = 0,         -- the circle wider,
+    -- hands_closer = 0,      -- and closer to him
+    -- body_size = 0,         -- how big he is drawn, 1 as his skeleton is (Lucia: 0.942). 0: measured
+    -- lead = 1,              -- 1: the hands go by where the wheel will be in the picture. 0: by where it was
+  },
+
   -- ==== FOR REPORTS =================================================================================================
   record = false,            -- true: each wheelie and hop goes to bikelog-<model>.csv beside this file
   debug = false,             -- true: what the bike side sees, each tenth of a second, in ViceHook.log

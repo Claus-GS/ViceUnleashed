@@ -11,6 +11,7 @@ local cfg = SET.cfg
 
 local C = {
   TAG = "ViceUnleashed", VERSION = SET.VERSION, PROTOCOL = 2, EV = "viceunleashed:",
+  STEER_EV = "viceunleashed:steer_",  -- (steering.lua's: the same file in ViceSteering has others)
   -- the plugin: nil still asked for, true there, false not there; what it said of itself; does it hide buttons
   plugin = nil, pluginInfo = nil, hooked = false, hellos = 0, helloAt = 0,
   paused = false, faded = false, shy = false, menuOpen = false, viceMenu = false, drew = false,

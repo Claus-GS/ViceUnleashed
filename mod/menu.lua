@@ -226,6 +226,10 @@ PAGES.cars = {title = "Cars", draw = function()
     row.switch("race", "Race mode", "Grip driving: no drift torque, no drift help")
     row.page("drift", "Brakes and drift", "Brakes, engine braking, drifting")
   end
+  if PAGES.steering then
+    row.page("steering", "Steering wheel", "How far it turns, and the hands on it",
+      cfg.steering and cfg.steering_lock .. "\u{B0}" or "Off")
+  end
   row.page("key", "Starting the car", "Turn the key, its sound, the engine off by hand",
     cfg.ignition and "Key" or "Instant")
 end}

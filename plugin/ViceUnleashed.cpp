@@ -68,6 +68,7 @@
 #include "chasefx.h"
 #include "glidefx.h"
 #include "flight/ViceFlight.h"
+#include "steer/ViceSteer.h"
 #include "neckfx.h"
 #include "orbitfx.h"  // the player's own look round the vehicle, and his aim
 #include "riderfx.h"
@@ -3231,7 +3232,9 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID closing) {
         DisableThreadLibraryCalls(module);
         if (resolve()) pScriptRegister(module, scriptMain);
         viceFlightAttach(module);  // the air camera: a script of its own, and one place in the game's code
+        viceSteerAttach(module);   // the steering wheel and the hands: a script, and two places
     } else if (reason == DLL_PROCESS_DETACH) {
+        if (!closing) viceSteerDetach();
         if (!closing) viceFlightDetach();       // (as the game closes its other threads are gone, and nothing is drawn)
         unhook(), unhookNeck(), unhookChase();  // in case the unload handler didn't run (an older ViceHook)
         if (pScriptUnregister) pScriptUnregister(module);

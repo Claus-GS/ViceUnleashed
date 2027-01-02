@@ -297,7 +297,7 @@ card before a race, for one), and the gear panel is off. Press the clutch or tou
 R1 always goes to the game as well. With no weapon out, R1 at the wheel is the middle finger, so the pairs that begin
 with R1 raise it too.
 
-- **Cars**: drag racing, gears and the clutch, race mode, brakes and drifting, and starting the car
+- **Cars**: drag racing, gears and the clutch, race mode, brakes and drifting, the steering wheel, and starting the car
   with the key.
 - **Bikes**: wheelies, the hop, gears, the kickstart.
 - **Camera**: every camera and its settings, and only here: one page each for cars (the game's own, the drift camera or

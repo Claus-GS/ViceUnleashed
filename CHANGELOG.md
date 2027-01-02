@@ -2,6 +2,16 @@
 
 ## Next
 
+- **A real steering wheel.** The wheel of the car you drive turns 900 degrees from lock to lock, where the game's own
+  turns 270, and the driver turns it with both hands. On a straight they hold it at about 10 and 2 o'clock. In a big
+  turn they take turns: one pushes the rim up to the top, the other takes it there and pulls it down, and his arms cross
+  only for a moment, in a long quick one. He turns it as people do: unhurried in a bend, quick to park, very quick to
+  catch a slide. On a fast road it turns only as far as the tyres can use. With the phone out wheel and hands are the
+  game's own. How the car drives doesn't change. **Cars, Steering wheel** has 360 to 1080 degrees and a switch that hides
+  the hands in first person, so only the wheel is seen.
+- **He shifts by hand.** With manual gears the right hand goes down to the gear lever at every shift, moves it into the
+  gear and comes back to the wheel. If it misses the lever in some car, **lever_ahead**, **lever_down** and
+  **lever_aside** in config.lua move it with the game running, and **shift_hand = 0** keeps both hands on the wheel.
 - **One in-car camera.** The presets (Standard, Rally, Drift and the others) and the Following page are gone. The head goes by
   inertia, and looks into a slide the way Neck FX does in Assetto Corsa: at once, smoothly, and in full from 50 km/h. **Look into
   slides**, **Inertia**, **Smoothing** and **Horizon lock** are on the camera's page.
