@@ -266,7 +266,7 @@ local THINGS = {
 }
 
 for name, make in pairs(THINGS) do
-  test("on the screen: the " .. name .. ". Gone in the frame a game's screen or menu is asked for", function()
+  test("on the screen: the " .. name .. ". Gone as a game's screen or menu comes", function()
     for _, b in ipairs({"start", "back", "down", "left", "right"}) do
       fake.reset()
       local w = make()
@@ -277,8 +277,9 @@ for name, make in pairs(THINGS) do
           b .. " works the mod's own menu, and the game doesn't get it")
       else
         w.hold(b, true)
-        w.step(1, w.throttle or 0.5)
-        eq(#fake.draws, 0, b .. ": nothing in its first frame")
+        -- (the pause and the map: at once; an arrow: once it is held for more than a tap)
+        w.step((b == "start" or b == "back") and 1 or 14, w.throttle or 0.5)
+        eq(#fake.draws, 0, b .. ": nothing any more")
         w.step(40, w.throttle or 0.5)
         eq(#fake.draws, 0, b .. ": nor while it is held")
       end
@@ -343,9 +344,43 @@ test("an arrow's menu fades after it is let go: nothing until then, and a tap is
   eq(#fake.draws, 0, "just let go: nothing yet")
   w.step(25, 1)
   ok(label("KICK"), "back")
-  w.press("right", 5, 1)
-  w.step(6, 1)
-  ok(label("KICK"), "a tap (the indicator): back as long after as it was held")
+end)
+
+test("a tap on an arrow (the game's blinkers) hides nothing; held a little longer than a tap, all is gone", function()
+  local w = getOn()
+  w.throttle = 1
+  w.step(30, 1)
+  for _, arrow in ipairs({"left", "right", "down"}) do
+    w.hold(arrow, true)
+    for i = 1, 10 do  -- (0.16 s)
+      w.step(1, 1)
+      ok(label("KICK"), arrow .. " down for " .. i .. " frames: still there")
+    end
+    w.hold(arrow, false)
+    for i = 1, 40 do
+      w.step(1, 1)
+      ok(label("KICK"), arrow .. " let go, frame " .. i .. ": still there")
+    end
+    w.hold(arrow, true)
+    w.step(14, 1)  -- (0.22 s)
+    for _ = 1, 60 do
+      w.step(1, 1)
+      eq(#fake.draws, 0, arrow .. " held: nothing over the game's menu")
+    end
+    w.hold(arrow, false)
+    w.step(40, 1)
+    ok(label("KICK"), arrow .. " let go: back")
+  end
+end)
+
+test("the mod's menu doesn't open in the first moment of an arrow either, before anything is hidden", function()
+  local w = H.sim()
+  w.step(10)
+  w.hold("left", true)
+  w.step(3)
+  fake.press("F12")
+  w.step(2)
+  ok(not label("ViceUnleashed"), "F12 with the arrow just down opens nothing")
 end)
 
 test("in Quick Navigation R1 is the game's: the mod's menu doesn't open, nor with F12", function()
