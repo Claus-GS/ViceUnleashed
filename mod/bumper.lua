@@ -5,6 +5,12 @@
 -- shape the game itself has for it. With the front up one ray a frame finds the road under the tail, and from the two
 -- comes the angle at which the bumper touches: M.stop, which the nose is never taken past. It goes with the slope, the
 -- load on the springs and the car. Hit hard or leant on, the bumper costs the car some of the game's own body health.
+--
+-- Wheelie bars are a part put on the car: a thin rail with a small wheel, behind the bumper and close over the road.
+-- Rays from behind go past one, so rays from side to side look for it too. They roll, so they cost no health.
+--
+-- A tail on the road is carried by it. Without that the back springs sink under the whole car's weight, and a car on
+-- bars had its front wheels on the road for good: M.carry says how much of the weight the road takes.
 
 local C = require("core")
 local SET = require("settings")
@@ -12,7 +18,7 @@ local cfg, try = SET.cfg, C.try
 local TAG = C.TAG
 local RAD = math.pi / 180
 
-local M = {stop = nil, gap = nil, press = 0, touching = false}
+local M = {stop = nil, gap = nil, press = 0, touching = false, onBars = false}
 
 local function clamp(x, a, b) if x < a then return a elseif x > b then return b end return x end
 local function dot(a, b) return a.x * b.x + a.y * b.y + a.z * b.z end
@@ -23,20 +29,26 @@ end
 
 local LOOK = {FROM = 0.06, STEP = 0.04,  -- heights over the road looked at (metres), from the lowest up
   N = 34, MORE = 8,                              -- so many at most, and so many over the first that finds the tail
-  SIDE = {0, 0.4}, EACH = 4,                     -- metres from the car's middle line; rays a frame
+  SIDE = {0, 0.4}, EACH = 10,                    -- metres from the car's middle line; rays a frame
+  BARS = {FROM = 0.04, STEP = 0.04, N = 5, LONG = 0.06, PAST = 0.3, WIDE = 1.3, OUT = 0.05},
   HANG = 0.95, UNDER = 0.30,                     -- a usual car: its tail behind the back axle, the bumper over the road
   BEHIND = 0.35}                                 -- less than this behind the axle is no bumper
-local STOP = {EASE = 0.06, SLOW = 1.0, TOUCH = 0.02, FIRM = 0.7, PAST = 3 * RAD, LEAST = 6 * RAD, PRESS = 3 * RAD}
+local STOP = {EASE = 0.06, SLOW = 1.0, TOUCH = 0.02, FIRM = 0.7, PAST = 3 * RAD, LEAST = 6 * RAD, PRESS = 3 * RAD,
+  BARS = 2 * RAD, BACK = 0.6}
 -- Damage, of a whole body's 1000: a knock for every m/s the bumper comes down at over KNOCK, and so much a second of
 -- scraping. Never under LEFT: a scraped bumper alone wrecks no car.
 local HURT = {KNOCK = 0.25, EACH = 80, MOST = 80, SCRAPE = 40, EVERY_MS = 250, LEFT = 300}
+
+-- The road under the tail: how far up it may take the back axle over where it stands (BAR: on wheelie bars), and the
+-- push (m/s2, of gravity's 9.8: the back wheels keep enough to drive on)
+local CARRY = {UP = 0, BAR = 0.08, KP = 60, KI = 150, KD = 9, MOST = 7, NEAR = 0.05, OUT = 0.15}
 
 local S = {}
 local box
 function M.reset()
   M.finish()
   S = {said = S.said or 0, hitSaid = S.hitSaid}
-  M.stop, M.gap, M.press, M.touching = nil, nil, 0, false
+  M.stop, M.gap, M.press, M.touching, M.onBars = nil, nil, 0, false, false
 end
 
 local function world(o, y, z, x)
@@ -67,34 +79,34 @@ local function road(car, at)
 end
 
 -- the car's tail from its box, and its back axle from its wheels (or from a usual car's), both in the car's own axes
-local function sizes(car, o)
+local function sizes(m, car, o)
   box = box or {vh.buffer(16), vh.buffer(16)}
   if not C.call("ENTITY::VI_GET_ENTITY_BOUNDING_BOX", car, box[1], box[2]) then return false end
   local tail, long = -box[1]:f32(4), box[2]:f32(4) - box[1]:f32(4)
   if not (long > 1.5 and long < 60 and tail > long * 0.2 and tail < long * 0.8) then return false end
-  S.tail, S.axle, S.how = tail, nil, "its wheels"
+  m.tail, m.axle, m.how = tail, nil, "its wheels"
   for _, name in ipairs({"wheel_lr", "wheel_rr"}) do
     local i = try("ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME", car, vh.joaat(name))
     local p = type(i) == "number" and i >= 0 and try("ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE", car, i)
     if vec(p) then
       local d = {x = p.x - o.pos.x, y = p.y - o.pos.y, z = p.z - o.pos.z}
       local y, z = dot(d, o.F), dot(d, o.U)
-      if y < -0.3 and y > -tail and math.abs(z) < 2 then S.axle = {y = y, z = z} break end
+      if y < -0.3 and y > -tail and math.abs(z) < 2 then m.axle = {y = y, z = z} break end
     end
   end
-  if not S.axle then S.axle, S.how = {y = -math.max(tail - LOOK.HANG, 0.3), z = nil}, "a usual car's axle" end
+  if not m.axle then m.axle, m.how = {y = -math.max(tail - LOOK.HANG, 0.3), z = nil}, "a usual car's axle" end
   return true
 end
 
--- The angle the car would have to turn up by about its back axle for the first of its points to touch the road G
-local function room(o, g)
+-- The angle the car would have to turn up by about its back axle for the first of its POINTS to touch the road G: with
+-- how far over the road that point is, how far behind the axle, whether it is a wheelie bar's, and the axle's height
+local function room(o, g, points, a)
   local n = g.n
   local f, u = dot(o.F, n), dot(o.U, n)
-  local a = S.axle
   local over = (o.pos.x - g.at.x) * n.x + (o.pos.y - g.at.y) * n.y + (o.pos.z - g.at.z) * n.z - cfg.drag_bumper_height
   local base = over + a.y * f + a.z * u  -- (the axle over the road)
-  local least, gap, arm
-  for _, p in ipairs(S.points) do
+  local least, gap, arm, bar
+  for _, p in ipairs(points) do
     local y, z = p.y - a.y, p.z - a.z
     local d = base + y * f + z * u
     -- base + y (f cos t + u sin t) + z (u cos t - f sin t) = 0, for the t nearest to none
@@ -109,60 +121,99 @@ local function room(o, g)
         if B * math.cos(c) - A * math.sin(c) < 0 then t = c end
       end
     end
-    if t and (not least or t < least) then least, gap, arm = t, d, -y end
+    if t and (not least or t < least) then least, gap, arm, bar = t, d, -y, p.bar end
   end
-  return least, gap, arm
+  return least, gap, arm, bar, base + cfg.drag_bumper_height
 end
 
--- While it stands on both pedals: a few rays a frame, once for a car. O: where it is and its axes.
+-- He stands on both pedals once more: it is measured again (parts come and go in the shops)
+function M.again() S.m = nil S.done = false end
+
+-- While it stands on both pedals: some rays a frame, once each time. O: where it is and its axes.
 function M.measure(car, o, name)
   if S.done or not (cfg.drag_bumper and o) then return end
-  if not S.axle then
-    if not sizes(car, o) then S.done = true return end
-    S.n, S.most, S.found = 0, LOOK.N * #LOOK.SIDE, {}
-    S.ground = road(car, world(o, -S.tail + 0.1, 0))
-    if S.ground then
-      local g = S.ground
+  local m = S.m
+  if not m then
+    m = {n = 0, most = LOOK.N * #LOOK.SIDE, found = {}, o = o, name = name}
+    if not sizes(m, car, o) then S.done = true return end
+    m.ground = road(car, world(o, -m.tail + 0.1, 0))
+    if m.ground then
+      local g = m.ground
       local u = dot(o.U, g.n)
-      local foot = world(o, -S.tail, 0)
+      local foot = world(o, -m.tail, 0)
       -- (the road's height in the car's axes at its tail)
-      S.low = -((foot.x - g.at.x) * g.n.x + (foot.y - g.at.y) * g.n.y + (foot.z - g.at.z) * g.n.z) / math.max(u, 0.5)
+      m.low = -((foot.x - g.at.x) * g.n.x + (foot.y - g.at.y) * g.n.y + (foot.z - g.at.z) * g.n.z) / math.max(u, 0.5)
     end
-    if not S.ground or S.low < -3 or S.low > 0.3 then S.axle, S.done = nil, true return end
-    if not S.axle.z then S.axle.z = S.low + 0.34 end
+    if not m.ground or m.low < -3 or m.low > 0.3 then S.done = true return end
+    if not m.axle.z then m.axle.z = m.low + 0.34 end
+    S.m = m
     return
   end
   for _ = 1, LOOK.EACH do
-    if S.n >= S.most then break end
-    local x, h = LOOK.SIDE[S.n % #LOOK.SIDE + 1], LOOK.FROM + LOOK.STEP * (S.n // #LOOK.SIDE)
-    S.n = S.n + 1
-    local z = S.low + h
-    local hit = ray(world(o, -S.tail - 0.4, z, x), world(o, S.axle.y - LOOK.BEHIND, z, x), false)
-    if hit and hit.entity == car then
-      if #S.found == 0 then S.most = math.min(S.most, S.n + LOOK.MORE * #LOOK.SIDE) end
-      local d = {x = hit.pos.x - o.pos.x, y = hit.pos.y - o.pos.y, z = hit.pos.z - o.pos.z}
-      -- (its edge is somewhere between this height and the one under it)
-      S.found[#S.found + 1] = {y = dot(d, o.F), z = dot(d, o.U) - LOOK.STEP / 2}
+    if m.n < m.most then
+      local i = m.n % #LOOK.SIDE + 1
+      local x, h = LOOK.SIDE[i], LOOK.FROM + LOOK.STEP * (m.n // #LOOK.SIDE)
+      m.n = m.n + 1
+      local z = m.low + h
+      local hit = ray(world(o, -m.tail - 0.4, z, x), world(o, m.axle.y - LOOK.BEHIND, z, x), false)
+      if hit and hit.entity == car then
+        if #m.found == 0 then m.most = math.min(m.most, m.n + LOOK.MORE * #LOOK.SIDE) end
+        local d = {x = hit.pos.x - o.pos.x, y = hit.pos.y - o.pos.y, z = hit.pos.z - o.pos.z}
+        -- (its edge is somewhere between this height and the one under it)
+        local p = {y = dot(d, o.F), z = dot(d, o.U) - LOOK.STEP / 2, middle = i == 1, h = h}
+        m.found[#m.found + 1] = p
+        -- (the bumper's place is from the rays off the middle: a single bar is in the middle)
+        if i > 1 then m.face = math.min(m.face or 0, p.y) end
+      end
+    elseif not M.bars(car, o, m) then
+      M.settle(o, name)
+      return
     end
   end
-  S.o, S.name = o, name
-  if S.n >= S.most then M.settle(o, name) end
+end
+
+-- One ray across behind the bumper, for wheelie bars: from behind the car's box forward to the bumper, at each place
+-- from the road up. False with nothing left to look at.
+function M.bars(car, o, m)
+  local B = LOOK.BARS
+  if not m.face then return false end
+  m.by, m.bh = m.by or -m.tail - B.PAST, m.bh or 0
+  if m.by > m.face - B.OUT then return false end
+  local z = m.low + B.FROM + B.STEP * m.bh
+  local hit = ray(world(o, m.by, z, B.WIDE), world(o, m.by, z, -B.WIDE), false)
+  local found = hit and hit.entity == car
+  if found then
+    m.bar = (m.bar or 0) + 1
+    m.found[#m.found + 1] = {y = m.by - B.LONG / 2, z = z - B.STEP / 2, bar = true}
+  end
+  m.bh = m.bh + 1
+  if found or m.bh >= B.N then m.by, m.bh = m.by + B.LONG, 0 end
+  return true
 end
 
 -- The points found, or for a car no ray found those of a usual one; and the angle they touch at, standing
 function M.settle(o, name)
-  if S.done then return end
-  S.done = true
-  local real = #S.found > 0
-  S.points = real and S.found or {{y = -S.tail + 0.05, z = S.low + LOOK.UNDER}}
-  local t, _, arm = room(o, S.ground)
+  local m = S.m
+  if S.done or not m then return end
+  S.done, S.m = true, nil
+  local real = #m.found > 0
+  local points = real and m.found or {{y = -m.tail + 0.05, z = m.low + LOOK.UNDER}}
+  for _, p in ipairs(points) do
+    if p.middle and m.face and p.h < 0.25 and p.y < m.face - LOOK.BARS.OUT then p.bar = true end
+  end
+  local t, gap, arm, bar, base = room(o, m.ground, points, m.axle)
   if not t then S.points = nil return end
+  local was = S.rest
+  S.points, S.axle, S.tail, S.stands = points, m.axle, m.tail, base
+  S.level = math.asin(clamp(dot(o.F, m.ground.n), -1, 1))  -- (how it stands on the road)
   S.rest = math.asin(clamp(o.F.z, -1, 1)) + t
-  if S.said < 20 then
+  if S.said < 20 and not (was and math.abs(was - S.rest) < 0.5 * RAD) then
     S.said = S.said + 1
-    vh.log(string.format("%s: bumper: %s touches the road at %.1f degrees standing (%s, %.2f m behind the axle, " ..
-      "from %s)", TAG, name or "this car", S.rest / RAD,
-      real and #S.found .. " points of its shape" or "no ray found it: as a usual car of its length", arm, S.how))
+    local seen = real and #points .. " points of its shape" or "no ray found it: as a usual car of its length"
+    vh.log(string.format("%s: bumper: %s touches the road at %.1f degrees standing%s (%s, %.2f m behind the axle " ..
+      "and %.0f cm over the road, from %s; its bumper %.2f, its box %.2f; %d places of bars)", TAG,
+      name or "this car", S.rest / RAD, bar and ", on its wheelie bars" or "", seen, arm, gap * 100, m.how,
+      m.axle.y - (m.face or m.axle.y), m.axle.y + m.tail, m.bar or 0))
   end
 end
 
@@ -171,19 +222,32 @@ end
 function M.look(now, dt, car, o, pitch, turn)
   local press = M.press
   M.press = 0
-  if not S.done and S.o and #S.found > 0 then M.settle(S.o, S.name) end  -- (off before every height was looked at)
-  if not (S.points and cfg.drag_bumper and o) then M.stop, M.gap, M.touching = nil, nil, false return end
+  -- (off before every place was looked at: what there is, but for a car measured before)
+  if S.m and not S.points and #S.m.found > 0 then M.settle(S.m.o, S.m.name) end
+  if not (S.points and cfg.drag_bumper and o) then
+    M.stop, M.gap, M.touching, M.onBars = nil, nil, false, false
+    return
+  end
   local g = road(car, world(o, -S.tail + 0.1, 0))
   if g then S.seen, S.seenAt = g, now end
-  local raw, gap, arm
+  local raw, gap, arm, bar, base
   if S.seen and now - S.seenAt < 200 then
     local t
-    t, gap, arm = room(o, S.seen)
+    t, gap, arm, bar, base = room(o, S.seen, S.points, S.axle)
     raw = t and pitch + t
+    -- (a launch sinks the springs at once: that never pushes the nose down under where it stands)
+    S.flat = pitch - math.asin(clamp(dot(o.F, S.seen.n), -1, 1)) + S.level
+    if raw then raw = math.max(raw, S.flat) end
   else
     raw = S.rest  -- (no road found there for a while: the angle it touches at on the level)
   end
-  M.gap = gap
+  M.gap, M.onBars = gap, bar == true
+  S.arm, S.sunk, S.rise = arm, nil, 0
+  if base then
+    S.sunk = S.stands + (bar and CARRY.BAR or CARRY.UP) - base  -- (the axle lower than it may be taken up to)
+    S.rise = S.baseWas and dt > 0 and clamp((base - S.baseWas) / dt, -2, 2) or 0
+  end
+  S.baseWas = base
   if not raw then M.stop, M.touching = nil, false return end
   M.stop = M.stop and M.stop + (raw - M.stop) * math.min(1, dt / STOP.EASE) or raw
   S.slow = (S.slow or S.rest) + (raw - (S.slow or S.rest)) * math.min(1, dt / STOP.SLOW)
@@ -196,10 +260,11 @@ function M.look(now, dt, car, o, pitch, turn)
   S.run = n
   if not was and now - (n.at or -1e9) > 300 then
     n.n, n.hit = n.n + 1, math.max(n.hit, S.down)
-    n.owed = n.owed + clamp((S.down - HURT.KNOCK) * HURT.EACH, 0, HURT.MOST)
+    if not M.onBars then n.owed = n.owed + clamp((S.down - HURT.KNOCK) * HURT.EACH, 0, HURT.MOST) end
     n.knock = S.down
   end
-  n.at, n.t, n.owed = now, n.t + dt, n.owed + HURT.SCRAPE * press * dt
+  n.at, n.t, n.owed = now, n.t + dt, n.owed + (M.onBars and 0 or HURT.SCRAPE * press * dt)
+  n.bars = n.bars or M.onBars
   n.least = math.min(n.least or gap, gap)
   n.felt = n.felt or try("ENTITY::HAS_ENTITY_COLLIDED_WITH_ANYTHING", car) == true
   if cfg.drag_damage and n.owed >= 1 and now - (n.paidAt or -1e9) >= HURT.EVERY_MS then
@@ -213,6 +278,9 @@ function M.look(now, dt, car, o, pitch, turn)
     n.owed = 0
   end
 end
+
+-- The front this far up (radians) is a wheelie: MOST, and on wheelie bars, which hold it low, less
+function M.least(most) return M.onBars and M.touching and math.min(most, STOP.BARS) or most end
 
 -- The bumper came down this hard (m/s) since it was last asked, or nil (for the pad's rumble)
 function M.knocked()
@@ -230,13 +298,29 @@ function M.limit(goal)
   return stop
 end
 
+-- What the road carries of the car with its tail on it: a push up (m/s this frame). Only as far as the angle asked for
+-- (GOAL, radians) needs it, and never past the height the axle may have.
+function M.carry(goal, dt)
+  local was = S.held or 0
+  S.held = was * math.max(0, 1 - dt / CARRY.OUT)
+  if not (M.stop and M.gap and S.sunk) or M.gap > CARRY.NEAR then return 0 end
+  local need = math.min(S.sunk, (goal - M.stop) * S.arm)
+  S.held = clamp(was + CARRY.KI * need * dt, 0, CARRY.MOST)
+  local a = clamp(CARRY.KP * need - CARRY.KD * S.rise + S.held, 0, CARRY.MOST)
+  if S.run then S.run.carried = math.max(S.run.carried or 0, a) end
+  return a * dt
+end
+
 -- The push U (m/s at each end, nose up), eased off or turned round so that the bumper comes to rest on the road and
 -- doesn't go through. GAIN: the turning (rad/s) a push of 1 m/s gives.
 function M.ease(u, gain, pitch, turn, dt)
   if not M.stop or dt <= 0 then return u end
-  local most = math.max(M.stop - pitch, -4 * RAD) / (2 * dt)  -- rad/s: half the way left in one frame
+  local most = math.max((M.stop - pitch) / (2 * dt), -STOP.BACK)  -- rad/s: half the way left in one frame
   local over = turn + u * gain - most
-  return over > 0 and u - over / gain * STOP.FIRM or u
+  if over <= 0 then return u end
+  local eased = u - over / gain * STOP.FIRM
+  -- (the front no higher than it stands: nothing is pushed down)
+  return S.flat and pitch <= S.flat and math.max(eased, math.min(u, 0)) or eased
 end
 
 -- The dial's middle angle MID for this car: lower than asked for where the dial's far end (SPAN(mid) further up) would
@@ -252,11 +336,13 @@ end
 function M.finish()
   local n = S.run
   S.run, S.slow, S.seen, S.down = nil, nil, nil, nil
-  M.stop, M.gap, M.press, M.touching = nil, nil, 0, false
+  S.held, S.baseWas, S.flat = nil, nil, nil
+  M.stop, M.gap, M.press, M.touching, M.onBars = nil, nil, 0, false, false
   if not n or (S.hitSaid or 0) >= 20 then return end
   S.hitSaid = (S.hitSaid or 0) + 1
-  vh.log(string.format("%s: bumper: on the road %d times, %.1f s in all, at most %.1f m/s, %.0f cm into it, the " ..
-    "game %s a touch%s", TAG, n.n, n.t, n.hit, math.max(0, -(n.least or 0)) * 100, n.felt and "felt" or "didn't feel",
+  vh.log(string.format("%s: bumper: %s on the road %d times, %.1f s in all, at most %.1f m/s, " ..
+    "%.0f cm into it, %.1f m/s2 carried, the game %s a touch%s", TAG, n.bars and "the wheelie bars" or "the bumper",
+    n.n, n.t, n.hit, math.max(0, -(n.least or 0)) * 100, n.carried or 0, n.felt and "felt" or "didn't feel",
     n.from and string.format(", body %.0f to %.0f", n.from, n.to) or ", no damage"))
 end
 

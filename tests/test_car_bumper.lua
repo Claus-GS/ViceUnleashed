@@ -5,7 +5,8 @@ local TAIL, AXLE, RIDE = 1.75, 0.7, 0.45
 local function dot(a, b) return a.x * b.x + a.y * b.y + a.z * b.z end
 
 -- OPTS: edge (the bumper's lower edge over the road, metres), blind (no ray finds the
--- car), bones = false
+-- car), bones = false; bar = {x, h}: a wheelie bar 6 cm wide, X metres off the middle, its wheel H over the road and
+-- 0.4 m behind the bumper; sink: the back springs go down by so much with the front up (metres)
 local function sim(t, opts)
   opts = opts or {}
   t = t or {}
@@ -28,11 +29,44 @@ local function sim(t, opts)
   w.health, w.rays, w.wrote = 1000, 0, 0
   N["VEHICLE::GET_VEHICLE_BODY_HEALTH"] = function() return w.health end
   N["VEHICLE::SET_VEHICLE_BODY_HEALTH"] = function(_, h) w.health, w.wrote = h, w.wrote + 1 end
+  -- the back springs: the road's push on the tail (what both ends are pushed up by) takes weight off them
+  local sunk, fast, borne = 0, 0, 0
+  w.borne = 0
+  if opts.sink then
+    for _, name in ipairs({"GET_ENTITY_COORDS", "GET_WORLD_POSITION_OF_ENTITY_BONE",
+      "GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS"}) do
+      local real = N["ENTITY::" .. name]
+      N["ENTITY::" .. name] = function(...)
+        local p = real(...)
+        return {x = p.x, y = p.y, z = p.z - sunk}
+      end
+    end
+    local push = N["ENTITY::APPLY_FORCE_TO_ENTITY"]
+    N["ENTITY::APPLY_FORCE_TO_ENTITY"] = function(e, k, v, ...)
+      borne = borne + v.z
+      return push(e, k, v, ...)
+    end
+    N["VEHICLE::IS_VEHICLE_ON_ALL_WHEELS"] = function() return w.pitch() < 2 end
+    local step = w.step
+    function w.step(n, gas, brake, ...)
+      for _ = 1, n do
+        borne = 0
+        step(1, gas, brake, ...)
+        local down = gas > 0.3 and brake < 0.5 and opts.sink or 0
+        fast = fast + (60 * (down - sunk) - 10 * fast) * H.DT - borne
+        sunk = sunk + fast * H.DT
+        w.borne = math.max(w.borne, borne / H.DT)
+      end
+    end
+  end
   local function body(p)
     local o = w.bike.pos
-    local d = {x = p.x - o.x, y = p.y - o.y, z = p.z - o.z}
-    return dot(d, st.F), dot(d, st.U)
+    local d = {x = p.x - o.x, y = p.y - o.y, z = p.z - o.z + sunk}
+    return dot(d, st.F), dot(d, st.U), dot(d, st.R)
   end
+  local bar = opts.bar and {{-TAIL - 0.4, -TAIL + 0.3}, {opts.bar.h - RIDE, opts.bar.h - RIDE + 0.08},
+    {opts.bar.x - 0.03, opts.bar.x + 0.03}}
+  function w.fit(h) bar[2] = {h - RIDE, h - RIDE + 0.08} end  -- (the bar moved to another height)
   fake.ray = function(from, to, opt)
     w.rays = w.rays + 1
     local best, hit = 2, nil
@@ -41,11 +75,23 @@ local function sim(t, opts)
       hit = {normal = {x = 0, y = 0, z = 1}}
     end
     if opt.ignore ~= w.bike and not opts.blind then
-      local y0, z0 = body(from)
-      local y1, z1 = body(to)
+      local y0, z0, x0 = body(from)
+      local y1, z1, x1 = body(to)
       local s = (-TAIL - y0) / (y1 - y0)
       local z = z0 + (z1 - z0) * s
       if s >= 0 and s <= 1 and s < best and z > w.edge - RIDE and z < w.edge + 0.1 then best, hit = s, {entity = w.bike} end
+      -- (the bar, a box: in at the last of its sides, out at the first)
+      local a, b = 0, bar and 1 or -1
+      for i, line in ipairs(bar and {{y0, y1}, {z0, z1}, {x0, x1}} or {}) do
+        local way = line[2] - line[1]
+        if math.abs(way) < 1e-9 then
+          if line[1] < bar[i][1] or line[1] > bar[i][2] then b = -1 end
+        else
+          local p, q = (bar[i][1] - line[1]) / way, (bar[i][2] - line[1]) / way
+          a, b = math.max(a, math.min(p, q)), math.min(b, math.max(p, q))
+        end
+      end
+      if a <= b and a < best then best, hit = a, {entity = w.bike} end
     end
     if not hit then return nil end
     hit.pos = {x = from.x + (to.x - from.x) * best, y = from.y + (to.y - from.y) * best,
@@ -55,7 +101,11 @@ local function sim(t, opts)
   -- the lowest the tail's edge is over the road
   function w.clear()
     local o, up = w.bike.pos, w.edge - RIDE
-    return o.z - st.F.z * TAIL + st.U.z * up
+    return o.z - sunk - st.F.z * TAIL + st.U.z * up
+  end
+  -- and the bar's wheel
+  function w.barClear()
+    return w.bike.pos.z - sunk - st.F.z * (TAIL + 0.4) + st.U.z * (opts.bar.h - RIDE)
   end
   fake.pad_state = {lx = 0, ly = 0}
   w.step(30, 0, 0)
@@ -90,7 +140,7 @@ test("the bumper is measured while the car stands, and the log says its angle", 
   ok(w.logged("touches the road at 1"), table.concat(fake.logs, "\n"))
   ok(w.logged("points of its shape"))
   local n = w.rays
-  ok(n < 40, "rays: " .. n)
+  ok(n < 130, "rays: " .. n)
   w.step(60, 1, 1)
   eq(w.rays, n, "once for a car")
 end)
@@ -152,7 +202,7 @@ test("leaning on it costs body health, little by little and never the whole car;
   go(w, 400, 1, 1)
   ok(w.health < 1000 and w.health > 850, "health: " .. w.health)
   ok(w.wrote < 30, "not every frame: " .. w.wrote)
-  ok(w.logged("bumper: on the road"), "said in the log")
+  ok(w.logged("the bumper on the road"), "said in the log")
   fake.reset()
   w = sim({drag_angle = 20})
   w.health = 310
@@ -227,4 +277,59 @@ test("the flip switched on: it still goes over", function()
   local top = 0
   go(w, 600, 1, 1, function() top = math.max(top, w.pitch()) end)
   ok(top > 60, "over: " .. top)
+end)
+
+test("a wheelie bar, in the middle or off it: its wheel rolls on the road, the front is up, and it costs no health",
+  function()
+    for _, x in ipairs({0, 0.13, -0.3}) do
+      fake.reset()
+      local w = sim({drag_angle = 20}, {bar = {x = x, h = 0.10}, sink = 0.08})
+      launch(w)
+      ok(w.logged("on its wheelie bars"), x .. ": " .. table.concat(fake.logs, "\n"))
+      local low, up, rolls = 9, 0, 0
+      for i = 1, 300 do
+        w.step(1, 1, 0, 0, 0.5)
+        if i <= 20 then goto on end
+        low = math.min(low, w.barClear())
+        if bike().wheelie then up = up + 1 end
+        if bike().scraping then rolls = rolls + 1 end
+        ::on::
+      end
+      ok(low > -0.03, x .. ": not through the road: " .. low)
+      ok(up > 60, x .. ": a wheelie: " .. up)
+      ok(rolls > 30, x .. ": on its wheel: " .. rolls)
+      eq(w.health, 1000, "it rolls")
+      ok(w.borne > 2 and w.borne < 7.01, "carried: " .. w.borne)
+      ok(not w.logged("aren't holding") and not w.logged("pushes are off"))
+    end
+  end)
+
+test("held on the green on its bar, the wheelie goes on", function()
+  local w = sim({drag_difficulty = 3}, {bar = {x = 0.05, h = 0.10}, sink = 0.08})
+  launch(w)
+  local _, top, held = drive(w, 420)
+  ok(held > 5.5, "held " .. held)
+  ok(top > 3.5 and top < 8, "top " .. top)
+end)
+
+test("put on in a shop after the car was measured: seen the next time he stands on both pedals", function()
+  local w = sim(nil, {bar = {x = 0, h = 9}})
+  launch(w)
+  ok(not w.logged("on its wheelie bars"))
+  w.step(10, 0, 0)
+  w.fit(0.1)
+  launch(w)
+  ok(w.logged("on its wheelie bars"))
+end)
+
+test("springs that sink on a car without bars: the road holds the tail up, and no car is lifted for nothing", function()
+  local w = sim({drag_angle = 20}, {sink = 0.08, edge = 0.25})
+  launch(w)
+  ok(go(w, 300, 1, 1) > -0.05)
+  ok(w.borne > 0.5 and w.borne < 7.01, "carried: " .. w.borne)
+  fake.reset()
+  w = sim(nil, {sink = 0.08, edge = 0.9})
+  launch(w)
+  drive(w, 300)
+  ok(w.borne < 0.01, "a high car: " .. w.borne)
 end)

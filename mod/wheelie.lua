@@ -181,7 +181,8 @@ local ALPHA_MOST = 22       -- rad/s2: the most turning acceleration asked for
 local GROUND_GAIN = 1.5     -- rad/s for a push of 1 m/s
 local ROLL_MOST = 30 * RAD  -- leaning further than this no pitch push is given: on one wheel it would only twist
 
-local function pitchPush(car, up)
+-- (CARRIED: pushed up by so much besides, the whole car, which the road under its tail does)
+local function pitchPush(car, up, carried)
   if S.noRot then return end
   up = clamp(up, -GROUND_MOST, GROUND_MOST)
   -- Where a push is made is given along the WORLD's axes, from the bike's middle: so the game takes it, whatever the
@@ -192,12 +193,14 @@ local function pitchPush(car, up)
   -- scaled with slow motion)
   local o = S.prevO
   if not o then return end
-  if math.abs(up) > 1e-4 then
+  local half = (carried or 0) / 2
+  if math.abs(up) > 1e-4 or half > 1e-4 then
     local arm = S.kind.arm
     local at = {x = o.F.x * arm, y = o.F.y * arm, z = o.F.z * arm}
-    try("ENTITY::APPLY_FORCE_TO_ENTITY", car, 1, {x = 0.0, y = 0.0, z = up}, at, 0, true, true, true, false, true)
-    try("ENTITY::APPLY_FORCE_TO_ENTITY", car, 1, {x = 0.0, y = 0.0, z = -up}, {x = -at.x, y = -at.y, z = -at.z}, 0,
-      true, true, true, false, true)
+    try("ENTITY::APPLY_FORCE_TO_ENTITY", car, 1, {x = 0.0, y = 0.0, z = half + up}, at, 0, true, true, true, false,
+      true)
+    try("ENTITY::APPLY_FORCE_TO_ENTITY", car, 1, {x = 0.0, y = 0.0, z = half - up}, {x = -at.x, y = -at.y, z = -at.z},
+      0, true, true, true, false, true)
   end
   S.pushed = (S.pushed or 0) + up
 end
@@ -227,6 +230,7 @@ local function pitchRamp(car, goal, rate, dt, with)
     S.pc = pc
   end
   local tail = S.kind == KIND.car and not S.loopOut  -- (a car's tail stays out of the road, but for one going over)
+  local borne = tail and BUMPER.carry(goal, dt) or 0
   if tail then goal = BUMPER.limit(goal) end
   local step = rate * dt
   pc.target = pc.target + clamp(goal - pc.target, -step, step)
@@ -268,7 +272,7 @@ local function pitchRamp(car, goal, rate, dt, with)
     return
   end
   pc.last = u
-  pitchPush(car, u)
+  pitchPush(car, u, borne)
   S.pcUsed = true
 end
 
@@ -1834,6 +1838,7 @@ function DRAG.launched(now, car, throttle, brake)
   end
   if not d then
     S.drag = {since = now}
+    BUMPER.again()
   elseif now - d.since >= DRAG.ARM_MS then
     d.armed = true
   end

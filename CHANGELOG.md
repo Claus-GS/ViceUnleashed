@@ -7,6 +7,9 @@
   meets the road, on a slope too. A low car's dial is turned down to fit, so the green stays clear of the road and the
   end of the red scrapes. Hit it hard or lean on it and the car loses body health. **Cars, Drag racing, Back bumper** has the switch, the
   damage and the height it stops at. With the flip switched on a car going over still passes through.
+- **Wheelie bars work.** A car with wheelie bars rolls on their little wheel, and the bar no longer goes through the
+  road. It is found by itself when you hold both pedals. It carries the back of the car, so the nose rides low and
+  steady, and rolling on it costs no body health.
 
 ## 1.7.0
 
