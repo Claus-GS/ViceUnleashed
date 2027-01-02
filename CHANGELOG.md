@@ -9,6 +9,9 @@
   phone, the window) stays there. With the phone out wheel and hands are the
   game's own. How the car drives doesn't change. **Cars, Steering wheel** has 360 to 1080 degrees, moving hands on or off,
   and a switch that hides the hands in first person, so only the wheel is seen.
+- **The blinkers leave the gear display alone.** A tap on D-pad left or right works the game's blinkers, and nothing of the
+  mod's leaves the screen for it any more. Hold left, right or down a little longer than a tap (0.2 seconds) and it all
+  goes, and stays away while the game's menu is open.
 - **The back bumper touches the road in a drag wheelie.** It used to go through it when the nose got too high. The mod
   now finds the lowest point at the back of the car as you hold both pedals, and the nose goes no higher than where that
   point meets the road, on a slope too. The dial fits the car, so the green stays clear of the road and the end of the

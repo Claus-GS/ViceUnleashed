@@ -733,7 +733,8 @@ function M.toggle()
   if not CAN then return vh.notify(TAG .. ": this ViceHook can't draw its menu (needs 0.24 or newer)") end
   if C.old then return C.oldSaid() end  -- (the old version opens its own menu on the same key, in the same place)
   if C.menuOpen then return M.shut() end
-  if C.paused or C.shy then return end  -- (not over the pause menu, the map or one of the game's hold menus)
+  -- (not over the pause menu, the map or one of the game's hold menus)
+  if C.paused or C.shy or C.arrowDown then return end
   -- (with a stage on it opens on the rally side's page: that is what he is after; back from there is the first page)
   local at
   for _, e in ipairs(M.extras) do at = at or cfg.mod_on and e.first and e.first() end
@@ -805,7 +806,7 @@ function M.failed() end  -- (part, error) a part's page failed: main.lua stops t
 function M.close() closing = true end
 -- The menu opened on a page, by the mod itself. False if it can't be now.
 function M.open(name)
-  if not CAN or C.menuOpen or C.paused or C.shy or not PAGES[name] then return false end
+  if not CAN or C.menuOpen or C.paused or C.shy or C.arrowDown or not PAGES[name] then return false end
   if C.locked and name ~= M.LOCKED then return false end
   show(name)
   return true
