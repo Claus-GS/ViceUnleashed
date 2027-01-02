@@ -311,9 +311,6 @@ struct Driver {  // (one thread at a time: g_driverBusy)
     bool usable = false;
     steerfx::Arm arm[2];
     steerfx::Hands hands;
-    steerfx::Rounds rounds[2];
-    steerfx::Wheel found;    // the wheel its hands go round, if that is known
-    float foundShare = -1;   // and how much of the way there we are (-1: not known)
     struct Side {
         float held = 0, away = 0, steady = 0, share = 0;  // seconds the game's hand is on the rim, off it, and still
         Vec was;
@@ -323,6 +320,10 @@ struct Driver {  // (one thread at a time: g_driverBusy)
         bool fetched = false;  // and was taken from there to help
         Place last;  // what was written for the hand: the game doesn't pose him afresh on every pass
     } side[2];
+    steerfx::Rounds rounds;  // of the left hand
+    steerfx::Wheel found;    // the wheel it goes round, if that is known
+    Vec before;              // where it was taken to be until then
+    float foundShare = -1;   // and how much of the way there we are (-1: not known)
     double when = -1;
     bool pair = false;  // the right hand has the left one's hold, mirrored
     int looks = 0;
@@ -330,6 +331,7 @@ struct Driver {  // (one thread at a time: g_driverBusy)
     float calm = 0;
 };
 Driver g_driver;
+Vec g_offBones;  // how far the last car's wheel was from where its bones have it: the next one's is the same, to begin with
 std::atomic_flag g_driverBusy = ATOMIC_FLAG_INIT;
 enum Odd : int { FINE, NO_WHEEL, NO_ARMS, LAYOUT, FAR_OFF, ODDS };
 const char* const kOdd[ODDS] = {"", "this car's wheel isn't where a driver has one", "his arms' bones weren't found",
@@ -399,12 +401,17 @@ void driverPosed(uint8_t* skeleton) {
     if (said.lead > 0 && age > 0.7 * double(rim.every)) turned += rim.speed * std::min(rim.every, 0.05f) * said.lead;
 
     const steerfx::Wheel bones = wheel;  // (as the car's bones have it)
+    wheel.middle = wheel.middle + g_offBones;
     if (d.foundShare >= 0) {
+        const bool moves = d.foundShare < 1;
         d.foundShare = std::min(1.f, d.foundShare + dt);
         const float k = steerfx::smooth(d.foundShare);
-        wheel = {steerfx::mix(bones.middle, d.found.middle, k), steerfx::unit(steerfx::mix(bones.axis, d.found.axis, k))};
-        for (auto& a : d.arm) if (a.learnt) a.round = wheel.round(a.palm);
+        wheel = {steerfx::mix(d.before, d.found.middle, k), steerfx::unit(steerfx::mix(bones.axis, d.found.axis, k))};
+        if (d.foundShare >= 1) g_offBones = d.found.middle - bones.middle;
+        if (moves && d.pair) d.arm[1].mirror(s, wheel, d.arm[0]);
     }
+    wheel.middle = wheel.middle + wheel.up() * said.tune.up + wheel.right() * said.tune.right;
+    for (auto& a : d.arm) if (a.learnt) a.round = wheel.round(a.palm);
 
     // A lot to turn, or a slide: that takes both hands, and a hand that lies about is fetched
     if (std::fabs(rim.at) > 60 * kDeg || rim.slid > 0.4f) d.busy = true, d.calm = 0;
@@ -431,26 +438,25 @@ void driverPosed(uint8_t* skeleton) {
             side.rests = gone < (side.fetched ? 0.10f : 0.04f) ? side.rests + dt : 0;
             if (side.rests == 0) side.lies = hand.t;
             side.fetched = d.busy && !side.on && side.rests > 0.6f;
-            // Once a wheel: where its middle is, from the game's own hand going round with it
-            if (d.foundShare < 0 && side.on && age < 0.5 && std::fabs(rim.at) < 150 * kDeg) {
-                auto& r = d.rounds[k];
-                r.look(bones, hand.t);
+            // Once a wheel: where its middle is, from the fingers of the game's own hand going round with it
+            if (k == 0 && d.foundShare < 0 && side.on && age < 0.5 && std::fabs(rim.at) < 150 * kDeg) {
+                auto& r = d.rounds;
+                r.look(bones, arm.grip(s));
                 if (r.looks % 40 == 0 && r.fit(bones, d.found)) {
-                    d.foundShare = 0;
+                    d.foundShare = 0, d.before = wheel.middle;
                     const Vec by = d.found.middle - bones.middle;
-                    log("from the way his %s hand goes round, its middle is (%.3f, %.3f, %.3f) m off the bone's and its column leans %.0f degrees",
-                        k ? "right" : "left", double(by.x), double(by.y), double(by.z), double(std::asin(std::clamp(d.found.axis.z, -1.f, 1.f)) / kDeg));
+                    log("from the way his left fingers go round, its middle is %.3f m to the right of the bone's and %.3f above it, and its column leans %.0f degrees",
+                        double(dot(by, bones.right())), double(dot(by, bones.up())), double(std::asin(std::clamp(d.found.axis.z, -1.f, 1.f)) / kDeg));
                 }
-            }
-            if (d.foundShare < 0 && d.rounds[k].looks == 1200 && !d.rounds[k].told) {  // (why not: for the next build)
-                d.rounds[k].told = true;
-                char where[420] = "";
-                size_t n = 0;
-                for (int b = 0; b < steerfx::Rounds::kBins && n + 24 < sizeof(where); b++) {
-                    const Vec p = d.rounds[k].at[b] * 1000;
-                    if (d.rounds[k].have[b]) n += size_t(snprintf(where + n, sizeof(where) - n, " %.0f,%.0f,%.0f", double(p.x), double(p.y), double(p.z)));
+                if (d.foundShare < 0 && (r.looks == 1200 || r.looks == 6000)) {  // (why not: for the next build)
+                    char where[420] = "";
+                    size_t n = 0;
+                    for (int b = 0; b < steerfx::Rounds::kBins && n + 24 < sizeof(where); b++) {
+                        const Vec p = r.at[b] * 1000;
+                        if (r.have[b]) n += size_t(snprintf(where + n, sizeof(where) - n, " %.0f,%.0f,%.0f", double(p.x), double(p.y), double(p.z)));
+                    }
+                    log("his left fingers don't go round a circle yet, so its middle is the bone's (mm:%s)", where);
                 }
-                log("his %s hand doesn't go round a circle, so its middle is the bone's (mm:%s)", k ? "right" : "left", where);
             }
             // The wheel straight and his hand at rest on it: that is how he holds it
             if (side.on && side.steady > 0.25f && std::fabs(rim.at) < 4 * kDeg && std::fabs(rim.speed) < 15 * kDeg &&
@@ -492,7 +498,7 @@ void driverPosed(uint8_t* skeleton) {
         const auto& h = d.hands.hand[k];
         // (the rim running through it, the hand is a little off it)
         const float off = std::max(h.lifted() * said.tune.lift, d.hands.open[k] * 0.012f);
-        if (d.arm[k].pose(s, d.arm[k].goal(wheel, h.at, off, said.tune.wrist, h.across()), share, d.hands.raise[k] * said.tune.elbow)) {
+        if (d.arm[k].pose(s, d.arm[k].goal(wheel, h.at, off, said.tune.wrist, h.across() - said.tune.out / std::max(0.05f, wheel.out(d.arm[k].palm))), share, d.hands.raise[k] * said.tune.elbow)) {
             side.wrote = true, side.last = Bones::read(s.object(d.arm[k].hand));
             g_tally.posed.fetch_add(1, std::memory_order_relaxed);
         }
@@ -604,6 +610,7 @@ void onState(const char*, const char* json, void*) {
     t.slide = f("slide", plain.slide, 60, 3600, kDeg), t.back = f("back", plain.back, 60, 3600, kDeg);
     t.quickness = f("quickness", plain.quickness, 3, 40), t.grip = f("grip", plain.grip, 0, 1);
     t.guide = f("guide", plain.guide, 0, 1), t.steady = f("steady", plain.steady, 0, 40, kDeg);
+    t.up = f("up", 0, -0.15, 0.15), t.right = f("right", 0, -0.15, 0.15), t.out = f("out", 0, -0.1, 0.1);
     t.life = f("life", plain.life, 0, 10, kDeg), t.elbow = f("elbow", plain.elbow, 0, 90, kDeg);
     t.over = f("over", plain.over, 40, 175, kDeg), t.under = f("under", plain.under, 20, 120, kDeg);
     t.takeOver = std::min(f("take_over", plain.takeOver, 0, 150, kDeg), t.over - 10 * kDeg);

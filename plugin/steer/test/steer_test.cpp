@@ -139,17 +139,21 @@ int main() {
         Body c;
         const Wheel is = c.man.w;
         g_wheel.middle = is.middle - is.up() * 0.04f, g_wheelKnown = 2;
-        g_driver = Driver(), g_rim.reset();
+        g_driver = Driver(), g_rim.reset(), g_offBones = {};
         const std::vector<uint8_t> straight = c.game;
         for (int i = 0; i < 700; i++) {
             frame(16), say(on);
             const float turned = wheelAngle(&car, 40 * kDeg * std::sin(float(i) / 60));
             c.game = straight;
             const Bones s{c.game.data(), c.man.bones().n};
-            for (int k = 0; k < 2; k++) {
-                Place h = Bones::read(s.object(c.man.arm[k][3]));
-                h.t = is.middle + turn(is.spun(turned), h.t - is.middle);
-                Bones::write(s.object(c.man.arm[k][3]), h);
+            // the fingers go round with the rim, and the hand isn't turned by it: so the game does it
+            Arm left;
+            left.find(s.n, c.man.arm[0][1], c.man.arm[0][2], c.man.arm[0][3], [&](int b) { return c.man.parent[size_t(b)]; });
+            const Vec in = left.grip(s), by = is.middle + turn(is.spun(turned), in - is.middle) - in;
+            for (int b = c.man.arm[0][3]; b < c.man.arm[1][0]; b++) {
+                Place h = Bones::read(s.object(b));
+                h.t = h.t + by;
+                Bones::write(s.object(b), h);
             }
             c.pose();
         }

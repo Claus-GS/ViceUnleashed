@@ -16,6 +16,7 @@ local TUNE = {calm = "speed_small", brisk = "speed_big", slide = "speed_slide", 
   quickness = "quickness", grip = "road", life = "life", over = "reach_over", under = "reach_under",
   take_over = "take_over", take_under = "take_under", move = "hand_time", quick = "hand_quick", lift = "hand_lift",
   wrist = "wrist", settle = "settle", elbow = "elbow", guide = "guide_hand", steady = "steady",
+  up = "middle_up", right = "middle_right", out = "hands_out",
   lead = "lead"}
 
 local LOCKS = {360, 540, 720, 900, 1080}

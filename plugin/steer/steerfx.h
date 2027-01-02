@@ -8,7 +8,7 @@
 // Hands     who holds the rim where. A hand that holds it goes round with it. One that gets to the end of its reach lets
 //           go and takes the rim again further round, over the other arm, the other hand holding meanwhile. While the
 //           wheel runs by itself it runs through both.
-// Rounds    where the wheel's middle truly is, from the way the game's own hands go round with it.
+// Rounds    where the wheel's middle truly is, from the way the fingers of the game's own hand go round with it.
 // pose()    the driver's arms, so that his hands are there: shoulder and elbow bent, the forearm's twist shared out.
 //
 // Places are in the driver's own axes: x to his right, y ahead, z up, metres. Angles are radians. The wheel's are
@@ -109,10 +109,11 @@ struct Tune {
     float move = 0.45f;         // how long that takes at the most, s
     float quick = 0.34f;        // and at the least, with the wheel spinning
     float lift = 0.06f;         // the hand comes off the rim by this much on the way, m
-    float wrist = 65 * kDeg;    // a hand turns with the rim up to about here, and then the rim turns in it
+    float wrist = 80 * kDeg;    // a hand turns with the rim up to about here, and then the rim turns in it
     float settle = 0.5f;        // the wheel still for this long: a hand far from its place goes back to it, s
     float guide = 0.85f;        // in a slide the right hand lies open and the rim runs through it. 0: it works like the left
     float steady = 8 * kDeg;    // and the wheel stands still for less than this
+    float up = 0, right = 0, out = 0;  // the middle the hands go round moved up and to the right, and they further out, m
     float elbow = 35 * kDeg;    // arms crossed: the upper one's elbow comes up by this much
 };
 
@@ -356,8 +357,9 @@ struct Wheel {
     }
 };
 
-// The game's own hand is fixed to the rim. So the places it is at while the wheel turns are on a circle, and that is the
-// rim's, whatever the car's bones say. One hand's places, one for each 15 degrees round:
+// The fingers of the game's own hand are closed round the rim. So the places they are at while the wheel turns are on a
+// circle, and that is the rim's, whatever the car's bones say. (The wrist goes round another one: it hardly turns with the
+// wheel, so its circle is off by as much as it is from the fingers.) The places, one for each 15 degrees round:
 struct Rounds {
     static constexpr int kBins = 24;
     Vec at[kBins];
@@ -365,8 +367,8 @@ struct Rounds {
     int looks = 0;
     bool told = false;  // (for the log)
 
-    void look(const Wheel& w, Vec wrist) {
-        const Vec v = wrist - w.middle, p{dot(v, w.right()), dot(v, w.up()), dot(v, w.axis)};
+    void look(const Wheel& w, Vec grip) {
+        const Vec v = grip - w.middle, p{dot(v, w.right()), dot(v, w.up()), dot(v, w.axis)};
         const int b = std::clamp(int((std::atan2(p.x, p.y) + kPi) / (2 * kPi) * kBins), 0, kBins - 1);
         at[b] = have[b] ? at[b] + (p - at[b]) * 0.15f : p;
         have[b] = true, looks++;
@@ -494,21 +496,26 @@ struct Arm {
         return ok = true;
     }
 
+    // The fingers are round the rim: their middle is where it runs through the hand. Nothing seen of them: the wrist
+    Vec grip(const Bones& s) const {
+        Vec sum;
+        int fingers = 0;
+        for (int i = 0; i < n; i++)
+            if (part[i] == HAND && bone[i] != hand && parent[i] != hand) sum = sum + Bones::read(s.object(bone[i])).t, fingers++;
+        return fingers ? sum * (1.f / float(fingers)) : Bones::read(s.object(hand)).t;
+    }
+
     // The arm as it is now is how he holds the wheel straight ahead: kept, K of it (1: all at once).
     void learn(const Bones& s, const Wheel& w, float k) {
         const Place back = inverse(Bones::read(s.object(collar)));
         if (!learnt) k = 1;
-        Vec sum;
-        int fingers = 0;
         for (int i = 0; i < n; i++) {
-            const Place now = Bones::read(s.object(bone[i])), rel = back * now;
+            const Place rel = back * Bones::read(s.object(bone[i]));
             rest[i] = k >= 1 ? rel : mix(rest[i], rel, k);
-            if (part[i] == HAND && bone[i] != hand && parent[i] != hand) sum = sum + now.t, fingers++;
         }
         const Place h = Bones::read(s.object(hand));
-        // (the fingers are round the rim: their middle is where it runs through the hand. Nothing seen of them: the wrist)
-        const Vec grip = fingers ? sum * (1.f / float(fingers)) : h.t;
-        hold = learnt ? mix(hold, h, k) : h, palm = learnt ? mix(palm, grip, k) : grip;
+        const Vec in = grip(s);
+        hold = learnt ? mix(hold, h, k) : h, palm = learnt ? mix(palm, in, k) : in;
         round = w.round(palm);
         learnt = finite(hold.t) && finite(palm);
     }

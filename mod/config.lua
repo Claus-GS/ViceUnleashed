@@ -513,11 +513,14 @@ return {
     -- hand_time = 0.45,      -- seconds a hand takes to get there, at the most
     -- hand_quick = 0.34,     -- and with the wheel spinning
     -- hand_lift = 0.06,      -- metres it comes off the wheel on the way
-    -- wrist = 65,            -- degrees a wrist bends with the wheel, at the most
+    -- wrist = 80,            -- degrees a wrist bends with the wheel, at the most
     -- settle = 0.5,          -- seconds the wheel is still before the hands go back to where they rest
     -- elbow = 35,            -- degrees the upper arm's elbow comes up with the arms crossed
     -- guide_hand = 0.85,     -- in a slide the right hand is open, the wheel runs through it. 0: it works like the left
     -- steady = 8,            -- and the wheel stands still while the stick trembles by less than this, degrees
+    -- middle_up = 0,         -- For when the hands aren't on the rim. Metres that the middle they go round is higher
+    -- middle_right = 0,      -- or further right than the mod takes it to be,
+    -- hands_out = 0,         -- and metres that the hands are further out from it
     -- lead = 1,              -- 1: the hands go by where the wheel will be in the picture. 0: by where it was
   },
 
