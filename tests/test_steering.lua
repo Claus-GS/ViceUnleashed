@@ -43,3 +43,15 @@ test("switched off it says nothing", function()
   enter("vigero")
   eq(last("state"), nil)
 end)
+
+test("the hands can be switched off in first person: only the wheel is seen, and from outside they are there", function()
+  start("return {steering_show_hands = false}")
+  local cam = {x = 0, y = 0.1, z = 0.7}
+  fake.natives["CAM::GET_FINAL_RENDERED_CAM_COORD"] = function() return {x = 1, y = 2, z = 3} end
+  fake.natives["ENTITY::GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS"] = function() return cam end
+  enter("vigero")
+  eq(last("state").hide, 1)
+  cam = {x = 0, y = -5, z = 1.5}
+  fake.frame(3)
+  eq(last("state").hide, 0)
+end)

@@ -87,7 +87,7 @@ struct Drive {
     float time = 0, rim = 0, worst = 0, want = 0, runs = 0;
     bool both = false, same = false;
     bool on[2] = {true, true};
-    Drive() { h.rest(-80 * kDeg, 80 * kDeg), tick(60); }
+    Drive() { h.rest(-50 * kDeg, 50 * kDeg), tick(60); }
     void to(float w, float speed, float fps = 60) {
         want = w;
         while (std::fabs(want - rim) > 1e-4f) rim += std::clamp(want - rim, -speed / fps, speed / fps), tick(fps);
@@ -108,7 +108,7 @@ static void hands() {
         Drive d;
         d.to(70 * kDeg, 200 * kDeg), d.to(-70 * kDeg, 200 * kDeg), d.to(0, 200 * kDeg);
         CHECK(d.h.taken == 0, "70 degrees either way: the hands stay on (%u)", d.h.taken);
-        CHECK(near(d.h.hand[0].at, -80 * kDeg, 0.01f) && near(d.h.hand[1].at, 80 * kDeg, 0.01f), "home again");
+        CHECK(near(d.h.hand[0].at, -50 * kDeg, 0.01f) && near(d.h.hand[1].at, 50 * kDeg, 0.01f), "home again");
     }
     for (float way : {1.f, -1.f}) for (float speed : {200.f, 300.f, 440.f, 800.f}) for (float fps : {30.f, 60.f, 144.f}) {
         Drive d;
@@ -134,7 +134,7 @@ static void hands() {
         Drive d;
         float r[2] = {0, 0};
         d.want = 450 * kDeg;
-        for (int i = 0; i < 45; i++) { d.rim += 10 * kDeg, d.tick(60); for (int k = 0; k < 2; k++) r[k] = std::max(r[k], d.h.raise[k]); }
+        for (int i = 0; i < 90; i++) { d.rim += 5 * kDeg, d.tick(60); for (int k = 0; k < 2; k++) r[k] = std::max(r[k], d.h.raise[k]); }
         CHECK(r[0] > 0.3f || r[1] > 0.3f, "one goes over the other: %.2f %.2f", r[0], r[1]);
     }
     {   // the wheel runs by itself: they wait for it at their places
@@ -150,8 +150,8 @@ static void hands() {
         Rim r;
         Hands h;
         const bool on[2] = {true, true};
-        h.rest(-80 * kDeg, 80 * kDeg);
-        float right = 0, left = 0, jerk = 0, was = 80 * kDeg, v0 = 0;
+        h.rest(-50 * kDeg, 50 * kDeg);
+        float right = 0, left = 0, jerk = 0, was = 50 * kDeg, v0 = 0;
         for (int i = 0; i < 600; i++) {  // thrown from side to side every two seconds, through straight ahead
             const float x = std::fmod(float(i) / 60, 4.f), s = x < 2 ? 1.f : -1.f, in = std::min(1.f, std::fmod(x, 2.f) / 0.4f);
             r.step(s * in * 0.7f * 135 * kDeg, 1 / 60.f, t, {15, 6 * s * in});
@@ -181,7 +181,7 @@ static void hands() {
         d.on[0] = false;
         d.to(450 * kDeg, 300 * kDeg);
         CHECK(d.h.taken >= 1, "one hand takes it again: %u", d.h.taken);
-        CHECK(near(d.h.hand[0].at, -80 * kDeg, 1e-4f), "the other isn't there");
+        CHECK(near(d.h.hand[0].at, -50 * kDeg, 1e-4f), "the other isn't there");
     }
     {   // a stick thrown from side to side, and frames that don't come evenly: never a number that isn't one
         Drive d;
@@ -196,27 +196,6 @@ static void hands() {
         CHECK(std::isfinite(d.h.hand[0].at) && std::isfinite(d.h.hand[1].at), "numbers");
         CHECK(!d.both, "thrown about: one always holds");
     }
-}
-
-// The bone says the wheel is here, and the hands go round there
-static void rounds() {
-    const Wheel bone{{0, 0.45f, 0.05f}, unit(Vec{0, -0.9f, 0.43f})};
-    const Wheel is{{0.02f, 0.46f, 0.08f}, unit(Vec{0.03f, -0.85f, 0.55f})};
-    const Vec wrist = is.middle + is.up() * 0.2f + is.axis * 0.05f;
-    const auto seen = [&](float from, float to, float wobble, Wheel& w) {
-        Rounds r;
-        int i = 0;
-        for (float a = from; a <= to; a += 2, i++) r.look(bone, is.middle + turn(is.spun(a * kDeg), wrist - is.middle) + Vec{0, i / 8 % 2 ? wobble : -wobble, 0});
-        return r.fit(bone, w);
-    };
-    Wheel w;
-    CHECK(seen(-170, 20, 0, w), "found");
-    CHECK(length(w.axis - is.axis) < 0.01f, "its column: %.3f off", length(w.axis - is.axis));
-    const Vec d = w.middle - is.middle;
-    CHECK(length(d - is.axis * dot(d, is.axis)) < 0.003f, "its middle: %.4f off", length(d - is.axis * dot(d, is.axis)));
-    CHECK(seen(-170, 20, 0.002f, w), "he sways a little");
-    CHECK(!seen(-90, -50, 0, w), "too little of it is a guess");
-    CHECK(!seen(-170, 20, 0.05f, w), "what isn't a circle isn't taken");
 }
 
 static void arms() {
@@ -322,7 +301,7 @@ static void mirrored() {
 }
 
 int main() {
-    wheel(), hands(), rounds(), arms(), mirrored();
+    wheel(), hands(), arms(), mirrored();
     printf("%s: %d checks, %d failed\n", g_bad ? "FAIL" : "PASS", g_n, g_bad);
     return g_bad != 0;
 }

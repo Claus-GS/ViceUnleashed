@@ -34,7 +34,7 @@ struct Body {
     Vec hand(int k) { return Bones::read(man.bones().object(man.arm[k][3])).t; }
     void pose(bool anew = true) {
         if (anew) memcpy(man.mem.data(), game.data(), game.size());
-        driverPosed(skel.data());
+        driverPosed(skel.data()), hideArms(skel.data());
     }
 };
 
@@ -54,7 +54,7 @@ int main() {
     pLog = [](const char* s) { g_log += s, g_log += "\n"; };
     pEmit = [](const char*, const char*) -> BOOL { return 1; };
     static int car, other;
-    const char* const on = "{\"on\":1,\"hands\":1,\"lock\":900}";
+    const char* const on = "{\"on\":1,\"hands\":1,\"lock\":900,\"rest\":80}";
     // the wheel
     CHECK(wheelAngle(&car, 1) == 1, "nobody drives: the game's");
     g_car = &car;
@@ -123,6 +123,32 @@ int main() {
     }
     CHECK(length(b.hand(1) - gear) < 0.45f && g_driver.side[1].share < 0.3f, "busy with something the game has it back: %.2f", g_driver.side[1].share);
     CHECK(g_driver.side[0].share == 1, "the other still steers");
+    // in first person without his hands: both arms are a speck in his chest, and back as soon as he is seen from outside
+    for (int i = 0; i < 400; i++) frame(16), say(on), wheelAngle(&car, 0), b.pose();
+    {
+        const Vec seen[2] = {b.hand(0), b.hand(1)};
+        const auto size = [&](int bone) { float f; memcpy(&f, b.man.bones().object(bone) + 32, 4); return f; };
+        const Bones s = b.man.bones();
+        for (const char* word : {"{\"on\":1,\"hands\":1,\"hide\":1,\"lock\":900,\"rest\":80}", "{\"on\":1,\"hands\":0,\"hide\":1,\"lock\":900,\"rest\":80}"}) {
+            for (int i = 0; i < 40; i++) {
+                frame(16), say(word), wheelAngle(&car, 0), b.pose(i % 3 != 2);  // (not posed afresh now and then)
+                for (int k = 0; k < 2; k++) {
+                    const Vec c = Bones::read(s.object(b.man.arm[k][0])).t;
+                    for (int f = b.man.arm[k][1]; f <= b.man.arm[k][3] + 4; f++)
+                        CHECK(length(Bones::read(s.object(f)).t - c) < 1e-4f && size(f) == 0.001f, "hidden: bone %d is %.3f m off, size %.3f", f, length(Bones::read(s.object(f)).t - c), size(f));
+                }
+            }
+            CHECK(size(0) != 0.001f && size(1) != 0.001f, "the rest of him is as it was");
+        }
+        for (int i = 0; i < 40; i++) frame(16), say(on), wheelAngle(&car, 0), b.pose();
+        for (int k = 0; k < 2; k++) CHECK(length(b.hand(k) - seen[k]) < 0.01f && size(b.man.arm[k][3]) != 0.001f, "and hand %d is back: %.3f", k, length(b.hand(k) - seen[k]));
+        const int knew = g_wheelKnown;
+        g_wheelKnown = 0;
+        frame(16), say("{\"on\":1,\"hands\":1,\"hide\":1,\"lock\":900,\"rest\":80}"), b.pose();
+        CHECK(size(b.man.arm[0][3]) == 0.001f, "a wheel the mod can't place hides them too");
+        g_wheelKnown = knew;
+        for (int i = 0; i < 60; i++) frame(16), say(on), wheelAngle(&car, 0), b.pose();
+    }
     // the mod falls silent: the game's own again
     for (int i = 0; i < 120; i++) frame(16), wheelAngle(&car, 0), b.pose();
     CHECK(length(b.hand(0) - home[0]) < 1e-5f, "silent: the game's own arms");
@@ -135,32 +161,40 @@ int main() {
     const double from = seconds();
     for (int i = 0; i < 20000; i++) say(on), wheelAngle(&car, 0.5f), b.pose();
     printf("a pass: %.2f us for a body of %d bones\n", (seconds() - from) / 20000 * 1e6, b.man.bones().n);
-    {   // the car's bones have the wheel 4 cm too low: the game's own hands go round where it is
+    {   // the game's own hand goes round a middle 5 cm beside the wheel's, as it does in the game: the mod's stays on the rim
         Body c;
         const Wheel is = c.man.w;
-        g_wheel.middle = is.middle - is.up() * 0.04f, g_wheelKnown = 2;
-        g_driver = Driver(), g_rim.reset(), g_offBones = {};
+        g_wheel = is, g_wheelKnown = 2;
+        g_driver = Driver(), g_rim.reset();
+        for (int i = 0; i < 60; i++) frame(16), say(on), wheelAngle(&car, 0), c.pose();
+        const auto reach = [&](int k) { return is.out(g_driver.arm[k].grip(c.man.bones())); };
+        const float out[2] = {reach(0), reach(1)};
+        const Vec beside = is.middle - is.right() * 0.035f + is.up() * 0.033f;
         const std::vector<uint8_t> straight = c.game;
-        for (int i = 0; i < 700; i++) {
+        int looked = 0;
+        for (int i = 0; i < 1400; i++) {
             frame(16), say(on);
             const float turned = wheelAngle(&car, 40 * kDeg * std::sin(float(i) / 60));
             c.game = straight;
             const Bones s{c.game.data(), c.man.bones().n};
-            // the fingers go round with the rim, and the hand isn't turned by it: so the game does it
-            Arm left;
-            left.find(s.n, c.man.arm[0][1], c.man.arm[0][2], c.man.arm[0][3], [&](int b) { return c.man.parent[size_t(b)]; });
-            const Vec in = left.grip(s), by = is.middle + turn(is.spun(turned), in - is.middle) - in;
+            const Vec in = g_driver.arm[0].grip(s), by = beside + turn(is.spun(turned), in - beside) - in;
             for (int b = c.man.arm[0][3]; b < c.man.arm[1][0]; b++) {
                 Place h = Bones::read(s.object(b));
                 h.t = h.t + by;
                 Bones::write(s.object(b), h);
             }
             c.pose();
+            for (int k = 0; k < 2; k++) {
+                if (g_driver.side[k].share < 1 || g_driver.hands.hand[k].moves || g_driver.hands.open[k] > 0) continue;
+                if (std::fabs(g_driver.hands.hand[k].at) > 145 * kDeg) continue;  // (right at the bottom this man's arm is a centimetre short)
+                looked++;
+                CHECK(std::fabs(reach(k) - out[k]) < 0.006f, "hand %d is on the rim: %.3f m off it", k, reach(k) - out[k]);
+            }
         }
-        CHECK(g_driver.foundShare == 1, "the wheel's true place is found (%.1f)", g_driver.foundShare);
-        const Vec d = g_driver.found.middle - is.middle;
-        CHECK(length(d - is.axis * dot(d, is.axis)) < 0.004f, "and right: %.4f m off", length(d - is.axis * dot(d, is.axis)));
+        CHECK(looked > 1000, "both hands, most of the time: %d", looked);
     }
+    for (int i = 0; i < 90; i++) frame(16), say("{\"on\":1,\"hands\":1}");
+    CHECK(std::fabs(g_said.tune.rest / kDeg - 50) < 0.1f, "on a straight at 10 and 2 o'clock, unless he wants it otherwise");
     // what the numbers of a message may be
     say("{\"on\":1,\"lock\":99999,\"over\":-5,\"move\":1e9,\"take_over\":500}");
     CHECK(g_said.tune.lock <= 721 * kDeg && g_said.tune.over >= 39 * kDeg && g_said.tune.takeOver < g_said.tune.over, "numbers are held");

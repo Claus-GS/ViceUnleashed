@@ -497,6 +497,7 @@ return {
   steering_lock = 900,       -- degrees from one lock to the other (180 to 1440). Most road cars have about 900, a
                              -- sports car 720, a racing car 360 to 540
   steering_hands = true,     -- one hand takes the wheel again while the other holds. false: the game's own hands
+  steering_show_hands = true, -- false: in first person only the wheel is seen, without hands. From outside they stay
   -- The fine numbers (only here, not in the menu). Take the two dashes before one away to change it.
   steering_tune = {
     -- speed_small = 300,     -- how fast he turns the wheel, degrees a second: a little further,
@@ -506,15 +507,16 @@ return {
     -- quickness = 7.5,       -- how soon a movement is done. Higher: snappier
     -- road = 1,              -- 1: on a fast road the wheel turns only as far as the tyres can use. 0: always all of it
     -- life = 1.2,            -- degrees of small corrections on a straight. 0: none
+    -- hands_at = 50,         -- where the hands are on a straight, degrees from the top. 50: about 10 and 2 o'clock
     -- reach_over = 145,      -- degrees from the wheel's side that a hand goes with it, up and over the top
-    -- reach_under = 65,      -- and down
+    -- reach_under = 80,      -- and down
     -- take_over = 95,        -- where it takes the wheel again after that: this far up from its side,
     -- take_under = 5,        -- or this far down
     -- hand_time = 0.45,      -- seconds a hand takes to get there, at the most
     -- hand_quick = 0.34,     -- and with the wheel spinning
     -- hand_lift = 0.06,      -- metres it comes off the wheel on the way
     -- wrist = 80,            -- degrees a wrist bends with the wheel, at the most
-    -- settle = 0.5,          -- seconds the wheel is still before the hands go back to where they rest
+    -- settle = 0.35,         -- seconds the wheel is nearly still before the hands go back to where they rest
     -- elbow = 35,            -- degrees the upper arm's elbow comes up with the arms crossed
     -- guide_hand = 0.85,     -- in a slide the right hand is open, the wheel runs through it. 0: it works like the left
     -- steady = 8,            -- and the wheel stands still while the stick trembles by less than this, degrees

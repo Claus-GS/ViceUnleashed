@@ -89,7 +89,8 @@ M.DEFAULTS = {
   -- motorboats: planing, weight
   boat = false, boat_power = 100, boat_steering = 100,
   -- the steering wheel. STEERING_TUNE: the plugin's numbers (steering.lua has their names)
-  steering = true, steering_lock = 900, steering_hands = true, steering_tune = {},
+  steering = true, steering_lock = 900, steering_hands = true, steering_show_hands = true,
+  steering_tune = {},
   -- for reports
   record = false, debug = false, perf_log = false,
 }
@@ -174,7 +175,7 @@ for k in ([[mod_on units ignition starter_sound ignition_off
   airboat airboat_speed airboat_push airboat_land airboat_steering airboat_grip airboat_spins airboat_spin_speed
   airboat_spin_cost
   boat boat_power boat_steering
-  steering steering_lock steering_hands
+  steering steering_lock steering_hands steering_show_hands
   rally_hud rally_hud_scale rally_notes rally_call_lead rally_call_order rally_voice rally_voice_headset
   rally_map_dots rally_drive_rally
   rally_drive_attack rally_countdown rally_repair_service rally_repair_start rally_restarts rally_auto_menu

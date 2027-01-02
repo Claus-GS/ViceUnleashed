@@ -15,7 +15,7 @@ local EV = C.STEER_EV  -- what its messages begin with: each of the two mods has
 local TUNE = {calm = "speed_small", brisk = "speed_big", slide = "speed_slide", back = "speed_back",
   quickness = "quickness", grip = "road", life = "life", over = "reach_over", under = "reach_under",
   take_over = "take_over", take_under = "take_under", move = "hand_time", quick = "hand_quick", lift = "hand_lift",
-  wrist = "wrist", settle = "settle", elbow = "elbow", guide = "guide_hand", steady = "steady",
+  wrist = "wrist", settle = "settle", rest = "hands_at", elbow = "elbow", guide = "guide_hand", steady = "steady",
   up = "middle_up", right = "middle_right", out = "hands_out",
   lead = "lead"}
 
@@ -43,7 +43,7 @@ end
 
 local function rest()
   if not S.on then return end
-  S.on, S.said = false, ""
+  S.on, S.said, S.eyes = false, "", nil
   pcall(vh.emit, EV .. "state", word(false, false))
 end
 M.stop = rest
@@ -83,7 +83,34 @@ local function phone(now)
   return false
 end
 
+-- Is he seen from his own eyes? By where the picture is taken from, whosever camera that is: at his head, in his own
+-- axes (right, ahead, up, from his seat). A camera on the hood or behind the car is further off.
+local function eyes()
+  local me = C.seat()
+  local cam = try("CAM::GET_FINAL_RENDERED_CAM_COORD")
+  local p = cam and try("ENTITY::GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS", me, cam)
+  if type(p) ~= "table" and type(p) ~= "userdata" then return false end
+  local more = S.eyes and 0.1 or 0  -- (so that it doesn't come and go at the edge)
+  local at = math.abs(p.x) < 0.6 + more and p.y > -0.6 - more and p.y < 0.7 + more and p.z > 0.1 - more and
+    p.z < 1.2 + more
+  return at, p
+end
+
+local function hiding()
+  if cfg.steering_show_hands then S.eyes = false return end
+  local was, p = S.eyes
+  S.eyes, p = eyes()
+  if was == S.eyes then return end
+  S.at = -1e9  -- (at once)
+  S.told = (S.told or 0) + 1
+  if p and S.told <= 6 then
+    vh.log(string.format("%s: the steering wheel: the camera is %.2f m to his right, %.2f ahead and %.2f up: %s", C.TAG,
+      p.x, p.y, p.z, S.eyes and "first person, without his hands" or "his hands are there"))
+  end
+end
+
 function M.frame(now)
+  if S.on then hiding() end
   if (S.on or S.phoneAt) and phone(now) then return end
   if now - S.at < EVERY then return end
   S.at = now
@@ -103,8 +130,11 @@ function M.frame(now)
     w.calm, w.brisk, w.back, w.slide = 900, 900, 900, 900
     return vh.emit(EV .. "state", w)
   end
-  -- (with a weapon out his arms are the game's: it aims with them)
-  vh.emit(EV .. "state", word(true, cfg.steering_hands and not armed()))
+  -- (with a weapon out his arms are the game's: it aims with them, and they are seen)
+  local gun = armed()
+  local w = word(true, cfg.steering_hands and not gun)
+  w.hide = S.eyes and not gun and 1 or 0
+  vh.emit(EV .. "state", w)
 end
 
 -- ---- the menu -------------------------------------------------------------------------------------------------------
@@ -128,6 +158,7 @@ function M.rows()
   local new = row.pick("Lock to lock", names, at, "How far the wheel turns in all. A road car: 900")
   if new then SET.keep("steering_lock", LOCKS[new]) end
   row.switch("steering_hands", "Moving hands", "The hands go round with the wheel, hand over hand")
+  row.switch("steering_show_hands", "Hands in first person", "Off: only the wheel is seen. From outside they stay")
 end
 M.pages = {steering = {title = "Steering wheel", up = "cars", draw = M.rows,
   status = function()
