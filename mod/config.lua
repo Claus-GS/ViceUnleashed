@@ -95,8 +95,6 @@ return {
   -- left stick (back = up, forward = down). Not in a rally stage. Best in a car driven by its back wheels: with the
   -- front up, front wheels drive nothing.
   drag = false,
-  drag_angle = 14,           -- the angle at the middle of the dial (degrees nose up, 8 to 45). On a car whose
-                             -- bumper would be in the road there it is less
   drag_difficulty = 4,       -- how hard the wheelie is to keep, 1 to 10, as wheelie_difficulty below
   drag_steering = 1,         -- how much the car is helped round a bend with its front up (0 to 2)
   drag_flip = false,         -- true: too far back and the car goes over. false: the front only drops

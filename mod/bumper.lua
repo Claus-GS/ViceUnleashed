@@ -29,12 +29,12 @@ end
 local LOOK = {FROM = 0.06, STEP = 0.04,  -- heights over the road looked at (metres), from the lowest up
   N = 34, MORE = 8,                              -- so many at most, and so many over the first that finds the tail
   SIDE = {0, 0.4}, EACH = 10,                    -- metres from the car's middle line; rays a frame
-  BARS = {FROM = 0.04, STEP = 0.04, N = 5, LONG = 0.06, PAST = 0.3, WIDE = 1.3, OUT = 0.05},
+  BARS = {FROM = 0.04, STEP = 0.04, N = 5, LONG = 0.06, PAST = 0.3, WIDE = 1.3, OUT = 0.05, FAR = 0.25},
   FINE = 0.005,                                  -- the lowest point's height is found to this (metres)
   HANG = 0.95, UNDER = 0.30,                     -- a usual car: its tail behind the back axle, the bumper over the road
   BEHIND = 0.35}                                 -- less than this behind the axle is no bumper
 local STOP = {EASE = 0.06, SLOW = 1.0, TOUCH = 0.02, FIRM = 0.7, PAST = 3 * RAD, LEAST = 6 * RAD, PRESS = 3 * RAD,
-  BARS = 2 * RAD, BACK = 0.6}
+  BARS = 2 * RAD, BACK = 0.6, USUAL = 14 * RAD, MOST = 30 * RAD}
 -- Damage, of a whole body's 1000: a knock for every m/s the bumper comes down at over KNOCK, and so much a second of
 -- scraping. Never under LEFT: a scraped bumper alone wrecks no car.
 local HURT = {KNOCK = 0.25, EACH = 80, MOST = 80, SCRAPE = 40, EVERY_MS = 250, LEFT = 300}
@@ -219,7 +219,10 @@ function M.settle(o, name)
   local real = #m.found > 0
   local points = real and m.found or {{y = -m.tail + 0.05, z = m.low + LOOK.UNDER}}
   for _, p in ipairs(points) do
-    if p.middle and m.face and p.h < 0.25 and p.y < m.face - LOOK.BARS.OUT then p.bar = true end
+    -- (in the middle only, and well behind the bumper: a single bar, however high. The ruiner's is solid from 20 cm up:
+    -- the little wheel under it is only a picture, and no ray finds it)
+    local out = m.face and p.middle and m.face - p.y or 0
+    if out > LOOK.BARS.FAR or out > LOOK.BARS.OUT and p.h < 0.25 then p.bar = true end
   end
   local t, gap, arm, bar, base = room(o, m.ground, points, m.axle)
   if not t then S.points = nil return end
@@ -343,11 +346,12 @@ function M.ease(u, gain, pitch, turn, dt)
   return S.flat and pitch <= S.flat and math.max(eased, math.min(u, 0)) or eased
 end
 
--- The dial's middle angle MID for this car: lower than asked for where the dial's far end (SPAN(mid) further up) would
--- be well past the bumper. So the green can be held clear of the road and the last of the red scrapes.
-function M.middle(mid, span)
-  if not S.points then return mid end
-  local top = (S.slow or S.rest) + STOP.PAST
+-- The dial's middle angle for this car: as high as it can be with the dial's far end (SPAN(mid) further up) a little
+-- past the angle the bumper touches at. So the green can be held clear of the road and the last of the red scrapes.
+-- Never over STOP.MOST, for a car that sits high. A car that can't be measured has STOP.USUAL.
+function M.middle(span)
+  if not S.points then return STOP.USUAL end
+  local top, mid = (S.slow or S.rest) + STOP.PAST, STOP.MOST
   while mid > STOP.LEAST and mid + span(mid) > top do mid = mid - 0.1 * RAD end
   return mid
 end

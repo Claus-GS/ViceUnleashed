@@ -45,7 +45,7 @@ local KIND = {  -- (top, m/s: the speed the full throttle asks for in a wheelie 
   quad = {name = "quad", arm = 0.85, hopKey = "hop_height_quad", bpKey = "balance_point_quad", top = 45},
   -- (a car, for the drag wheelie alone. Longer and heavier at its ends than a bike, it turns less for the same push:
   -- GAIN and YAW, rad/s for 1 m/s at each end, are worked out from a car's measures and not yet seen in the game)
-  car = {name = "car", arm = 1.3, bpKey = "drag_angle", gain = 0.85, yaw = 1.5, yawMost = 0.25, least = 3.5,
+  car = {name = "car", arm = 1.3, gain = 0.85, yaw = 1.5, yawMost = 0.25, least = 3.5,
     keep = 0.95},
 }
 
@@ -656,8 +656,7 @@ local function stickY(pad)
 end
 
 local function balancePoint()
-  local mid = cfg[S.kind.bpKey] * RAD
-  return S.kind == KIND.car and BUMPER.middle(mid, meterSpan) or mid
+  return S.kind == KIND.car and BUMPER.middle(meterSpan) or cfg[S.kind.bpKey] * RAD
 end
 
 local function wobble(t, seed)

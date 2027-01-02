@@ -149,7 +149,7 @@ test("leant on as hard as it goes the nose stops where the bumper touches, whate
   for _, gain in ipairs({0.5, 1, 2}) do
     for _, heading in ipairs({0, 90, 217}) do
       fake.reset()
-      local w = sim({drag_angle = 20}, {turnGain = gain, heading = heading})
+      local w = sim(nil, {turnGain = gain, heading = heading})
       launch(w)
       local touched
       local least = go(w, 300, 1, 1, function() touched = touched or bike().scraping end)
@@ -161,60 +161,64 @@ test("leant on as hard as it goes the nose stops where the bumper touches, whate
 end)
 
 test("with no rays the tail goes through the road: what it is there for", function()
-  local w = sim({drag_angle = 20})
+  local w = sim(nil, {edge = 0.22})
   fake.mod_vh.raycast = nil
   launch(w)
-  ok(go(w, 300, 1, 1) < -0.1)
+  ok(go(w, 300, 1, 1) < -0.06)
   eq(w.health, 1000)
 end)
 
 test("it is no setting: what an older build's menu kept is passed over", function()
-  local w = sim({drag_angle = 20}, {store = '{"menu":{"drag_bumper":false,"drag_bumper_height":0.3,"drag_damage":false}}'})
+  local w = sim(nil, {store = '{"menu":{"drag_angle":45,"drag_bumper":false,"drag_bumper_height":0.3,"drag_damage":false}}'})
   launch(w)
   local least = go(w, 400, 1, 1)
   ok(least > -0.05 and least < 0.04, "on the road: " .. least)
   ok(w.health < 1000, "and it costs: " .. w.health)
 end)
 
-test("on the green the tail is clear of the road, on a low car and with the slider at its top", function()
+test("on the green the tail is clear of the road, on a low car and on a usual one", function()
   for _, edge in ipairs({0.22, 0.32}) do
-    for _, angle in ipairs({14, 45}) do
-      fake.reset()
-      local w = sim({drag_angle = angle, drag_difficulty = 3}, {edge = edge})
-      launch(w)
-      local least, top, held = drive(w, 420)
-      ok(held > 5.5, edge .. ", " .. angle .. ": held " .. held)
-      ok(least > -0.03, edge .. ", " .. angle .. ": " .. least)
-      ok(top > 6, "a wheelie: " .. top)
-      ok(w.health > 940, "unhurt: " .. w.health)
-    end
+    fake.reset()
+    local w = sim({drag_difficulty = 3}, {edge = edge})
+    launch(w)
+    local least, top, held = drive(w, 420)
+    ok(held > 5.5, edge .. ": held " .. held)
+    ok(least > -0.03, edge .. ": " .. least)
+    ok(top > 6, "a wheelie: " .. top)
+    ok(w.health > 940, "unhurt: " .. w.health)
   end
 end)
 
-test("a car that sits high is as it was", function()
-  local function ride(on)
+test("the car's lowest point sets how high it rides: higher on a car that sits high, but never near going over", function()
+  local function ride(edge, blind)
     fake.reset()
-    local w = sim(nil, {edge = 0.9})
-    if not on then fake.mod_vh.raycast = nil end
+    local w = sim({drag_difficulty = 1}, {edge = edge})
+    if blind then fake.mod_vh.raycast = nil end
     launch(w)
-    local _, top = drive(w, 300)
-    return top, w.health
+    local sum, n = 0, 0
+    for i = 1, 360 do
+      drive(w, 1)
+      if i > 180 then sum, n = sum + w.pitch(), n + 1 end
+    end
+    eq(w.health, 1000)
+    return sum / n
   end
-  local a, health = ride(true)
-  local b = ride(false)
-  eq(health, 1000)
-  ok(math.abs(a - b) < 1e-6, a .. " and " .. b)
+  local low, usual, high = ride(0.22), ride(0.32), ride(0.9)
+  ok(low < usual and usual < high, low .. ", " .. usual .. ", " .. high)
+  ok(high > 22 and high < 38, "high: " .. high)
+  local blind = ride(0.32, true)
+  ok(blind > 8 and blind < 20, "not measured: " .. blind)
 end)
 
 test("leaning on it costs body health, little by little and never the whole car", function()
-  local w = sim({drag_angle = 20})
+  local w = sim()
   launch(w)
   go(w, 400, 1, 1)
   ok(w.health < 1000 and w.health > 850, "health: " .. w.health)
   ok(w.wrote < 30, "not every frame: " .. w.wrote)
   ok(w.logged("the bumper on the road"), "said in the log")
   fake.reset()
-  w = sim({drag_angle = 20})
+  w = sim()
   w.health = 310
   launch(w)
   go(w, 400, 1, 1)
@@ -224,7 +228,7 @@ end)
 test("no ray finds the car, or it has no wheels to name: as a usual car of its length", function()
   for _, o in ipairs({{blind = true}, {bones = false}, {blind = true, bones = false}}) do
     fake.reset()
-    local w = sim({drag_angle = 20}, o)
+    local w = sim(nil, o)
     launch(w)
     ok(w.logged("as a usual car") or w.logged("a usual car's axle"))
     ok(go(w, 300, 1, 1) > -0.06)
@@ -296,7 +300,7 @@ test("a wheelie bar, in the middle or off it: its wheel rolls on the road, the f
   function()
     for _, x in ipairs({0, 0.13, -0.3}) do
       fake.reset()
-      local w = sim({drag_angle = 20}, {bar = {x = x, h = 0.10}, sink = 0.08})
+      local w = sim(nil, {bar = {x = x, h = 0.10}, sink = 0.08})
       launch(w)
       ok(w.logged("on its wheelie bars"), x .. ": " .. table.concat(fake.logs, "\n"))
       local low, up, rolls = 9, 0, 0
@@ -325,6 +329,16 @@ test("held on the green on its bar, the wheelie goes on", function()
   ok(top > 3.5 and top < 8, "top " .. top)
 end)
 
+test("a single bar that is solid only higher up, as the ruiner's: known for a bar, carried, and no damage", function()
+  local w = sim(nil, {bar = {x = 0, h = 0.24}, sink = 0.08})
+  launch(w)
+  ok(w.logged("on its wheelie bars"), table.concat(fake.logs, "\n"))
+  local _, top, held = drive(w, 300)
+  ok(held > 3 and top > 5, "held " .. held .. ", top " .. top)
+  go(w, 200, 1, 1)
+  eq(w.health, 1000)
+end)
+
 test("put on in a shop after the car was measured: seen the next time he stands on both pedals", function()
   local w = sim(nil, {bar = {x = 0, h = 9}})
   launch(w)
@@ -336,7 +350,7 @@ test("put on in a shop after the car was measured: seen the next time he stands 
 end)
 
 test("springs that sink on a car without bars: the road holds the tail up, and no car is lifted for nothing", function()
-  local w = sim({drag_angle = 20}, {sink = 0.08, edge = 0.25})
+  local w = sim(nil, {sink = 0.08, edge = 0.25})
   launch(w)
   ok(go(w, 300, 1, 1) > -0.05)
   ok(w.borne > 0.5 and w.borne < 7.01, "carried: " .. w.borne)

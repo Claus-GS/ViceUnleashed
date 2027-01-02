@@ -25,7 +25,7 @@ M.DEFAULTS = {
   native_gears = false, hard_limiter = false, clutch = false, clutch_kick = 1.5,
   launch_control = true, launch_boost = 1.6, neutral = false,
   -- drifting and brakes (cars)
-  drag = false, drag_angle = 14, drag_difficulty = 4, drag_steering = 1.0, drag_flip = false,
+  drag = false, drag_difficulty = 4, drag_steering = 1.0, drag_flip = false,
   drag_cam = true, drag_cam_angle = 30, drag_cam_distance = 5.5, drag_cam_height = 0.5,
   handbrake_assist = true, left_foot_brake = 3.5, brake_strength = 1.0, drift_score = true,
   spawn_point = true, spawn_fix = true,
@@ -113,7 +113,7 @@ M.RANGES = {
   buzz_strength = {0.25, 3}, buzz_peak = {1, 255},
   panel_x = {0, 0.95}, panel_y = {0, 0.95}, panel_scale = {0.5, 2}, panel_style = {1, 6},
   balance_point = {20, 60}, balance_point_bicycle = {20, 60}, balance_point_quad = {20, 55},
-  drag_angle = {8, 45}, drag_difficulty = {1, 10}, drag_steering = {0, 2}, drag_cam_angle = {-90, 90},
+  drag_difficulty = {1, 10}, drag_steering = {0, 2}, drag_cam_angle = {-90, 90},
   drag_cam_distance = {3, 12}, drag_cam_height = {0, 3},
   wheelie_difficulty = {1, 10}, balance_difficulty = {0.3, 2.5}, balance_assist = {0, 100},
   wheelie_steering = {0, 2},
@@ -164,7 +164,7 @@ for k in ([[mod_on units ignition starter_sound ignition_off
   boat_view boat_cam_distance boat_cam_height boat_cam_steady boat_bow_height boat_bow_forward
   wheelies wheelie_auto wheelie_assist stoppie_assist wheelie_difficulty loop_out wheelie_steering hop hop_height
   hop_height_bicycle hop_height_quad balance_point balance_point_bicycle balance_point_quad
-  drag drag_angle drag_difficulty drag_steering drag_flip drag_cam drag_cam_angle drag_cam_distance drag_cam_height
+  drag drag_difficulty drag_steering drag_flip drag_cam drag_cam_angle drag_cam_distance drag_cam_height
   gear_panel panel_style balance_dial wheelie_length
   pad_up pad_down pad_clutch pad_menu pad_view pad_toggle key_up key_down key_clutch key_menu key_view key_toggle
   key_ignition key_lean_back key_lean_forward key_hop key_stunt
