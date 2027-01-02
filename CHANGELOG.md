@@ -2,6 +2,10 @@
 
 ## Next
 
+- **The in-car view keeps its head still in a slow car.** Turning at walking pace no longer swings the view, and after a slide
+  the view is back ahead by the time the car has nearly stopped. From 40 km/h it swings as before, and it looks as far
+  into a slide.
+- **The head moves left and right, hardly up, down, forward or back.** Braking, pulling away and bumps barely move it now.
 - **The back bumper touches the road in a drag wheelie.** It used to go through it when the nose got too high. The mod
   now finds the lowest point at the back of the car as you hold both pedals, and the nose goes no higher than where that
   point meets the road, on a slope too. The dial fits the car, so the green stays clear of the road and the end of the

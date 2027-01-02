@@ -286,10 +286,12 @@ return {
                              --   rest = 0.8     seconds the rest takes to come back
                              --   lean = 0.015   metres the head leans out for one G in a corner
                              --   tilt = 0.017   and how far the view tilts with it (0.017 is 1 degree)
-                             --   brake = 0.025  metres forward for one G of braking
-                             --   power = 0.012  metres back for one G of pulling away
-                             --   nod = 0.017    how far the view goes down for one G of braking
-                             --   bob = 0.015    metres down for a knock of one G from below
+                             --   slow = 12      km/h: up to here the head doesn't turn with the car,
+                             --   full = 40      and from here it turns in full
+                             --   brake = 0.004  metres forward for one G of braking
+                             --   power = 0.002  metres back for one G of pulling away
+                             --   nod = 0.002    how far the view goes down for one G of braking
+                             --   bob = 0.002    metres down for a knock of one G from below
                              --   neck = 0.07    seconds the neck takes to give: more is softer and later
                              --   spring = 0.09  the same for the dip over a bump
                              -- Example: neck_tune = {swing = 0.1, lean = 0.02},

@@ -466,6 +466,8 @@ int main() {
         const auto inert = [](Both& b) {
             b.s = neckfx::Settings();
             b.s.inertia = 1, b.s.slideLook = 0.6f, b.s.slideSpeed = 1.5f, b.s.slideFrom = 0.75f, b.s.roadLook = 0, b.s.steerLook = 0;
+            // (big enough to measure how the neck gives; what a car has as built is checked by itself, below)
+            b.s.tune.brake = 0.025f, b.s.tune.power = 0.012f, b.s.tune.nod = 0.017f, b.s.tune.bob = 0.015f;
             b.same();
         };
         // the heading of the view in the world: the car's and the look
@@ -579,6 +581,62 @@ int main() {
             c.speed = 18, c.slide = -0.55;
             b.run(c, 6);
             CHECK(degrees(b.now.lookSide) < -10, "a slide held: the view is %.1f degrees round to where the car goes", degrees(b.now.lookSide));
+        }
+        // A slow car (his word, Jan 2: "there's no inertia, but it still turns the head"): the view stays ahead, in a turn on
+        // full lock too, where the middle goes sideways with no tyre slipping; from Tune::full on it is the whole swing
+        {
+            const float axle = 1.35f;
+            const auto corner = [&](double kmh, double turn, bool old) {  // rolling round a corner, turned in at once: the furthest the view goes
+                Both b;
+                inert(b);
+                if (old) b.s.tune.slow = 0, b.s.tune.full = 0;
+                neckfx::Neck n;
+                double most = 0;
+                for (int i = 0; i < 60; i++) {
+                    neckfx::Car c;
+                    c.dt = 1 / 60.f, c.speed = float(kmh / 3.6), c.turn = float(turn), c.side = c.turn * axle;
+                    c.gSide = c.turn * c.speed / 9.81f;
+                    most = std::max(most, std::fabs(degrees(n.step(c, b.s).lookSide)));
+                }
+                return most;
+            };
+            CHECK(corner(12, 1, false) < 0.05 && corner(18, 1, false) < 0.5 && corner(45, 1, false) > 2.5,
+                  "turned in at 1 rad/s at 12, 18 and 45 km/h: the view goes %.2f, %.2f and %.2f degrees (%.2f at 18 with no slow end)",
+                  corner(12, 1, false), corner(18, 1, false), corner(45, 1, false), corner(18, 1, true));
+            const auto slid = [&](double kmh, double turn) {  // a slide held: where the view is after 4 s
+                Both b;
+                inert(b);
+                neckfx::Neck n;
+                double at = 0;
+                for (int i = 0; i < 240; i++) {
+                    neckfx::Car c;
+                    c.dt = 1 / 60.f, c.speed = float(kmh / 3.6), c.side = -0.7f * c.speed, c.turn = float(turn);
+                    n.step(c, b.s), at = degrees(n.look());
+                }
+                return at;
+            };
+            CHECK(std::fabs(slid(70, 0.5) + std::atan(0.6 * 0.7) * 57.29578) < 0.5 && std::fabs(slid(70, 0.5) - slid(70, 0)) < 0.01,
+                  "a slide at 70 km/h: the view goes all the way it went, %.1f degrees", slid(70, 0.5));
+            CHECK(std::fabs(slid(12, 0.5)) < 0.1, "the same slide run out to 12 km/h: the view is ahead again (%.2f degrees)", slid(12, 0.5));
+        }
+        // As built, braking, power and bumps hardly move the head (his word, Jan 2)
+        {
+            Both b;
+            inert(b);
+            b.s.tune = neckfx::Tune();
+            Car c;
+            c.speed = 30;
+            b.run(c, 2);
+            double ahead = 0, up = 0, nod = 0;
+            const auto watch = [&](double seconds) {
+                for (int i = 0; i < int(46 * seconds); i++) {
+                    b.frame(c, 1 / 46.0), ahead = std::max(ahead, std::fabs(b.now.moveForward * 1000.0));
+                    up = std::max(up, std::fabs(b.now.moveUp * 1000.0)), nod = std::max(nod, std::fabs(degrees(b.now.lookUp)));
+                }
+            };
+            c.push = -9.81, watch(1.5), c.push = 4.9, watch(1.5), c.push = 0, c.hump(0.08, 0.5), watch(1);
+            CHECK(ahead > 1 && ahead < 5 && up < 1 && nod < 0.2,
+                  "braking at 1 G, pulling away, a hump: the head goes %.1f mm along, %.2f mm up or down and nods %.2f degrees", ahead, up, nod);
         }
         // Braking, power, and a stop: forward and down, back and up, and nothing cut
         {

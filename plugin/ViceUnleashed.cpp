@@ -979,7 +979,8 @@ constexpr struct { const char* name; float neckfx::Tune::* at; float low, high; 
     {"qtilt", &neckfx::Tune::tilt, 0.f, 0.1f},     {"qbrake", &neckfx::Tune::brake, 0.f, 0.08f},
     {"qpower", &neckfx::Tune::power, 0.f, 0.05f},  {"qnod", &neckfx::Tune::nod, 0.f, 0.08f},
     {"qbob", &neckfx::Tune::bob, 0.f, 0.05f},      {"qneck", &neckfx::Tune::neck, 0.01f, 0.5f},
-    {"qspring", &neckfx::Tune::spring, 0.01f, 0.5f}};
+    {"qspring", &neckfx::Tune::spring, 0.01f, 0.5f},
+    {"qslow", &neckfx::Tune::slow, 0.f, 30.f},     {"qfull", &neckfx::Tune::full, 0.f, 60.f}};
 constexpr size_t kTunes = sizeof(kTune) / sizeof(kTune[0]);
 std::atomic<float> g_tune[kTunes];
 std::atomic<bool> g_tuneSaid{false};
@@ -1204,14 +1205,15 @@ struct Fixed {
     float share = 1;
 } g_fixed;
 constexpr float kFixedMost = 0.6f;  // radians off the nose: further is a look of the game's or the player's
-bool fixView(Pose& pose, const Pose& car, bool looking, float step, bool whole = false) {  // (WHOLE: however far off)
+// PART: the share of it that is turned back (the driver's seat: see leanCamera).
+bool fixView(Pose& pose, const Pose& car, bool looking, float step, bool whole = false, float part = 1) {  // (WHOLE: however far off)
     Fixed& k = g_fixed;
     const neckfx::Vec f = pose.forward.vec();
     const float off = std::atan2(neckfx::dot(f, car.right.vec()), neckfx::dot(f, car.forward.vec()));
     const float d = std::isfinite(step) ? std::clamp(step, 0.f, 0.1f) : 0.f;
     if (std::fabs(off) > kFixedMost && !whole) k.share = 0;
     else k.share = std::clamp(k.share + (looking ? -d / 0.25f : d / 0.5f), 0.f, 1.f);
-    const float angle = off * k.share * k.share * (3 - 2 * k.share);
+    const float angle = off * k.share * k.share * (3 - 2 * k.share) * part;
     if (!(std::fabs(angle) > 1e-5f)) return false;
     const neckfx::Vec up = car.up.vec();
     pose.forward.set(neckfx::unit(turnedRound(f, up, angle)));
@@ -1410,7 +1412,11 @@ void leanCamera(uint8_t* cam) {
     bool centred = false;
     if (view != 0) centred = fixView(c.pose, p, !look && !aims, step, nosed), g_centre.armed = false;
     else if (riding) g_centre.armed = false, g_fixed = Fixed();
-    else centred = centreView(c.pose, p, !g_neckLook.load(std::memory_order_relaxed) || aims || (known && looked.now), step), g_fixed = Fixed();
+    else centred = centreView(c.pose, p, !g_neckLook.load(std::memory_order_relaxed) || aims || (known && looked.now), step);
+    // The game's own first-person view comes round after the car too, by itself. At speed that is part of the swing; in
+    // a slow car, where the head is to stay put (neckfx.h, Tune::slow), it is turned back onto the nose as it is for the hood.
+    if (view == 0 && !riding && g_optInertia.load(std::memory_order_relaxed) > 0)
+        centred = fixView(c.pose, p, !look && !aims, step, nosed, 1 - g_head.neck().pace()) || centred;
     centred = centred || nosed;
 
     neckfx::Settings s;

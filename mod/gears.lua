@@ -713,7 +713,14 @@ SET.watchers[#SET.watchers + 1] = function(key)
 end
 -- leftAt: the view was given back then, and the plugin hasn't said yet that the game is in third person again
 HAND.IN = {WAIT = 4000, LEAVE = 1000}
-HAND.NECK_TUNE = {"swing", "hold", "rest", "lean", "tilt", "brake", "power", "nod", "bob", "neck", "spring"}
+HAND.NECK_TUNE = {"swing", "hold", "rest", "lean", "tilt", "brake", "power", "nod", "bob", "neck", "spring",
+  "slow", "full"}
+-- The car's own body numbers, said always, so that a ViceUnleashed.asi from before them goes by them too: next to
+-- nothing forward, back, up and down (claus, Jan 2: "I don't really want a lot of vertical inertia. More of like
+-- horizontal left and right. And not really forward and backwards from braking either"). The same as neckfx.h's.
+-- A bike has what it had.
+HAND.CAR_BODY = {brake = 0.004, power = 0.002, nod = 0.002, bob = 0.002}
+HAND.BIKE_BODY = {brake = 0.025, power = 0.012, nod = 0.017, bob = 0.015}
 -- A bike's and a boat's first person: the rider's own eyes, and a boat's bow (the plugin puts that one at "bow" metres
 -- ahead of the boat's middle, "bowup" over the driver's eyes).
 HAND.SEAT, HAND.BOW = {"First person", "", "", 0}, {"Bow", "", "", 3}
@@ -767,7 +774,7 @@ function HAND.bikeNeck(word, tune)
   local t = {}
   for i = 1, #HAND.NECK_TUNE do
     local key = HAND.NECK_TUNE[i]
-    t[key] = n(key) or tune[key]
+    t[key] = n(key) or tune[key] or HAND.BIKE_BODY[key]
   end
   return t
 end
@@ -827,8 +834,11 @@ function HAND.insideTick(now)
     local tune = type(cfg.neck_tune) == "table" and cfg.neck_tune or {}
     if S.class == "bike" then tune = HAND.bikeNeck(word, tune) end
     for i = 1, #HAND.NECK_TUNE do
-      local v = tune[HAND.NECK_TUNE[i]]
-      if type(v) == "number" and v == v then word["q" .. HAND.NECK_TUNE[i]] = v end
+      local key = HAND.NECK_TUNE[i]
+      local v = tune[key]
+      if type(v) ~= "number" or v ~= v then v = S.class ~= "bike" and HAND.CAR_BODY[key] or nil end
+      -- (slow and full are km/h in config.lua, m/s to the plugin)
+      if v then word["q" .. key] = (key == "slow" or key == "full") and v / 3.6 or v end
     end
     vh.emit(C.EV .. "neck", word)
   end

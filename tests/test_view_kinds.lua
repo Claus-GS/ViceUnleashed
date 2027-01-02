@@ -74,6 +74,7 @@ test("first person on a bike is the rider's view: no look into slides, little of
   eq(m.lean, 0.5, "half the car's lean") eq(m.tilt, 0.5, "tilt") eq(m.push, 0.5, "braking") eq(m.bumps, 0.5, "bumps")
   eq(m.qswing, 0, "the head's heading is the rider's view's") eq(m.qhold, 0)
   eq(m.qrest, 0.6) eq(m.qneck, 0.12, "a neck that gives slowly") eq(m.qspring, 0.14)
+  eq(m.qbrake, 0.025, "the body's numbers as they were on a bike") eq(m.qbob, 0.015)
   eq(m.qlean, nil, "what a bike has no number of its own for isn't said: the plugin's")
   eq(m.rider, 1, "the rider's view") eq(m.rlevel, 0.3, "the horizon takes three tenths of the lean") eq(m.rpitch, 0.3, "and of a wheelie")
   eq(m.rcalm, 0.2, "softly") eq(m.rsoft, 0.16, "a nose that wiggles is smoothed over") eq(m.rfirm, 0.035)

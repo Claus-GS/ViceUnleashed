@@ -831,6 +831,20 @@ static void inCarTests() {
                                 with.at.y - bare.at.y + 32.f * (with.at.sy - bare.at.sy), with.at.z - bare.at.z};
         const float out = neckfx::dot(by, car.right.vec());
         CHECK(out < -0.02f && out > -0.03f && with.up.z < 0.99999f, "and the head leans out of the bend, by 2 to 3 cm at twice the inertia, and tilts");
+        // The game's own view comes round after the car: part of the swing at speed, held on the nose in a slow car, and
+        // his own look is his at any speed
+        neck("{\"in\":1,\"look\":1,\"slide\":0.6,\"track\":0,\"steer\":0,\"inertia\":1}");
+        run(3, 18, 0, 0);
+        d.off = 6, run(1, 18, 0, 0);
+        const float fast = turned();
+        run(3, 3, 0, 0);
+        const float slow = turned();
+        g_cam[kLookedAt + 4] = 1, run(1, 3, 0, 0);
+        const float his = turned();
+        g_cam[kLookedAt + 4] = 0, d.off = 0;
+        CHECK(std::fabs(fast - 6) < 0.1f && std::fabs(slow) < 0.1f && std::fabs(his - 6) < 0.1f,
+              "the game's own view 6 degrees off the nose: kept at 65 km/h, turned back at 11, left alone while he looks round");
+        run(2, 18, 0, 0);
         neck("{\"in\":1,\"look\":1,\"smooth\":5,\"inertia\":-1,\"qswing\":9,\"qneck\":0}");
         run(0.1, 18, 0, 25);
         CHECK(g_optSmooth.load() == 2.f && g_optInertia.load() == 0.f, "out of range: brought into it");
