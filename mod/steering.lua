@@ -13,10 +13,12 @@ local EV = C.STEER_EV  -- what its messages begin with: each of the two mods has
 
 -- The plugin's numbers by the names config.lua has for them (steering_tune), and in its message
 local TUNE = {calm = "speed_small", brisk = "speed_big", slide = "speed_slide", back = "speed_back",
-  quickness = "quickness", grip = "road", life = "life", over = "reach_over", under = "reach_under",
-  take_over = "take_over", take_under = "take_under", move = "hand_time", quick = "hand_quick", lift = "hand_lift",
-  wrist = "wrist", settle = "settle", rest = "hands_at", elbow = "elbow", guide = "guide_hand", steady = "steady",
-  up = "middle_up", right = "middle_right", out = "hands_out",
+  quickness = "quickness", grip = "road", life = "life", steady = "steady",
+  rest = "hands_at", over = "reach_over", under = "reach_under", low = "reach_low", take_over = "take_over",
+  take_under = "take_under", move = "hand_time", quick = "hand_quick", lift = "hand_lift", settle = "settle",
+  guide = "guide_hand", loose = "loose_hands", both = "both_hands", elbow = "elbow", elbow_rest = "elbow_out",
+  cock = "wrist_back", slant = "hand_slant", grasp = "grasp", radius = "rim_radius", tube = "rim_half",
+  up = "middle_up", right = "middle_right", out = "hands_out", closer = "hands_closer", size = "body_size",
   lead = "lead"}
 
 local LOCKS = {360, 540, 720, 900, 1080}
@@ -29,8 +31,12 @@ local S = {at = -1e9, said = "", askedAt = -1e9, asked = 0, on = false}
 
 vh.on(EV .. "plugin", function(_, v)
   if type(v) ~= "table" then return end
-  S.plugin = {wheel = type(v.wheel) == "string" and v.wheel or "", hands = type(v.hands) == "string" and v.hands or ""}
+  S.plugin = {wheel = type(v.wheel) == "string" and v.wheel or "", hands = type(v.hands) == "string" and v.hands or "",
+    arms = math.type(v.arms) and v.arms or 1}
 end)
+-- These files can be newer than the plugin in the running game, which is the old one until the game's next start. Its
+-- old hands stay off.
+local function old() return S.plugin ~= nil and S.plugin.arms < 2 end
 
 local function word(on, hands)
   local t = {on = on and 1 or 0, hands = hands and 1 or 0, lock = cfg.steering_lock}
@@ -83,16 +89,17 @@ local function phone(now)
   return false
 end
 
--- Is he seen from his own eyes? By where the picture is taken from, whosever camera that is: at his head, in his own
--- axes (right, ahead, up, from his seat). A camera on the hood or behind the car is further off.
+-- Is he seen from his own eyes? By where the picture is taken from, whosever camera that is: near his head, in his own
+-- axes (right, ahead, up). Sitting in a car those begin about 35 cm ahead of his eyes, and NeckFX takes the eyes back
+-- by as much again as the car pulls away. Any camera that looks at him from outside is further off than this.
 local function eyes()
   local me = C.seat()
   local cam = try("CAM::GET_FINAL_RENDERED_CAM_COORD")
   local p = cam and try("ENTITY::GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS", me, cam)
-  if type(p) ~= "table" and type(p) ~= "userdata" then return false end
-  local more = S.eyes and 0.1 or 0  -- (so that it doesn't come and go at the edge)
-  local at = math.abs(p.x) < 0.6 + more and p.y > -0.6 - more and p.y < 0.7 + more and p.z > 0.1 - more and
-    p.z < 1.2 + more
+  if type(p) ~= "table" and type(p) ~= "userdata" then return S.eyes == true end  -- (not known: as it was)
+  local more = S.eyes and 0.15 or 0  -- (so that it doesn't come and go at the edge)
+  local at = math.abs(p.x) < 0.9 + more and p.y > -1.35 - more and p.y < 0.9 + more and p.z > -0.1 - more and
+    p.z < 1.3 + more
   return at, p
 end
 
@@ -132,7 +139,7 @@ function M.frame(now)
   end
   -- (with a weapon out his arms are the game's: it aims with them, and they are seen)
   local gun = armed()
-  local w = word(true, cfg.steering_hands and not gun)
+  local w = word(true, cfg.steering_hands and not gun and not old())
   w.hide = S.eyes and not gun and 1 or 0
   vh.emit(EV .. "state", w)
 end
@@ -144,6 +151,7 @@ function M.trouble()
   if not S.plugin then return S.asked >= 10 and C.TAG .. ".asi isn't loaded" or nil end
   if S.plugin.wheel ~= "" then return "Not working: " .. S.plugin.wheel end
   if S.plugin.hands ~= "" then return "The hands don't work: " .. S.plugin.hands end
+  if old() then return "The new hands are there after a restart of the game" end
 end
 function M.sum() return cfg.steering and cfg.steering_lock .. "°" or "Off" end
 
@@ -157,7 +165,6 @@ function M.rows()
   end
   local new = row.pick("Lock to lock", names, at, "How far the wheel turns in all. A road car: 900")
   if new then SET.keep("steering_lock", LOCKS[new]) end
-  row.switch("steering_hands", "Moving hands", "The hands go round with the wheel, hand over hand")
   row.switch("steering_show_hands", "Hands in first person", "Off: only the wheel is seen. From outside they stay")
 end
 M.pages = {steering = {title = "Steering wheel", up = "cars", draw = M.rows,

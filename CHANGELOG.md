@@ -3,12 +3,12 @@
 ## Next
 
 - **A real steering wheel.** The wheel of the car you drive turns 900 degrees from lock to lock, where the game's own
-  turns 270, and the driver's hands go round with it: one lets go and takes the wheel again while the other holds. He
-  turns it as people do: unhurried in a bend, hand over hand to park, very quick to catch a slide, and out of a corner it
-  runs back by itself. On a fast road it turns only as far as the tyres can use. A hand that is busy (the gears, the
-  phone, the window) stays there. With the phone out wheel and hands are the
-  game's own. How the car drives doesn't change. **Cars, Steering wheel** has 360 to 1080 degrees, moving hands on or off,
-  and a switch that hides the hands in first person, so only the wheel is seen.
+  turns 270, and the driver's hands go round with it. On a straight they hold it at about 10 and 2 o'clock. In a big turn
+  one goes right across with the rim while the other lets go at its own side and takes it again on the far side. He turns
+  it as people do: unhurried in a bend, quick to park, very quick to catch a slide, and out of a corner it runs back by
+  itself. On a fast road it turns only as far as the tyres can use. A hand that is busy (the gears, the window) stays
+  there. With the phone out wheel and hands are the game's own. How the car drives doesn't change. **Cars, Steering wheel**
+  has 360 to 1080 degrees and a switch that hides the hands in first person, so only the wheel is seen.
 - **The blinkers leave the gear display alone.** A tap on D-pad left or right works the game's blinkers, and nothing of the
   mod's leaves the screen for it any more. Hold left, right or down a little longer than a tap (0.2 seconds) and it all
   goes, and stays away while the game's menu is open.

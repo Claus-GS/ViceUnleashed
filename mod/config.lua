@@ -494,10 +494,11 @@ return {
   steering = true,           -- false: the game's own, which turns 270 degrees from lock to lock
   steering_lock = 900,       -- degrees from one lock to the other (180 to 1440). Most road cars have about 900, a
                              -- sports car 720, a racing car 360 to 540
-  steering_hands = true,     -- one hand takes the wheel again while the other holds. false: the game's own hands
   steering_show_hands = true, -- false: in first person only the wheel is seen, without hands. From outside they stay
+  steering_hands = true,     -- (only here) false: the hands are the game's own, which hold the wheel loosely
   -- The fine numbers (only here, not in the menu). Take the two dashes before one away to change it.
   steering_tune = {
+    -- The wheel
     -- speed_small = 300,     -- how fast he turns the wheel, degrees a second: a little further,
     -- speed_big = 440,       -- a long way, as to park or in a hairpin,
     -- speed_slide = 560,     -- and to catch a slide
@@ -505,22 +506,35 @@ return {
     -- quickness = 7.5,       -- how soon a movement is done. Higher: snappier
     -- road = 1,              -- 1: on a fast road the wheel turns only as far as the tyres can use. 0: always all of it
     -- life = 1.2,            -- degrees of small corrections on a straight. 0: none
-    -- hands_at = 50,         -- where the hands are on a straight, degrees from the top. 50: about 10 and 2 o'clock
-    -- reach_over = 145,      -- degrees from the wheel's side that a hand goes with it, up and over the top
-    -- reach_under = 80,      -- and down
-    -- take_over = 95,        -- where it takes the wheel again after that: this far up from its side,
-    -- take_under = 5,        -- or this far down
-    -- hand_time = 0.45,      -- seconds a hand takes to get there, at the most
-    -- hand_quick = 0.34,     -- and with the wheel spinning
+    -- steady = 8,            -- in a slide it stands still while the stick trembles by less than this, degrees
+    -- Where the hands go. Degrees are from the wheel's own side of a hand, its 9 or 3 o'clock
+    -- hands_at = 42,         -- where they are on a straight, degrees from the top. 42: about 10 and 2 o'clock
+    -- reach_over = 235,      -- this far a hand goes along with the wheel, up and over to the other side (90: the top)
+    -- reach_under = 20,      -- and down, with a long way still to turn,
+    -- reach_low = 75,        -- or this far down at the most
+    -- take_over = 230,       -- how far across it may take the wheel again after that,
+    -- take_under = 45,       -- or how far down at its own side
+    -- hand_time = 0.42,      -- seconds a hand takes to get there, at the most
+    -- hand_quick = 0.28,     -- and with the wheel spinning
     -- hand_lift = 0.06,      -- metres it comes off the wheel on the way
-    -- wrist = 80,            -- degrees a wrist bends with the wheel, at the most
     -- settle = 0.35,         -- seconds the wheel is nearly still before the hands go back to where they rest
-    -- elbow = 35,            -- degrees the upper arm's elbow comes up with the arms crossed
     -- guide_hand = 0.85,     -- in a slide the right hand is open, the wheel runs through it. 0: it works like the left
-    -- steady = 8,            -- and the wheel stands still while the stick trembles by less than this, degrees
-    -- middle_up = 0,         -- For when the hands aren't on the rim. Metres that the middle they go round is higher
-    -- middle_right = 0,      -- or further right than the mod takes it to be,
-    -- hands_out = 0,         -- and metres that the hands are further out from it
+    -- loose_hands = 0,       -- 1: the wheel runs back through both hands. 0: they take it back
+    -- both_hands = 1,        -- 1: under way a hand that lies about comes to the wheel. 0: only for a big turn, a slide
+    -- How a hand holds it
+    -- rim_radius = 0,        -- metres from the wheel's middle to its rim. 0: as the game's own hands show
+    -- rim_half = 0.013,      -- half of how thick the rim is, metres
+    -- grasp = 1,             -- how far the fingers close
+    -- wrist_back = 10,       -- degrees the wrist is bent back
+    -- hand_slant = 27,       -- degrees a hand lies across the rim at the most, in line with its arm
+    -- elbow_out = 18,        -- degrees the elbows are out at the side,
+    -- elbow = 58,            -- and how far they come up as a hand goes over to the other side
+    -- For when the hands aren't on the rim, metres: the middle of the circle they go round
+    -- middle_up = 0,         -- higher,
+    -- middle_right = 0,      -- further to the right,
+    -- hands_out = 0,         -- the circle wider,
+    -- hands_closer = 0,      -- and closer to him
+    -- body_size = 0,         -- how big he is drawn, 1 as his skeleton is (Lucia: 0.942). 0: measured
     -- lead = 1,              -- 1: the hands go by where the wheel will be in the picture. 0: by where it was
   },
 
