@@ -340,18 +340,19 @@ end)
 test("Drag racing is a page of the Cars page: one switch, and the rest once it is on", function()
   local w = open()
   ok(w.go("Cars >", "Drag racing >"), "there, by its name")
-  ok(label("Drag wheelies") and not label("Wheelie angle"), "off as it comes")
+  ok(label("Drag wheelies") and not label("Difficulty"), "off as it comes")
   w.click("Drag wheelies")
-  for _, s in ipairs({"Wheelie angle", "Difficulty"}) do
+  for _, s in ipairs({"Difficulty", "Wheelie steering"}) do
     ok(w.seek(s), s)
   end
   ok(w.store():find('"drag":true', 1, true), w.store())
   w.go("Cars >", "Drag racing >")
   fake.mouse_state = nil
-  w.key("DOWN", 2)
+  ok(not label("Wheelie angle") and not label("umper"), "the car's lowest point sets the angle")
+  w.key("DOWN", 1)
   w.key("RIGHT", 3)
-  ok(w.label("Wheelie angle: 17\u{B0}"), "three degrees up")
-  ok(w.store():find('"drag_angle":17', 1, true), w.store())
+  ok(w.label("Difficulty: 7"), "three up")
+  ok(w.store():find('"drag_difficulty":7', 1, true), w.store())
 end)
 
 test("the wheelie angle on the Wheelie settings page is the bike's he is on, and a motorbike's in a car", function()
