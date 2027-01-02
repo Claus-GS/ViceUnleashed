@@ -1,5 +1,12 @@
 # Changelog
 
+## Next
+
+- **A real steering wheel.** The wheel of the car you drive turns 900 degrees from lock to lock, where the game's own
+  turns 270, and the driver's hands go round with it: one lets go and takes the wheel again while the other holds. A hand
+  that is busy (the gears, the phone, the window) stays there. How the car drives doesn't change. **Cars, Steering wheel**
+  has 360 to 1080 degrees and the two switches. Not driven in the game yet.
+
 ## 1.7.0
 
 - **Motorboats that handle like boats.** Off until you switch it on under **Boats, Motorboats**. The bow comes up as you pull

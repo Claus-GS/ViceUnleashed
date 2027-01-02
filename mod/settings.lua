@@ -88,6 +88,8 @@ M.DEFAULTS = {
   airboat_models = {"airgator"},
   -- motorboats: planing, weight
   boat = false, boat_power = 100, boat_steering = 100,
+  -- the steering wheel. STEERING_TUNE: the plugin's numbers (steering.lua has their names)
+  steering = true, steering_lock = 900, steering_hands = true, steering_tune = {},
   -- for reports
   record = false, debug = false, perf_log = false,
 }
@@ -125,7 +127,7 @@ M.RANGES = {
   stunt_height = {10, 500}, stunt_momentum = {0, 100}, stunt_gforce = {0, 100},
   airboat_speed = {60, 220}, airboat_push = {2, 15}, airboat_land = {30, 100}, airboat_steering = {20, 120},
   airboat_grip = {0, 5}, airboat_spin_speed = {60, 170}, airboat_spin_cost = {20, 80},
-  boat_power = {0, 200}, boat_steering = {0, 200},
+  boat_power = {0, 200}, boat_steering = {0, 200}, steering_lock = {180, 1440},
   dial_scale = {0.5, 2}, dial_x = {0.05, 0.95}, dial_y = {0.05, 0.95},
 }
 local WEATHER = {keep = true, sunny = true, clear = true, highpressure = true, mixed = true, fog = true,
@@ -145,7 +147,7 @@ local WHOLE = {"gears", "bike_gears", "panel_style", "neck_view", "wheelie_diffi
   "stunt_momentum", "stunt_gforce",
   "drag_difficulty",
   "airboat_speed", "airboat_land", "airboat_steering", "airboat_spin_speed", "airboat_spin_cost",
-  "boat_power", "boat_steering", "bike_view", "boat_view", "boat_cam_steady"}
+  "steering_lock", "boat_power", "boat_steering", "bike_view", "boat_view", "boat_cam_steady"}
 
 -- What the menu changes and store.json keeps. Anything else in the store's "menu" is passed over.
 M.MENU_KEYS = {}
@@ -172,6 +174,7 @@ for k in ([[mod_on units ignition starter_sound ignition_off
   airboat airboat_speed airboat_push airboat_land airboat_steering airboat_grip airboat_spins airboat_spin_speed
   airboat_spin_cost
   boat boat_power boat_steering
+  steering steering_lock steering_hands
   rally_hud rally_hud_scale rally_notes rally_call_lead rally_call_order rally_voice rally_voice_headset
   rally_map_dots rally_drive_rally
   rally_drive_attack rally_countdown rally_repair_service rally_repair_start rally_restarts rally_auto_menu

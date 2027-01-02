@@ -15,6 +15,9 @@
 // (the air camera has tests of its own: plugin/flight/test)
 bool viceFlightAttach(HMODULE) { return true; }
 void viceFlightDetach() {}
+// (the steering wheel too: plugin/steer/test)
+bool viceSteerAttach(HMODULE) { return true; }
+void viceSteerDetach() {}
 // (and so has the glide between views, which is in the same file: here it is noted what this file's scripts say to it,
 // and the test says what it answers)
 struct GlideSaid {

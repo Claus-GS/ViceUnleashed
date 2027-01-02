@@ -490,6 +490,29 @@ return {
   boat_power = 100,          -- what is added to the game's engine, in percent (0 to 200, 0: nothing)
   boat_steering = 100,       -- how hard it turns, in percent (0 to 200, 0: the game's own)
 
+  -- ==== THE STEERING WHEEL ==========================================================================================
+  -- The car's steering wheel turns as far as a real one, and the driver's hands go round with it. How the car drives
+  -- doesn't change. In the menu: Cars, Steering wheel.
+  steering = true,           -- false: the game's own, which turns 270 degrees from lock to lock
+  steering_lock = 900,       -- degrees from one lock to the other (180 to 1440). Most road cars have about 900, a
+                             -- sports car 720, a racing car 360 to 540
+  steering_hands = true,     -- one hand takes the wheel again while the other holds. false: the game's own hands
+  -- The fine numbers (only here, not in the menu). Take the two dashes before one away to change it.
+  steering_tune = {
+    -- speed = 900,           -- the wheel turns no faster than this, degrees a second. Lower: calmer hands
+    -- softness = 0.05,       -- seconds the wheel takes to follow: higher is smoother
+    -- reach_over = 110,      -- degrees from where it rests that a hand goes with the wheel, up and over the top
+    -- reach_under = 60,      -- and down
+    -- take_over = 75,        -- where it takes the wheel again after that: this far over the top,
+    -- take_under = 35,       -- or this far down
+    -- hand_time = 0.28,      -- seconds a hand takes to get there, at the most
+    -- hand_quick = 0.13,     -- and with the wheel spinning
+    -- hand_lift = 0.05,      -- metres it comes off the wheel on the way
+    -- wrist = 70,            -- degrees a wrist bends with the wheel, at the most
+    -- settle = 0.45,         -- seconds the wheel is still before the hands go back to where they rest
+    -- lead = 1,              -- 1: the hands go by where the wheel will be in the picture. 0: by where it was
+  },
+
   -- ==== FOR REPORTS =================================================================================================
   record = false,            -- true: each wheelie and hop goes to bikelog-<model>.csv beside this file
   debug = false,             -- true: what the bike side sees, each tenth of a second, in ViceHook.log
