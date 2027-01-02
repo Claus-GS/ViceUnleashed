@@ -302,8 +302,8 @@ with R1 raise it too.
 - **Bikes**: wheelies, the hop, gears, the kickstart.
 - **Camera**: every camera and its settings, and only here: one page each for cars (the game's own, the drift camera or
   the in-car view, one at a time), bikes, boats, aircraft and the drag wheelie. While your phone is out, the game's own camera shows.
-  In the in-car view your head moves by inertia, with how hard the car is swung, braked and bumped, and the view swings
-  with a slide; it doesn't follow the road. The hood and bumper cameras are fixed to the car. First person on a
+  In the in-car view your head moves by inertia, left and right with how hard the car is swung, and the view swings
+  with a slide. It stays ahead in a slow car and doesn't follow the road. The hood and bumper cameras are fixed to the car. First person on a
   bike is a rider's view, as the bike racing games have it: the horizon takes a third of the bike's lean, the view looks
   where the bike points, and the bike moves under you.
   **Smooth switching** is how long one view takes to glide into the next, in every vehicle; 0 is a cut. The turn
@@ -420,8 +420,8 @@ every push and pull request; its Release workflow (run from the Actions tab, or 
 
 Made by Claus. Built on [ViceHook](https://github.com/0x000NULL/vicehook) by Ethan Aldrich. Where the game finishes its
 cameras was found in [FirstPersonRealism](https://github.com/watafoki/FirstPersonRealism) by watafoki and
-[fp-drivecam](https://github.com/reqlay/fp-drivecam) by reqlay (both MIT). In the in-car view the preset Inertia is our own;
-the head movement of the others follows Assetto Corsa's NeckFX, in code of our own.
+[fp-drivecam](https://github.com/reqlay/fp-drivecam) by reqlay (both MIT). The in-car view's head movement is our own; its look into a
+slide follows Neck FX's for Assetto Corsa, in code of our own.
 
 ## Licence
 

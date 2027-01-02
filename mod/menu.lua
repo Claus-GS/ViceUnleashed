@@ -34,7 +34,7 @@ local from = {}         -- the row each page was opened from
 local STEP = {gears = 1, bike_gears = 1, spacing = 0.05, top_speed_scale = 0.05, low_gear_torque = 0.1,
   shift_time = 0.02, engine_braking = 0.25, clutch_kick = 0.1, brake_strength = 0.1, cam_swing = 0.05, cam_lag = 0.5,
   cam_look_speed = 0.1, cam_aim_speed = 0.1,
-  cam_distance = 0.25, cam_height = 0.1, cam_fov = 1, cam_smooth = 0.05, neck_track_distance = 5,
+  cam_distance = 0.25, cam_height = 0.1, cam_fov = 1, cam_smooth = 0.05,
   neck_seat_height = 0.01,
   neck_seat_forward = 0.01, neck_hood_height = 0.05, neck_hood_forward = 0.05, neck_bumper_height = 0.05,
   bike_cam_distance = 0.2, bike_cam_height = 0.1, boat_cam_distance = 0.5, boat_cam_height = 0.1,
@@ -46,7 +46,6 @@ local STEP = {gears = 1, bike_gears = 1, spacing = 0.05, top_speed_scale = 0.05,
   airboat_push = 0.5, airboat_land = 5, airboat_steering = 5, airboat_grip = 0.25, airboat_spin_speed = 5,
   airboat_spin_cost = 5, boat_power = 10, boat_steering = 10}
 local UNIT = {shift_time = " s", cam_distance = " m", cam_height = " m", cam_fov = "\u{B0}", cam_smooth = " s",
-  neck_track_distance = " m",
   neck_seat_height = " m", neck_seat_forward = " m", neck_hood_height = " m", neck_hood_forward = " m",
   bike_cam_distance = " m", bike_cam_height = " m", boat_cam_distance = " m", boat_cam_height = " m",
   boat_cam_steady = " %", boat_bow_height = " m", boat_bow_forward = " m",
@@ -489,25 +488,15 @@ local function insideRows()
     row.slider("neck_bumper_forward", "Forward", "Forward or back")
     return
   end
-  -- ready-made settings, the calmest first; each keeps what the player changed in it ("yours")
-  local names, tip = {}, ""
-  for i, p in ipairs(H.PRESETS) do names[i] = p[1] .. (H.PRE.own[p[1]] and " (yours)" or "") end
-  local label = "Preset: " .. names[H.PRE.sel]
-  for _, t in ipairs(H.PRESET_TIPS) do if label:sub(1, #t[1]) == t[1] then tip = t[2] break end end
-  local preset = row.pick("Preset", names, H.PRE.sel, tip)
-  if preset then H.presetSet(preset) end
-  -- (the plugin in the game's memory may be one from before the smoothing and the inertia: the row's own tip says so)
+  -- (the plugin in the game's memory may be one from before the look into a slide: the row's own tip says so)
   local info = C.plugin and C.pluginInfo
-  row.percent("neck_smooth", "Smoothing", info and info.inertia == nil and
+  row.percent("neck_velocity", "Look into slides", info and info.velocity == nil and
     "Restart the game once: the plugin in its memory is an older one" or
-    "How softly the head moves. 0: as it was")
-  row.page("following", "Following", "How the view turns with the slide and the road")
+    "How far the head turns to where the car goes")
+  row.percent("neck_inertia", "Inertia", "How far the car's swing throws the head")
+  row.percent("neck_smooth", "Smoothing", "How softly the head moves")
+  row.percent("neck_horizon", "Horizon lock", "How level the view stays while the car leans")
   row.page("head", "Head and position", "The head's movement, and where the camera sits")
-  if row.sure("presets", "Reset presets", "Every preset back to its built-in values",
-     "Your own preset values will be lost") then
-    H.presetReset()
-    C.note(TAG .. ": in-car presets back to default")
-  end
 end
 
 -- One row picks the car's camera, so two of them can never be on at once; under it that camera's settings
@@ -524,26 +513,7 @@ PAGES.carcam = {title = "Car camera", up = "camera", status = camStatus, draw = 
   if was == 1 then driftRows() elseif was == 2 then insideRows() end
 end}
 
-PAGES.following = {title = "Following", up = "carcam", draw = function()
-  row.switch("neck_slide", "Slide following", "The head turns to where the car slides")
-  if cfg.neck_slide then
-    row.percent("neck_slide_amount", "Slide amount", "How far the head turns in a slide")
-    row.percent("neck_slide_speed", "Slide speed", "How fast the view follows a slide. 100: NeckFX")
-    row.percent("neck_slide_from", "Slide starts at", "How much slide before the view turns. 0: at once")
-  end
-  row.switch("neck_track", "Track following", "The head turns into the bend you are on")
-  if cfg.neck_track then
-    row.percent("neck_track_amount", "Track amount", "How far the head turns into a bend")
-    row.percent("neck_track_speed", "Track speed", "How fast the view turns into a bend")
-    row.slider("neck_track_distance", "Track distance", "How many metres ahead it looks")
-  else
-    row.percent("neck_steering", "Steering following", "How far the head turns with the front wheels")
-    row.percent("neck_steer_speed", "Steering speed", "How fast the view follows the front wheels")
-  end
-end}
-
 PAGES.head = {title = "Head and position", up = "carcam", draw = function()
-  row.percent("neck_inertia", "Inertia", "How far the car's swing throws the head. 0: NeckFX's own")
   row.percent("neck_lean", "Lean in corners", "How far the head is pushed sideways in a corner")
   row.percent("neck_tilt", "Head tilt", "How much the view tilts with that lean")
   row.percent("neck_push", "Braking and power", "How far the head goes forward and back")
@@ -775,7 +745,6 @@ function M.combo(now)
   local was = C.menuOpen and kept
   M.toggle()
   if was and SET.restore(was) and G then
-    G.HAND.presetLoad()
     G.S.ready = false
   end
   if was then SET.check() end

@@ -30,12 +30,21 @@ struct Tune {
     float rest = 0.8f;     // seconds
     float lean = 0.015f;   // metres sideways for one G across
     float tilt = 0.017f;   // radians the view tilts with it (1 degree)
-    float brake = 0.025f;  // metres forward for one G of braking
-    float power = 0.012f;  // metres back for one G of pulling away
-    float nod = 0.017f;    // radians down for one G of braking; half of it up under power
-    float bob = 0.015f;    // metres down for the first G from below (less for each one after)
+    // (braking, power and bumps: next to nothing. His word, Jan 2: "I don't really want a lot of vertical inertia. More
+    // of like horizontal left and right. And not really forward and backwards from braking either". They were 0.025,
+    // 0.012, 0.017 and 0.015)
+    float brake = 0.004f;  // metres forward for one G of braking
+    float power = 0.002f;  // metres back for one G of pulling away
+    float nod = 0.002f;    // radians down for one G of braking; half of it up under power
+    float bob = 0.002f;    // metres down for the first G from below (less for each one after)
     float neck = 0.07f;    // seconds: how slowly the neck gives, twice over
     float spring = 0.09f;  // the same for the bob
+    // A slow car has no weight to throw a head with, however quickly it turns on the spot (his word, Jan 2: "there's no
+    // inertia, but it still turns the head. Even mostly feels at low speed"). In his recording the view went 8 degrees
+    // to one side and 8 to the other within a second at 17 to 33 km/h, and stayed 30 round at 13 to 18 after a slide.
+    float slow = 12 / 3.6f;  // m/s: up to here the head doesn't turn,
+    float full = 50 / 3.6f;  // and from here it turns in full (his "Velocity full speed": 50 km/h)
+    float look = 10;         // per cent of the way the look into a slide goes each sixtieth (his "Velocity filtering speed")
 };
 
 // NeckFX's own defaults, as Content Manager shows them.
@@ -76,6 +85,13 @@ struct Settings {
     //    over, so nothing of the head starts or stops at once.
     // lean, tilt, push and bumps above are its shares of these. It never looks at the road.
     float inertia = 0;
+    // Ours: the look into a slide the way his own Neck FX settings in Assetto Corsa have it (his word, Jan 2, with a
+    // picture of them: "this is my neck effect settings ... which were great. See if we can ... implement that into our
+    // in-cam inertia camera"). "Velocity: 120%": the head looks along the nose and VELOCITY times the way the car goes,
+    // added up, so 1 is half-way between the two and more is nearer to the way it goes. (What the per cent are of isn't
+    // written down anywhere; the sum is what their range, up to 250, makes sense as.) There is no dead zone and no
+    // grip in it. Under 0: not said, and slideLook above is the look.
+    float velocity = -1;
     Tune tune;
 };
 
@@ -83,6 +99,7 @@ struct Settings {
 struct Car {
     float dt = 0;                            // the frame's length on the game's clock, seconds
     float side = 0, speed = 0;               // m/s: sideways, and in all
+    float ahead = 0;                         // m/s along the nose, under 0 backing up
     float gSide = 0, gUp = 0, gForward = 0;  // acceleration in G
     float roadSide = 0, roadForward = 0;     // which way the road is 20 m on (a unit vector); 0, 0 = no road known
     float steer = 0;                         // the front wheels' angle, radians, + towards the side
@@ -131,12 +148,35 @@ public:
         // The slide: the head turns to where the car is going once it goes sideways enough. "Grip" is 1 while driving
         // and runs out over 2 s of sliding (4 s back); it takes away the first 0.2 of the slide and hands the steering
         // look over to the slide look.
-        const float slide = c.side / std::max(3.f, c.speed);
+        // By inertia the head turns less the slower the car is (Tune::slow), and only for a slide: a car that rolls
+        // round a tight corner turns about its back wheels, so its middle goes sideways with no tyre slipping. Of the
+        // two, the middle's way and the back wheels', the smaller one counts, and neither when they go apart. In a
+        // slide the back is the one that is further out, so that look is the same as it was.
+        float side = c.side;
+        pace_ = 1;
+        const bool own = s.inertia > 0 || s.velocity >= 0;
+        if (own) {
+            const float x = std::clamp((c.speed - s.tune.slow) / std::max(s.tune.full - s.tune.slow, 0.1f), 0.f, 1.f);
+            pace_ = x * x * (3 - 2 * x);
+            const float back = c.side - c.turn * kBack;
+            side = back * c.side <= 0 ? 0.f : std::fabs(back) < std::fabs(c.side) ? back : c.side;
+            side *= pace_;
+        }
+        const float slide = side / std::max(3.f, c.speed);
         const float size = std::fabs(slide) * s.slideLook;
         grip_ = std::clamp(grip_ + (size > 0.2f ? -c.dt / 2 : c.dt / 4), 0.f, 1.f);
         ease(quick_, size / 2, 0.99f);
         soft(slideAim_, slideTurn_, std::copysign(std::max(size - 0.2f * s.slideFrom * grip_, 0.f), slide),
              0.964f + quick_ / 50, s.slideSpeed);
+        // His look: where the nose and the way the car goes add up to, never further than kMostLook round, and none of it
+        // in a car that rolls backwards (from 143 degrees off the nose it is let go, as Neck FX's hidden thresholds have it)
+        if (s.velocity >= 0) {
+            const float v = std::max(3.f, c.speed), to = std::clamp(side / v, -1.f, 1.f), along = std::clamp(c.ahead / v, -1.f, 1.f);
+            const float back = std::clamp((along + 0.99f) / 0.19f, 0.f, 1.f);
+            const float angle = std::atan2(s.velocity * to, std::max(1 + s.velocity * along, 0.2f));
+            soft(lookAim_, lookTurn_, kMostLook * std::tanh(angle / kMostLook) * back,
+                 1 - std::clamp(s.tune.look, 0.f, 100.f) / 100);
+        }
         const float grip2 = grip_ * grip_;
 
         // The steering: twice the wheels' angle past a small dead zone, from 1 m/s up to full at 11; less with the front tyre slipping.
@@ -153,7 +193,7 @@ public:
         soft(roadAim_, roadTurn_, c.roadSide * grip2 * std::clamp(c.speed / 10 - 0.1f, 0.f, 1.f) * s.roadLook * roadBlend_,
              0.95f, s.roadSpeed);
 
-        const float turn = slideTurn_ + roadTurn_ + steerTurn_ * s.steerLook;
+        const float turn = (s.velocity >= 0 ? std::tan(lookTurn_) : slideTurn_) + roadTurn_ + steerTurn_ * s.steerLook;
 
         // The body: the head is left behind by the push, then catches up. Slower than 3 m/s NeckFX has no body
         // movement at all and cuts what there is in one frame: seen at every stop, with the head still forward from
@@ -181,11 +221,11 @@ public:
         look_ = turn, swing_ = 0;
         Lean l;
         l.moveUp = s.seatUp, l.moveForward = s.seatForward;
-        if (s.inertia > 0) sway(c, s, soften > 1 ? longer : 0.5f + 0.5f * soften);
+        if (own) sway(c, s, soften > 1 ? longer : 0.5f + 0.5f * soften);
         // A camera fixed to the car (the hood, the bumper, a boat's bow) is just that (his word, Dec 31: "It should
         // just be a fixed cam so that when you turn, it doesn't swing left or right"). Before, it still looked.
         if (s.rigid) return l;
-        if (s.inertia > 0) {
+        if (own) {
             const float k = std::min(s.inertia, 2.f);
             swing_ = std::tan(yaw_) * k;
             l.lookSide = (turn + swing_) * c.lookMix;
@@ -210,6 +250,8 @@ public:
     // were on the last frame (onto the forward vector, before the player's own look is taken off).
     float look() const { return look_; }
     float swing() const { return swing_; }
+    // How much of its turning the head does at this speed, 0 to 1 (by inertia: Tune::slow and full; else 1)
+    float pace() const { return pace_; }
     void reset() { *this = Neck(); }
 
 private:
@@ -229,8 +271,8 @@ private:
         // The heading. The car turns away under the head by its turning times the frame, and the neck takes the
         // head a share of the way after it: worked out as it would go over the whole frame, so that it is the same
         // at any frame rate, and the view's heading in the world is the car's, eased, however the nose is thrown.
-        // At a crawl (parking) the head just goes with the car.
-        const float moving = std::clamp((c.speed - 1) / 5, 0.f, 1.f), go = moving * moving * (3 - 2 * moving);
+        // In a slow car the head just goes with it (pace_).
+        const float go = pace_;
         const float swing = std::max(t.swing * slack, 1e-3f), left = std::exp(-c.dt / swing);
         behind_ = behind_ * left - go * c.turn * swing * (1 - left);
         lag(behindRest_, behind_, t.rest);
@@ -251,6 +293,9 @@ private:
     // which 1 - (1 + t) / e^t is a half, 1.678, against the one stage's 0.693; and how much longer both get from
     // smoothing 1 to 2)
     static constexpr float kHalf = 0.413f, kLonger = 0.75f;
+    static constexpr float kBack = 1.35f;  // metres from a car's middle to its back axle
+    static constexpr float kMostLook = 0.9f;  // radians
+    float lookAim_ = 0, lookTurn_ = 0;
     float grip_ = 1, quick_ = 0, slideAim_ = 0, slideTurn_ = 0;
     float steerMid_ = 0, steerAim_ = 0, steerWas_ = 0, steerTurn_ = 0;
     float roadBlend_ = 0, roadAim_ = 0, roadTurn_ = 0;
@@ -263,7 +308,7 @@ private:
     float behind_ = 0, behindRest_ = 0, yaw_ = 0;
     float sideIn_ = 0, side_ = 0, alongIn_ = 0, along_ = 0, upIn_ = 0, up_ = 0;
     float leaned_ = 0, tilted_ = 0, pushed_ = 0, nod_ = 0, bobbed_ = 0;
-    float look_ = 0, swing_ = 0;
+    float look_ = 0, swing_ = 0, pace_ = 0;
 };
 
 // The car on this frame, from how far it went since the frame before: what Neck::step is given. The game hands a
@@ -287,7 +332,7 @@ public:
         } else {
             const Vec a = moving_ ? (v + v_ * -1.f) * (1.f / dt) : Vec{};
             const auto g = [](float ms2) { return std::clamp(ms2 / 9.81f, -6.f, 6.f); };
-            c.side = dot(v, right), c.speed = std::sqrt(dot(v, v));
+            c.side = dot(v, right), c.ahead = dot(v, forward), c.speed = std::sqrt(dot(v, v));
             c.gSide = g(dot(a, right)), c.gUp = g(dot(a, up)), c.gForward = g(dot(a, forward));
             const float ahead = dot(v, forward), turn = dot(forward, rightWas_) / dt;
             c.turn = std::clamp(turn, -10.f, 10.f);

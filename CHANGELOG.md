@@ -3,12 +3,19 @@
 ## Next
 
 - **A real steering wheel.** The wheel of the car you drive turns 900 degrees from lock to lock, where the game's own
-  turns 270, and the driver's hands go round with it. On a straight they hold it at about 10 and 2 o'clock. In a big turn
-  one goes right across with the rim while the other lets go at its own side and takes it again on the far side. He turns
-  it as people do: unhurried in a bend, quick to park, very quick to catch a slide, and out of a corner it runs back by
-  itself. On a fast road it turns only as far as the tyres can use. A hand that is busy (the gears, the window) stays
-  there. With the phone out wheel and hands are the game's own. How the car drives doesn't change. **Cars, Steering wheel**
-  has 360 to 1080 degrees and a switch that hides the hands in first person, so only the wheel is seen.
+  turns 270, and the driver's hands go round with it. On a straight they hold it at about 10 and 2 o'clock. In a big
+  turn one goes right across with the rim while the other lets go at its own side and takes it again on the far side.
+  He turns it as people do: unhurried in a bend, quick to park, very quick to catch a slide, when the rim runs through
+  his hands, and out of a corner it runs back by itself. On a fast road it turns only as far as the tyres can use. A
+  hand that is busy (the gears, the window) stays there. With the phone out wheel and hands are the game's own. How
+  the car drives doesn't change. **Cars, Steering wheel** has 360 to 1080 degrees and a switch that hides the hands in
+  first person, so only the wheel is seen.
+- **One in-car camera.** The presets (Standard, Rally, Drift and the others) and the Following page are gone. The head goes by
+  inertia, and looks into a slide the way Neck FX does in Assetto Corsa: at once, smoothly, and in full from 50 km/h. **Look into
+  slides**, **Inertia**, **Smoothing** and **Horizon lock** are on the camera's page.
+- **The head stays still in a slow car.** Turning at walking pace no longer swings the view, and after a slide it is back ahead
+  by the time the car has nearly stopped.
+- **The head moves left and right, hardly up, down, forward or back.** Braking, pulling away and bumps barely move it now.
 - **The blinkers leave the gear display alone.** A tap on D-pad left or right works the game's blinkers, and nothing of the
   mod's leaves the screen for it any more. Hold left, right or down a little longer than a tap (0.2 seconds) and it all
   goes, and stays away while the game's menu is open.

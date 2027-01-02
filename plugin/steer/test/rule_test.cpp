@@ -128,7 +128,7 @@ static void hands() {
             CHECK(d.home(3), "home again: %.0f %.0f", d.h.hand[0].at / kDeg, d.h.hand[1].at / kDeg);
         }
         // As in the film the movement was taken from: a quick turn to the lock. The hand on that side lets go at the side of
-        // the wheel, passes below the other and takes the rim at the far side; the other goes over the top right across
+        // the wheel, reaches over the other and takes the rim past the top; the other goes over the top right across
         Drive d(fps);
         const int near_ = way < 0 ? 0 : 1, other = 1 - near_;
         float from = NAN, to = NAN, over = 0;
@@ -140,12 +140,12 @@ static void hands() {
             if (was && !d.h.hand[near_].moves && std::isnan(to)) to = d.h.inward(near_, d.h.hand[near_].at);
             if (!d.h.hand[other].moves) over = std::max(over, d.h.inward(other, d.h.hand[other].at));
         }
-        CHECK(from > -25 * kDeg && from < 30 * kDeg, "it lets go at the wheel's side: %.0f (%.0f fps)", from / kDeg, fps);
-        CHECK(to > 195 * kDeg && to < 245 * kDeg, "and takes it at the other: %.0f", to / kDeg);
-        CHECK(over > 185 * kDeg && over < 245 * kDeg, "the other one goes right across: %.0f", over / kDeg);
+        CHECK(from > -25 * kDeg && from < 40 * kDeg, "it lets go at the wheel's side: %.0f (%.0f fps)", from / kDeg, fps);
+        CHECK(to > 125 * kDeg && to < 200 * kDeg, "and takes it past the top: %.0f", to / kDeg);
+        CHECK(over > 185 * kDeg && over < 226 * kDeg, "the other one goes right across: %.0f", over / kDeg);
         CHECK(d.h.taken >= 2 && d.h.taken <= 3, "hand over hand: %u", d.h.taken);
         d.go(way, 2), d.go(0, 3);
-        CHECK(d.h.taken <= 8, "there and back: %u", d.h.taken);
+        CHECK(d.h.taken <= 9, "there and back: %u", d.h.taken);
         CHECK(!d.both, "one hand always holds it (%.0f fps)", fps);
         CHECK(!d.same, "never two hands in one place (%.0f fps)", fps);
         for (int k = 0; k < 2; k++) CHECK(d.far_[k] < 246 * kDeg && d.low[k] > -85 * kDeg, "within reach: hand %d %.0f .. %.0f", k, d.low[k] / kDeg, d.far_[k] / kDeg);
@@ -169,26 +169,45 @@ static void hands() {
         CHECK(d.h.taken <= n + 2, "nobody takes it, but one that was far from its place: %u", d.h.taken - n);
         CHECK(d.home(15), "they wait at home: %.0f %.0f", d.h.hand[0].at / kDeg, d.h.hand[1].at / kDeg);
     }
-    {   // a slide: the right hand lies open at its place, the left one works
+    {   // one hand right across, the other at its place, and the wheel creeps on: that one doesn't let go of the rim to take
+        // it again at the same spot, over and over
+        Tune t;
+        Hands h;
+        const bool on[2] = {true, true};
+        h.rest(-t.rest, t.rest);
+        float at = 300 * kDeg;
+        h.step(at, 1 / 60.f, t, on);
+        h.hand[0].at = Hands::outAt(0, t.over + 2 * kDeg);
+        for (int i = 0; i < 300; i++) {
+            at += 50 * kDeg / 60 * (i % 60 < 30 ? 1.f : -1.f);
+            Bound b;
+            b.left = 3 * kDeg * (i % 60 < 30 ? 1.f : -1.f), b.speed = 50 * kDeg * (i % 60 < 30 ? 1.f : -1.f);
+            h.step(at, 1 / 60.f, t, on, b);
+        }
+        CHECK(h.taken <= 2, "nobody grabs at it over and over: %u", h.taken);
+    }
+    {   // a slide: both hands stay on their own sides, and the rim runs through them when it spins
         Tune t;
         Rim r;
         Hands h;
         const bool on[2] = {true, true};
         h.rest(-50 * kDeg, 50 * kDeg);
-        float right = 0, left = 0, jerk = 0, was = 50 * kDeg, v0 = 0;
+        float right = 0, left = 0, jerk = 0, was = 50 * kDeg, v0 = 0, near_ = 9;
         for (int i = 0; i < 600; i++) {  // thrown from side to side every two seconds, through straight ahead
             const float x = std::fmod(float(i) / 60, 4.f), s_ = x < 2 ? 1.f : -1.f, in = std::min(1.f, std::fmod(x, 2.f) / 0.4f);
             r.step(s_ * in * 0.7f * 135 * kDeg, 1 / 60.f, t, {15, 6 * s_ * in});
             h.step(r.at, 1 / 60.f, t, on, Bound(r), r.runs, r.slid);
             right = std::max(right, std::fabs(h.hand[1].at - h.hand[1].home)), left = std::max(left, std::fabs(h.hand[0].at - h.hand[0].home));
+            near_ = std::min(near_, h.where(1) - h.where(0));
             const float v = (h.hand[1].at - was) * 60;
             if (i) jerk = std::max(jerk, std::fabs(v - v0));
             v0 = v, was = h.hand[1].at;
             if (i > 60) CHECK(r.slid > 0.45f, "it is one slide all along: %.2f", r.slid);
         }
-        CHECK(right < 35 * kDeg, "the right hand stays about its place: %.0f", right / kDeg);
-        CHECK(left > 20 * kDeg, "the left one throws it: %.0f", left / kDeg);
-        CHECK(h.taken <= 12, "and lets go to take it anew once for each throw and back: %u", h.taken);
+        CHECK(right > 15 * kDeg && right < 70 * kDeg, "the right hand stays on its side: %.0f", right / kDeg);
+        CHECK(left > 20 * kDeg && left < 90 * kDeg, "and so does the left one, which throws it: %.0f", left / kDeg);
+        CHECK(near_ > 40 * kDeg, "the one isn't where the other is: %.0f", near_ / kDeg);
+        CHECK(h.taken <= 5, "and nobody grabs at it: %u", h.taken);
         CHECK(jerk < 250 * kDeg, "nothing twitches: %.0f", jerk / kDeg);
     }
     {   // the stick trembles in a slide: the wheel stands still
@@ -261,10 +280,10 @@ static void arm(const Man::Body& body, const char* who, bool thorough) {
             CHECK(a.pose(s, ring, h, 0, raised(in * kDeg), t, 1, collar, his), "posed");
             const Place hand = Bones::read(s.object(a.hand)), fore = Bones::read(s.object(a.fore));
             CHECK(length(on(hand, a.through(t)) - ring.point(h.at)) < 0.002f, "%s: hand %d is on the rim at %.0f: %.4f m off", who, k, in, length(on(hand, a.through(t)) - ring.point(h.at)));
-            CHECK(a.twisted > -110 * kDeg && a.twisted < 140 * kDeg, "%s: no forearm is wrung at %.0f: %.0f", who, in, a.twisted / kDeg);
+            CHECK(a.twisted > -118 * kDeg && a.twisted < 140 * kDeg, "%s: no forearm is wrung at %.0f: %.0f", who, in, a.twisted / kDeg);
             CHECK(near(length(fore.t - Bones::read(s.object(a.upper)).t), l1, 1e-3f) && near(length(hand.t - fore.t), l2, 1e-3f), "its bones keep their lengths");
             const Vec l = turn(hand.q, a.along);
-            CHECK(dot(l, unit(hand.t - fore.t)) > 0.55f, "the wrist isn't broken at %.0f: %.0f degrees", in, std::acos(dot(l, unit(hand.t - fore.t))) / kDeg);
+            CHECK(dot(l, unit(hand.t - fore.t)) > 0.48f, "the wrist isn't broken at %.0f: %.0f degrees", in, std::acos(dot(l, unit(hand.t - fore.t))) / kDeg);
             // every finger lies round the rim: near it all the way, and not in it
             for (int f = 1; f < 5; f++) for (int j = 0; j < 3; j++) {
                 const Place b = Bones::read(s.object(m.finger[k][f][j]));

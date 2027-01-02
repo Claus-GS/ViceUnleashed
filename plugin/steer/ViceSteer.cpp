@@ -641,8 +641,9 @@ void onState(const char*, const char* json, void*) {
     t.rest = f("rest", plain.rest, 20, 110, kDeg), t.loose = f("loose", plain.loose, 0, 1);
     t.radius = f("radius", plain.radius, 0, 0.3), t.tube = f("tube", plain.tube, 0.005, 0.04);
     if (t.radius < 0.1f) t.radius = 0;
-    t.grasp = f("grasp", plain.grasp, 0.3, 1.5), t.cock = f("cock", plain.cock, -40, 60, kDeg);
+    t.grasp = f("grasp", plain.grasp, 0.3, 1.5), t.round = f("round", plain.round, -40, 60, kDeg);
     t.slant = f("slant", plain.slant, 0, 60, kDeg);
+    t.forward = f("forward", 0, -0.04, 0.04), t.off = f("off", 0, -0.02, 0.04);
     t.elbowRest = f("elbow_rest", plain.elbowRest, -20, 90, kDeg), t.elbow = f("elbow", plain.elbow, 0, 90, kDeg);
     t.up = f("up", 0, -0.15, 0.15), t.right = f("right", 0, -0.15, 0.15);
     t.out = f("out", 0, -0.1, 0.1), t.closer = f("closer", 0, -0.1, 0.1);

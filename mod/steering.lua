@@ -17,7 +17,8 @@ local TUNE = {calm = "speed_small", brisk = "speed_big", slide = "speed_slide", 
   rest = "hands_at", over = "reach_over", under = "reach_under", low = "reach_low", take_over = "take_over",
   take_under = "take_under", move = "hand_time", quick = "hand_quick", lift = "hand_lift", settle = "settle",
   guide = "guide_hand", loose = "loose_hands", both = "both_hands", elbow = "elbow", elbow_rest = "elbow_out",
-  cock = "wrist_back", slant = "hand_slant", grasp = "grasp", radius = "rim_radius", tube = "rim_half",
+  round = "hand_turn", forward = "grip_forward", off = "grip_off", slant = "hand_slant", grasp = "grasp",
+  radius = "rim_radius", tube = "rim_half",
   up = "middle_up", right = "middle_right", out = "hands_out", closer = "hands_closer", size = "body_size",
   lead = "lead"}
 
