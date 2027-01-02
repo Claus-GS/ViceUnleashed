@@ -128,6 +128,10 @@ test("the keyboard's map key and arrow keys clear the screen like the pad's butt
   for _, k in ipairs({"DOWN", "V"}) do
     fake.key(k, true)
     w.step(2, 0.7, 0, 0, 0.5)
+    if k == "DOWN" then
+      ok(#fake.draws > 0, "a tap on an arrow key hides nothing")
+      w.step(12, 0.7, 0, 0, 0.5)
+    end
     eq(#fake.draws, 0, k .. ": nothing drawn")
     fake.key(k, false)
     w.step(30, 0.7, 0, 0, 0.5)

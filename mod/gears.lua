@@ -4139,7 +4139,7 @@ function HAND.armed()
 end
 -- Is the button the mod's to take for it now? (Asked only with one of them down: the phone is asked after.)
 function HAND.quickFree(V, pad, name)
-  if C.shy or not V.can() then return false end
+  if C.shy or C.arrowDown or not V.can() then return false end
   if HAND.spawnOn() and pad.lb == true and (name == "up" or name == "down") then return false end
   if name == "lb" and HAND.armed() then return false end
   if name == "rs" and HAND.ORBIT.out then return false end  -- (R1 fires, and R3 is under the thumb that aims)

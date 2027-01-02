@@ -6,6 +6,9 @@
   the view is back ahead by the time the car has nearly stopped. From 40 km/h it swings as before, and it looks as far
   into a slide.
 - **The head moves left and right, hardly up, down, forward or back.** Braking, pulling away and bumps barely move it now.
+- **The blinkers leave the gear display alone.** A tap on D-pad left or right works the game's blinkers, and nothing of the
+  mod's leaves the screen for it any more. Hold left, right or down a little longer than a tap (0.2 seconds) and it all
+  goes, and stays away while the game's menu is open.
 - **The back bumper touches the road in a drag wheelie.** It used to go through it when the nose got too high. The mod
   now finds the lowest point at the back of the car as you hold both pedals, and the nose goes no higher than where that
   point meets the road, on a slope too. The dial fits the car, so the green stays clear of the road and the end of the
