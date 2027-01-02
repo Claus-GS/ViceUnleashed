@@ -658,10 +658,12 @@ void onState(const char*, const char* json, void*) {
     t.quickness = f("quickness", plain.quickness, 3, 40), t.grip = f("grip", plain.grip, 0, 1);
     t.steady = f("steady", plain.steady, 0, 40, kDeg), t.life = f("life", plain.life, 0, 10, kDeg);
     t.over = f("over", plain.over, 60, 260, kDeg), t.across = std::max(f("across", plain.across, 60, 260, kDeg), t.over);
-    t.low = f("low", plain.low, 10, 100, kDeg), t.behind = f("behind", plain.behind, 0, 120, kDeg);
-    t.under = std::min(f("under", plain.under, -30, 100, kDeg), t.low);
-    t.takeOver = std::min(f("take_over", plain.takeOver, 0, 250, kDeg), t.over);
-    t.takeUnder = std::min(f("take_under", plain.takeUnder, -30, 90, kDeg), t.low - 5 * kDeg);
+    t.low = f("low", plain.low, 10, 100, kDeg), t.under = std::min(f("under", plain.under, -40, 90, kDeg), t.low);
+    t.takeOver = std::min(f("take_over", plain.takeOver, 45, 200, kDeg), t.across);
+    t.beyond = std::min(f("beyond", plain.beyond, 45, 200, kDeg), t.across);
+    t.takeUnder = std::min(f("take_under", plain.takeUnder, -45, 60, kDeg), t.low);
+    t.change = f("change", plain.change, 5, 1000, kDeg), t.cross = f("cross", plain.cross, 0, 1000, kDeg);
+    t.high = f("high", plain.high, 0, 1000, kDeg), t.step = f("step", plain.step, 5, 180, kDeg);
     t.move = f("move", plain.move, 0.05, 1.5), t.quick = std::min(f("quick", plain.quick, 0.03, 1.5), t.move);
     t.lift = f("lift", plain.lift, 0, 0.2), t.settle = f("settle", plain.settle, 0.05, 10);
     t.rest = f("rest", plain.rest, 20, 110, kDeg);

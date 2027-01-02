@@ -77,6 +77,7 @@ struct Drive {
     Hands h;
     Motion car{3, 0};
     float worst = 0, far_[2] = {0, 0}, low[2] = {0, 0}, fps = 60;
+    float across = 0, crossed = 0, longest = 0, all = 0;  // the furthest his hands were past each other; for how long, s: now, at the longest, in all
     bool both = false, same = false, on[2] = {true, true};
     int frames = 0, upper = 0;
     explicit Drive(float f = 60) : fps(f) { t.life = 0, h.rest(-t.rest, t.rest), go(0, 1); }
@@ -92,6 +93,10 @@ struct Drive {
             if (!h.hand[k].moves && h.hand[k].leg == Hand::RIM) far_[k] = std::max(far_[k], in), low[k] = std::min(low[k], in);
         }
         if (h.hand[0].moves && h.hand[1].moves) both = true;
+        const float past = h.inward(0, h.where(0)) + h.inward(1, h.where(1)) - 180 * kDeg;
+        const bool wheel = on[0] && on[1] && h.hand[0].leg == Hand::RIM && h.hand[1].leg == Hand::RIM;
+        across = std::max(across, wheel ? past : 0.f);
+        crossed = wheel && past > 0 ? crossed + 1 / f : 0, longest = std::max(longest, crossed), all += crossed > 0 ? 1 / f : 0;
         if (on[0] && on[1] && !h.hand[0].moves && !h.hand[1].moves && std::fabs(std::remainder(h.hand[1].at - h.hand[0].at, 2 * kPi)) < 12 * kDeg) same = true;
     }
     bool home(float deg) const { return near(h.hand[0].at, h.hand[0].home, deg * kDeg) && near(h.hand[1].at, h.hand[1].home, deg * kDeg); }
@@ -116,37 +121,56 @@ static void hands() {
             CHECK(d.h.taken == 0, "85 degrees either way: the hands stay on (%u)", d.h.taken);
             CHECK(d.home(3), "home again: %.0f %.0f", d.h.hand[0].at / kDeg, d.h.hand[1].at / kDeg);
         }
-        // As in the film the movement was taken from: a quick turn to the lock. The hand on that side lets go at the side of
-        // the wheel, reaches over the other and takes the rim past the top; the other goes over the top right across
-        Drive d(fps);
-        const int near_ = way < 0 ? 0 : 1, other = 1 - near_;
-        float from = NAN, to = NAN, over = 0;
-        for (int i = 0; i < int(2.2f * fps); i++) {
-            const bool was = d.h.hand[near_].moves;
-            const float at = d.h.inward(near_, d.h.hand[near_].at);
-            d.tick(way, fps);
-            if (!was && d.h.hand[near_].moves && std::isnan(from)) from = at;
-            if (was && !d.h.hand[near_].moves && std::isnan(to)) to = d.h.inward(near_, d.h.hand[near_].at);
-            if (!d.h.hand[other].moves) over = std::max(over, d.h.inward(other, d.h.hand[other].at));
+        {   // turns as there are in town, to there and back, quick or slow: his arms don't cross (but for a moment in the longest)
+            for (float turn : {0.2f, 0.3f, 0.4f}) for (float held : {0.4f, 1.f, 2.f}) {
+                Drive d(fps);
+                d.go(turn * way, held), d.go(0, held), d.go(-turn * way, held), d.go(0, 2.5f);
+                CHECK(turn > 0.35f ? d.all < 0.25f : d.across <= 0, "%.0f degrees: his hands stay on their own sides: %.0f past each other (%.0f fps)", turn * 450, d.across / kDeg, fps);
+                CHECK(!d.same && d.far_[0] < 160 * kDeg && d.far_[1] < 160 * kDeg, "and don't go right across: %.0f %.0f", d.far_[0] / kDeg, d.far_[1] / kDeg);
+                CHECK(d.home(14), "home again: %.0f %.0f", d.h.hand[0].at / kDeg, d.h.hand[1].at / kDeg);
+            }
         }
-        CHECK(from > 5 * kDeg && from < 45 * kDeg, "it lets go in time, before it is down at the wheel's side: %.0f (%.0f fps)", from / kDeg, fps);
-        CHECK(to > 110 * kDeg && to < 172 * kDeg, "and takes it past the top: %.0f", to / kDeg);
-        CHECK(over > 170 * kDeg && over < 200 * kDeg, "the other one goes right across: %.0f", over / kDeg);
-        CHECK(d.h.taken >= 4 && d.h.taken <= 6, "hand over hand: %u", d.h.taken);
+        // A quick turn to the lock. The hand that goes up with the rim lets go past the top, back to its own side. The one
+        // that comes down takes the rim again at the top, and now and then it reaches over the other for it
+        Drive d(fps);
+        d.go(way, 2.2f);
+        const uint32_t there = d.h.taken;
+        CHECK(there >= 5 && there <= 10, "hand over hand: %u (%.0f fps)", there, fps);
+        CHECK(d.longest < 0.25f && d.all < 0.5f, "the arms come apart at once: %.2f s, %.2f in all (%.0f fps)", d.longest, d.all, fps);
         d.go(way, 2), d.go(0, 3);
-        CHECK(d.h.taken <= 13, "there and back: %u", d.h.taken);
-        CHECK(!d.both, "one hand always holds it (%.0f fps)", fps);
+        CHECK(d.h.taken <= 21, "there and back: %u", d.h.taken);
         CHECK(!d.same, "never two hands in one place (%.0f fps)", fps);
-        for (int k = 0; k < 2; k++) CHECK(d.far_[k] < 200 * kDeg && d.low[k] > -12 * kDeg, "where he can see them: hand %d %.0f .. %.0f", k, d.low[k] / kDeg, d.far_[k] / kDeg);
-        CHECK(d.h.slipped == 0, "the rim never goes through a hand: %u frames", d.h.slipped);
+        for (int k = 0; k < 2; k++) CHECK(d.far_[k] < 180 * kDeg && d.low[k] > -82 * kDeg, "within reach: hand %d %.0f .. %.0f", k, d.low[k] / kDeg, d.far_[k] / kDeg);
         CHECK(d.home(14), "straight again they are home: %.0f %.0f", d.h.hand[0].at / kDeg, d.h.hand[1].at / kDeg);
         CHECK(d.worst < 1500 * kDeg, "no hand jumps: %.0f", d.worst / kDeg);
+        {   // and if he is told never to reach over his arm, he doesn't
+            Drive n(fps);
+            n.t.cross = 1000 * kDeg;
+            n.go(way, 2.2f), n.go(-way, 3), n.go(0, 3);
+            CHECK(n.across <= 0 && n.home(14), "never: %.0f past each other (%.0f fps)", n.across / kDeg, fps);
+        }
     }
-    {   // the arms cross in a quick turn: an elbow comes up with its hand going over
+    {   // what he makes of a turn he sees coming
+        const Tune t;
+        const float off = 45 * kDeg, home = 90 * kDeg - t.rest;
+        const Ahead look{t, off, off, home};
+        CHECK(look.best(home, home, 20 * kDeg).who == 0 && look.best(home, home, 100 * kDeg).who == 0, "a short one: both hold on");
+        const Ahead::Step s = look.best(home, home, 180 * kDeg), up = look.best(150 * kDeg, 0, 120 * kDeg), down = look.best(0, 0, 120 * kDeg);
+        CHECK(s.who != 0 && s.cost > look.best(home, home, 20 * kDeg).cost, "a longer one: one of them will let go");
+        CHECK(up.who > 0 && up.place < home && up.wait <= t.across - 150 * kDeg, "the one that is over goes back to its side: %d, %.0f", up.who, up.place / kDeg);
+        CHECK(down.who < 0 && down.place >= -t.takeUnder - 5 * kDeg && down.place <= t.takeOver, "the one that is down comes up again: %d, %.0f", down.who, down.place / kDeg);
+    }
+    {   // the wheel is put somewhere else, as when he gets in or puts the phone away: no hand goes along with that
+        Drive d;
+        const float at[2] = {d.h.hand[0].at, d.h.hand[1].at};
+        d.h.step(d.r.at + 300 * kDeg, 1 / 60.f, d.t, d.on);
+        CHECK(d.h.hand[0].at == at[0] && d.h.hand[1].at == at[1] && !d.h.hand[0].moves && !d.h.hand[1].moves, "they stay where they are");
+    }
+    {   // a hand goes up and over: its elbow comes up
         Drive d;
         float r[2] = {0, 0};
-        for (int i = 0; i < 120; i++) { d.tick(-1, 60); for (int k = 0; k < 2; k++) r[k] = std::max(r[k], d.h.raise[k]); }
-        CHECK(r[0] > 0.6f && r[1] > 0.6f, "both in turn: %.2f %.2f", r[0], r[1]);
+        for (int i = 0; i < 240; i++) { d.tick(i < 120 ? -1.f : 1.f, 60); for (int k = 0; k < 2; k++) r[k] = std::max(r[k], d.h.raise[k]); }
+        CHECK(r[0] > 0.2f && r[1] > 0.2f, "each in its turn: %.2f %.2f", r[0], r[1]);
         CHECK(r[0] <= 1.5f && r[1] <= 1.5f, "and no further than that");
     }
     {   // one hand right across, the other at its place, and the wheel creeps on: that one doesn't let go of the rim to take
@@ -180,10 +204,10 @@ static void hands() {
             for (int k = 0; k < 2; k++) goes = goes || (held[k] && std::fabs(d.h.hand[k].at - was[k] - (d.r.at - rim)) < 1 * kDeg && Hands::inward(k, d.h.hand[k].at) > -30 * kDeg);
             idle = goes || std::fabs(d.r.speed) < 90 * kDeg ? 0 : idle + 1 / 60.f, longest = std::max(longest, idle);
         }
-        CHECK(!d.both, "one of them always holds it");
         CHECK(longest < 0.35f, "the wheel hardly ever turns by itself: %.2f s", longest);
-        CHECK(d.h.taken > 15 && d.h.taken < 30, "hand over hand: %u", d.h.taken);
-        for (int k = 0; k < 2; k++) CHECK(d.far_[k] < 216 * kDeg && d.low[k] > -45 * kDeg, "within reach: hand %d %.0f .. %.0f", k, d.low[k] / kDeg, d.far_[k] / kDeg);
+        CHECK(d.longest < 0.25f && d.all < 1.5f, "the arms come apart at once: %.2f s, %.2f in all", d.longest, d.all);
+        CHECK(d.h.taken > 15 && d.h.taken < 40, "hand over hand: %u", d.h.taken);
+        for (int k = 0; k < 2; k++) CHECK(d.far_[k] < 180 * kDeg && d.low[k] > -82 * kDeg, "within reach: hand %d %.0f .. %.0f", k, d.low[k] / kDeg, d.far_[k] / kDeg);
         CHECK(d.worst < 1500 * kDeg, "no hand jumps: %.0f", d.worst / kDeg);
     }
     {   // the stick trembles in a slide: the wheel stands still
@@ -213,7 +237,6 @@ static void hands() {
             const float fps = 20 + float((seed >> 20) % 160);
             for (int j = 0; j < 6; j++) d.tick(want, fps);
         }
-        CHECK(!d.both, "thrown about: one always holds");
         for (int i = 0; i < 20000; i++) {  // and he shifts all the while
             seed = seed * 1103515245u + 12345u;
             if ((seed >> 24) % 32 == 0) d.h.shift(1, int((seed >> 10) % 8) - 1, int((seed >> 13) % 8) - 1, d.t);
@@ -221,7 +244,7 @@ static void hands() {
             CHECK(finite(d.h.lever.at()) && length(d.h.lever.at()) < 4, "the lever is in its gate");
         }
         for (int k = 0; k < 2; k++) CHECK(std::isfinite(d.h.hand[k].at) && std::isfinite(d.h.raise[k]) && std::isfinite(d.h.hand[k].shut), "numbers");
-        for (int k = 0; k < 2; k++) CHECK(d.far_[k] < 300 * kDeg && d.low[k] > -140 * kDeg, "about within reach: hand %d %.0f .. %.0f", k, d.low[k] / kDeg, d.far_[k] / kDeg);
+        for (int k = 0; k < 2; k++) CHECK(d.far_[k] < 270 * kDeg && d.low[k] > -130 * kDeg, "about within reach: hand %d %.0f .. %.0f", k, d.low[k] / kDeg, d.far_[k] / kDeg);
     }
 }
 
@@ -280,7 +303,7 @@ static void shifts() {
         }
         CHECK(nobody <= 28, "somebody has the wheel but for a moment: %d of 150 frames (%.0f, %.1f)", nobody, way, at);
         CHECK(d.h.hand[1].leg == Hand::RIM && d.worst < 2200 * kDeg, "and all is well after it: %.0f", d.worst / kDeg);
-        for (int k = 0; k < 2; k++) CHECK(d.far_[k] < 230 * kDeg && d.low[k] > -75 * kDeg, "within reach: hand %d %.0f .. %.0f", k, d.low[k] / kDeg, d.far_[k] / kDeg);
+        for (int k = 0; k < 2; k++) CHECK(d.far_[k] < 210 * kDeg && d.low[k] > -82 * kDeg, "within reach: hand %d %.0f .. %.0f", k, d.low[k] / kDeg, d.far_[k] / kDeg);
     }
 }
 

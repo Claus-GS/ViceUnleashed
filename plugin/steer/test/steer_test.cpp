@@ -267,7 +267,7 @@ int main() {
     CHECK(std::fabs(g_said.tune.rest / kDeg - 42) < 0.1f, "on a straight at 10 and 2 o'clock, unless he wants it otherwise");
     // what the numbers of a message may be
     say("{\"on\":1,\"lock\":99999,\"over\":-5,\"move\":1e9,\"take_over\":500}");
-    CHECK(g_said.tune.lock <= 721 * kDeg && g_said.tune.over >= 59 * kDeg && g_said.tune.takeOver <= g_said.tune.over, "numbers are held");
+    CHECK(g_said.tune.lock <= 721 * kDeg && g_said.tune.over >= 59 * kDeg && g_said.tune.takeOver <= g_said.tune.across, "numbers are held");
     sayDrive(g_testNow, true);
     printf("%s", g_log.c_str());
     printf("%s: %d checks, %d failed\n", g_bad ? "FAIL" : "PASS", g_n, g_bad);

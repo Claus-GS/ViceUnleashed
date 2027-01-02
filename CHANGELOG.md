@@ -4,11 +4,11 @@
 
 - **A real steering wheel.** The wheel of the car you drive turns 900 degrees from lock to lock, where the game's own
   turns 270, and the driver turns it with both hands. On a straight they hold it at about 10 and 2 o'clock. In a big
-  turn they go hand over hand: one pulls the rim right over to the other side, the other lets go, reaches over and pulls
-  on. He turns it as people do: unhurried in a bend, quick to park, very quick to catch a slide. On a fast road it turns
-  only as far as the tyres can use. With the phone out wheel and hands are the game's own. How the car drives doesn't
-  change. **Cars, Steering wheel** has 360 to 1080 degrees and a switch that hides the hands in first person, so only
-  the wheel is seen.
+  turn they take turns: one pushes the rim up to the top, the other takes it there and pulls it down, and his arms cross
+  only for a moment, in a long quick one. He turns it as people do: unhurried in a bend, quick to park, very quick to
+  catch a slide. On a fast road it turns only as far as the tyres can use. With the phone out wheel and hands are the
+  game's own. How the car drives doesn't change. **Cars, Steering wheel** has 360 to 1080 degrees and a switch that hides
+  the hands in first person, so only the wheel is seen.
 - **He shifts by hand.** With manual gears the right hand goes down to the gear lever at every shift, moves it into the
   gear and comes back to the wheel. If it misses the lever in some car, **lever_ahead**, **lever_down** and
   **lever_aside** in config.lua move it with the game running, and **shift_hand = 0** keeps both hands on the wheel.

@@ -504,15 +504,20 @@ return {
     -- steady = 8,            -- in a slide it stands still while the stick trembles by less than this, degrees
     -- Where the hands go. Degrees are from the wheel's own side of a hand, its 9 or 3 o'clock
     -- hands_at = 42,         -- where they are on a straight, degrees from the top. 42: about 10 and 2 o'clock
-    -- reach_over = 170,      -- this far a hand goes along with the wheel, up and over to the other side (90: the top),
-    -- reach_across = 195,    -- or this far if that is where the turn ends
-    -- reach_under = 10,      -- and this far down at its own side,
-    -- reach_low = 20,        -- or this far if that is where the turn ends
-    -- take_over = 170,       -- how far across it may take the wheel again after that,
-    -- take_under = -5,       -- or how far down at its own side (less than 0: above the middle),
-    -- take_behind = 45,      -- and how far behind the other hand, over whose arm it reaches
-    -- hand_time = 0.42,      -- seconds a hand takes to get there, at the most
-    -- hand_quick = 0.26,     -- and with the wheel spinning
+    -- arms_cross = 150,      -- how much he minds reaching over his other arm: 1000 never, 30 often. At 150 he does it
+    --                        -- now and then, for a moment at the top, in a long quick turn
+    -- hands_change = 120,    -- how much he minds letting go. Higher: fewer and longer pulls
+    -- hands_low = 40,        -- and how much he minds having both hands low when the turn ends
+    -- reach_over = 125,      -- this far a hand goes along with the wheel, up and over to the other side (90: the top),
+    -- reach_across = 150,    -- and this far at the most
+    -- reach_under = -13,     -- this far down at its own side he can see it (less than 0: above the middle),
+    -- reach_low = 72,        -- and this far down it goes at the most
+    -- take_over = 90,        -- letting go it takes the wheel again this far over at the most: at the top,
+    -- take_beyond = 125,     -- (reaching over the other arm: here)
+    -- take_under = -25,      -- or this far down at its own side
+    -- hand_step = 45,        -- degrees the wheel turns while a hand is off it, as long as that takes
+    -- hand_time = 0.42,      -- no more seconds than this
+    -- hand_quick = 0.20,     -- and no fewer than this, with the wheel spinning
     -- hand_lift = 0.05,      -- metres it comes off the wheel on the way
     -- settle = 0.35,         -- seconds the wheel is nearly still before the hands go back to where they rest
     -- both_hands = 1,        -- 1: under way a hand that lies about comes to the wheel. 0: only for a big turn, a slide
