@@ -2,6 +2,12 @@
 
 ## Next
 
+- **One in-car camera.** The presets (Standard, Rally, Drift and the others) and the Following page are gone. The head goes by
+  inertia, and looks into a slide the way Neck FX does in Assetto Corsa: at once, smoothly, and in full from 50 km/h. **Look into
+  slides**, **Inertia**, **Smoothing** and **Horizon lock** are on the camera's page.
+- **The head stays still in a slow car.** Turning at walking pace no longer swings the view, and after a slide it is back ahead
+  by the time the car has nearly stopped.
+- **The head moves left and right, hardly up, down, forward or back.** Braking, pulling away and bumps barely move it now.
 - **The blinkers leave the gear display alone.** A tap on D-pad left or right works the game's blinkers, and nothing of the
   mod's leaves the screen for it any more. Hold left, right or down a little longer than a tap (0.2 seconds) and it all
   goes, and stays away while the game's menu is open.

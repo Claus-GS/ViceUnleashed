@@ -29,7 +29,7 @@ local ALL = {{}, {"Cars >"}, {"Cars >", "Gear settings >"}, {"Cars >", "Gear set
   {"Camera >", "Swing and field of view >"}, {"Camera >", "Aircraft camera >"},
   {"Camera >", "Aircraft camera >", "Cruise >"}, {"Camera >", "Aircraft camera >", "Landing and speed >"},
   {"Camera >", "Aircraft camera >", "Movement >"}}
-local INSIDE = {{"Camera >", "Car camera >", "Following >"}, {"Camera >", "Car camera >", "Head and position >"}}
+local INSIDE = {{"Camera >", "Car camera >", "Head and position >"}}
 
 test("the first page: what he is in, the places to go and how each stands, and no more", function()
   local w = open()
@@ -129,10 +129,10 @@ test("the camera is one row: two of them can't be on at once", function()
   w.step(60, 1)
   ok(w.camOn(), "it is there")
   w.key("RIGHT")
-  ok(w.label("Camera: In-car") and label("Preset"), "the next")
+  ok(w.label("Camera: In-car") and w.label("Look into slides: 120 %"), "the next")
   ok(w.store():find('"drift_cam":false', 1, true) and w.store():find('"cam_inside":true', 1, true), w.store())
   w.key("RIGHT")
-  ok(w.label("Camera: Game's own") and not label("Preset"), "and round")
+  ok(w.label("Camera: Game's own") and not w.label("Look into slides: 120 %"), "and round")
   w.key("LEFT")
   ok(w.label("Camera: In-car"), "the other way")
 end)
