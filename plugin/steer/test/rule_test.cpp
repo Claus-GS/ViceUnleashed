@@ -36,11 +36,11 @@ static void wheel() {
     {   // by what the car does
         Rim a, b, c, d;
         a.step(0, 0.016f, t, town), b.step(0, 0.016f, t, motorway), c.step(0, 0.016f, t, slide), d.step(0, 0.016f, t, motorway);
-        const float bend = go(a, t, 0.5f, 1.5f, town), lane = go(b, t, 0.3f, 1.5f, motorway), sliding = go(c, t, 1, 1.2f, slide);
+        const float bend = go(a, t, 0.5f, 1.5f, town), lane = go(b, t, 0.3f, 1.5f, motorway), sliding = go(c, t, 1, 1.8f, slide);
         CHECK(bend > 150 && bend < 400, "a bend in town isn't hurried: %.0f", bend);
         CHECK(lane < bend, "and on a fast road less still: %.0f", lane);
-        CHECK(sliding > 700 && sliding <= 781, "a slide is caught quickly: %.0f", sliding);
-        CHECK(near(c.at, 450 * kDeg, 0.03f), "with all of the lock: %.0f", c.at / kDeg);
+        CHECK(sliding > 500 && sliding <= 561, "a slide is caught quickly: %.0f", sliding);
+        CHECK(near(c.at, 442 * kDeg, 0.03f), "with all of the lock: %.0f", c.at / kDeg);
         go(d, t, 1, 2, motorway);
         CHECK(d.at > 50 * kDeg && d.at < 110 * kDeg, "nobody turns it 450 degrees at 120: %.0f", d.at / kDeg);
     }
@@ -144,6 +144,37 @@ static void hands() {
         d.runs = 1, d.to(30 * kDeg, 700 * kDeg);
         CHECK(d.h.taken <= n + 1, "nobody takes it: %u", d.h.taken - n);
         for (int k = 0; k < 2; k++) CHECK(std::fabs(d.h.hand[k].at - d.h.hand[k].home) < 15 * kDeg, "hand %d waits at home: %.0f", k, d.h.hand[k].at / kDeg);
+    }
+    {   // a slide: the right hand lies open at its place, the left one works
+        Tune t;
+        Rim r;
+        Hands h;
+        const bool on[2] = {true, true};
+        h.rest(-80 * kDeg, 80 * kDeg);
+        float right = 0, left = 0, jerk = 0, was = 80 * kDeg, v0 = 0;
+        for (int i = 0; i < 600; i++) {  // thrown from side to side every two seconds, through straight ahead
+            const float x = std::fmod(float(i) / 60, 4.f), s = x < 2 ? 1.f : -1.f, in = std::min(1.f, std::fmod(x, 2.f) / 0.4f);
+            r.step(s * in * 0.7f * 135 * kDeg, 1 / 60.f, t, {15, 6 * s * in});
+            h.step(r.at, 1 / 60.f, t, on, r.runs, r.left, r.slid);
+            right = std::max(right, std::fabs(h.hand[1].at - h.hand[1].home)), left = std::max(left, std::fabs(h.hand[0].at - h.hand[0].home));
+            const float v = (h.hand[1].at - was) * 60;
+            if (i) jerk = std::max(jerk, std::fabs(v - v0));
+            v0 = v, was = h.hand[1].at;
+            if (i > 60) CHECK(r.slid > 0.45f, "it is one slide all along: %.2f", r.slid);
+        }
+        CHECK(right < 35 * kDeg, "the right hand stays about its place: %.0f", right / kDeg);
+        CHECK(left > 20 * kDeg, "the left one throws it: %.0f", left / kDeg);
+        CHECK(h.taken <= 6, "and hardly lets go to take it anew: %u", h.taken);
+        CHECK(jerk < 250 * kDeg, "nothing twitches: %.0f", jerk / kDeg);
+    }
+    {   // the stick trembles in a slide: the wheel stands still
+        Tune t;
+        Rim r;
+        r.step(0, 1 / 60.f, t, {15, 6});
+        go(r, t, 0.52f, 2, {15, 6});
+        const float at = r.at;
+        for (int i = 0; i < 5; i++) go(r, t, 0.5f, 0.2f, {15, 6}), go(r, t, 0.52f, 0.2f, {15, 6});
+        CHECK(near(r.at, at, 1.5f * kDeg), "it stands: %.1f", (r.at - at) / kDeg);
     }
     {   // one hand at the window: the other steers by itself
         Drive d;

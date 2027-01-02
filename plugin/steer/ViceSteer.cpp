@@ -255,7 +255,7 @@ void* g_rimCar;
 double g_rimWas;
 // Of it, for the hands: the angle, its speed, when, and how long a turn lasts
 struct Turned {
-    float at = 0, speed = 0, every = 0, runs = 0, left = 0;
+    float at = 0, speed = 0, every = 0, runs = 0, left = 0, slid = 0;
     double when = -1;
 };
 Turned g_turned;
@@ -283,7 +283,7 @@ float wheelAngle(void* car, float game) {
     const float to = g_rim.step(game, dt, said.tune, motion, on);
     {
         Lock l(g_turnedLock);
-        g_turned = {to, g_rim.speed, dt, g_rim.runs, g_rim.left, now};
+        g_turned = {to, g_rim.speed, dt, g_rim.runs, g_rim.left, g_rim.slid, now};
     }
     g_rimCalls.fetch_add(1, std::memory_order_relaxed);
     if (std::fabs(game) > g_rimGame.load(std::memory_order_relaxed)) g_rimGame.store(std::fabs(game), std::memory_order_relaxed);
@@ -457,7 +457,7 @@ void driverPosed(uint8_t* skeleton) {
     d.hands.rest(std::clamp(d.arm[0].learnt ? d.arm[0].round : -80 * kDeg, -95 * kDeg, -65 * kDeg),
                  std::clamp(d.arm[1].learnt ? d.arm[1].round : 80 * kDeg, 65 * kDeg, 95 * kDeg));
     const uint32_t took = d.hands.taken, slid = d.hands.slipped;
-    d.hands.step(turned, dt, said.tune, on, rim.runs, rim.left);
+    d.hands.step(turned, dt, said.tune, on, rim.runs, rim.left, rim.slid);
     g_tally.taken.fetch_add(d.hands.taken - took, std::memory_order_relaxed);
     g_tally.slipped.fetch_add(d.hands.slipped - slid, std::memory_order_relaxed);
     for (int k = 0; k < 2; k++) {
@@ -470,7 +470,7 @@ void driverPosed(uint8_t* skeleton) {
         if (!fresh[k] && share < 1) continue;  // (half way between ours and the game's: and the game's isn't here)
         const auto& h = d.hands.hand[k];
         // (the rim running through it, the hand is a little off it)
-        const float off = std::max(h.lifted() * said.tune.lift, rim.runs * 0.012f);
+        const float off = std::max(h.lifted() * said.tune.lift, d.hands.open[k] * 0.012f);
         if (d.arm[k].pose(s, d.arm[k].goal(wheel, h.at, off, said.tune.wrist, h.across()), share, d.hands.raise[k] * said.tune.elbow)) {
             side.wrote = true, side.last = Bones::read(s.object(d.arm[k].hand));
             g_tally.posed.fetch_add(1, std::memory_order_relaxed);
@@ -582,6 +582,7 @@ void onState(const char*, const char* json, void*) {
     t.calm = f("calm", plain.calm, 60, 3600, kDeg), t.brisk = std::max(t.calm, f("brisk", plain.brisk, 60, 3600, kDeg));
     t.slide = f("slide", plain.slide, 60, 3600, kDeg), t.back = f("back", plain.back, 60, 3600, kDeg);
     t.quickness = f("quickness", plain.quickness, 3, 40), t.grip = f("grip", plain.grip, 0, 1);
+    t.guide = f("guide", plain.guide, 0, 1), t.steady = f("steady", plain.steady, 0, 40, kDeg);
     t.life = f("life", plain.life, 0, 10, kDeg), t.elbow = f("elbow", plain.elbow, 0, 90, kDeg);
     t.over = f("over", plain.over, 40, 175, kDeg), t.under = f("under", plain.under, 20, 120, kDeg);
     t.takeOver = std::min(f("take_over", plain.takeOver, 0, 150, kDeg), t.over - 10 * kDeg);
