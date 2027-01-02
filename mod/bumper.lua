@@ -13,8 +13,7 @@
 -- bars had its front wheels on the road for good: M.carry says how much of the weight the road takes.
 
 local C = require("core")
-local SET = require("settings")
-local cfg, try = SET.cfg, C.try
+local try = C.try
 local TAG = C.TAG
 local RAD = math.pi / 180
 
@@ -31,6 +30,7 @@ local LOOK = {FROM = 0.06, STEP = 0.04,  -- heights over the road looked at (met
   N = 34, MORE = 8,                              -- so many at most, and so many over the first that finds the tail
   SIDE = {0, 0.4}, EACH = 10,                    -- metres from the car's middle line; rays a frame
   BARS = {FROM = 0.04, STEP = 0.04, N = 5, LONG = 0.06, PAST = 0.3, WIDE = 1.3, OUT = 0.05},
+  FINE = 0.005,                                  -- the lowest point's height is found to this (metres)
   HANG = 0.95, UNDER = 0.30,                     -- a usual car: its tail behind the back axle, the bumper over the road
   BEHIND = 0.35}                                 -- less than this behind the axle is no bumper
 local STOP = {EASE = 0.06, SLOW = 1.0, TOUCH = 0.02, FIRM = 0.7, PAST = 3 * RAD, LEAST = 6 * RAD, PRESS = 3 * RAD,
@@ -99,13 +99,14 @@ local function sizes(m, car, o)
 end
 
 -- The angle the car would have to turn up by about its back axle for the first of its POINTS to touch the road G: with
--- how far over the road that point is, how far behind the axle, whether it is a wheelie bar's, and the axle's height
+-- how far over the road that point is, how far behind the axle, whether it is a wheelie bar's, the axle's height and
+-- the point
 local function room(o, g, points, a)
   local n = g.n
   local f, u = dot(o.F, n), dot(o.U, n)
-  local over = (o.pos.x - g.at.x) * n.x + (o.pos.y - g.at.y) * n.y + (o.pos.z - g.at.z) * n.z - cfg.drag_bumper_height
+  local over = (o.pos.x - g.at.x) * n.x + (o.pos.y - g.at.y) * n.y + (o.pos.z - g.at.z) * n.z
   local base = over + a.y * f + a.z * u  -- (the axle over the road)
-  local least, gap, arm, bar
+  local least, gap, arm, bar, first
   for _, p in ipairs(points) do
     local y, z = p.y - a.y, p.z - a.z
     local d = base + y * f + z * u
@@ -121,9 +122,9 @@ local function room(o, g, points, a)
         if B * math.cos(c) - A * math.sin(c) < 0 then t = c end
       end
     end
-    if t and (not least or t < least) then least, gap, arm, bar = t, d, -y, p.bar end
+    if t and (not least or t < least) then least, gap, arm, bar, first = t, d, -y, p.bar, p end
   end
-  return least, gap, arm, bar, base + cfg.drag_bumper_height
+  return least, gap, arm, bar, base, first
 end
 
 -- He stands on both pedals once more: it is measured again (parts come and go in the shops)
@@ -131,7 +132,7 @@ function M.again() S.m = nil S.done = false end
 
 -- While it stands on both pedals: some rays a frame, once each time. O: where it is and its axes.
 function M.measure(car, o, name)
-  if S.done or not (cfg.drag_bumper and o) then return end
+  if S.done or not o then return end
   local m = S.m
   if not m then
     m = {n = 0, most = LOOK.N * #LOOK.SIDE, found = {}, o = o, name = name}
@@ -159,13 +160,13 @@ function M.measure(car, o, name)
       if hit and hit.entity == car then
         if #m.found == 0 then m.most = math.min(m.most, m.n + LOOK.MORE * #LOOK.SIDE) end
         local d = {x = hit.pos.x - o.pos.x, y = hit.pos.y - o.pos.y, z = hit.pos.z - o.pos.z}
-        -- (its edge is somewhere between this height and the one under it)
-        local p = {y = dot(d, o.F), z = dot(d, o.U) - LOOK.STEP / 2, middle = i == 1, h = h}
+        -- (its edge is somewhere between this height and the one under it: M.fine finds where)
+        local p = {y = dot(d, o.F), z = z - LOOK.STEP, x = x, lo = h - LOOK.STEP, hi = h, middle = i == 1, h = h}
         m.found[#m.found + 1] = p
         -- (the bumper's place is from the rays off the middle: a single bar is in the middle)
         if i > 1 then m.face = math.min(m.face or 0, p.y) end
       end
-    elseif not M.bars(car, o, m) then
+    elseif not (M.bars(car, o, m) or M.fine(car, o, m)) then
       M.settle(o, name)
       return
     end
@@ -184,10 +185,29 @@ function M.bars(car, o, m)
   local found = hit and hit.entity == car
   if found then
     m.bar = (m.bar or 0) + 1
-    m.found[#m.found + 1] = {y = m.by - B.LONG / 2, z = z - B.STEP / 2, bar = true}
+    m.found[#m.found + 1] = {y = m.by - B.LONG / 2, z = z - B.STEP, at = m.by, bar = true,
+      lo = z - m.low - B.STEP, hi = z - m.low}
   end
   m.bh = m.bh + 1
   if found or m.bh >= B.N then m.by, m.bh = m.by + B.LONG, 0 end
+  return true
+end
+
+-- One ray to say closer how high the lowest point is, the one that touches first: halfway between the height that hit
+-- it and the one that went by under it. Once that is known to LOOK.FINE, and the point still is the first, false.
+function M.fine(car, o, m)
+  if #m.found == 0 then return false end
+  local _, _, _, _, _, p = room(o, m.ground, m.found, m.axle)
+  if not p or p.hi - p.lo <= LOOK.FINE then return false end
+  local h = (p.lo + p.hi) / 2
+  local z = m.low + h
+  local from, to
+  if p.at then from, to = world(o, p.at, z, LOOK.BARS.WIDE), world(o, p.at, z, -LOOK.BARS.WIDE)
+  else from, to = world(o, -m.tail - 0.4, z, p.x), world(o, math.min(p.y + 0.1, m.axle.y - LOOK.BEHIND), z, p.x) end
+  local hit = ray(from, to, false)
+  if hit and hit.entity == car then p.hi = h else p.lo = h end
+  -- (the lower of the two until it is known: another point comes first only when it really does)
+  p.z = m.low + p.lo
   return true
 end
 
@@ -224,7 +244,7 @@ function M.look(now, dt, car, o, pitch, turn)
   M.press = 0
   -- (off before every place was looked at: what there is, but for a car measured before)
   if S.m and not S.points and #S.m.found > 0 then M.settle(S.m.o, S.m.name) end
-  if not (S.points and cfg.drag_bumper and o) then
+  if not (S.points and o) then
     M.stop, M.gap, M.touching, M.onBars = nil, nil, false, false
     return
   end
@@ -267,7 +287,7 @@ function M.look(now, dt, car, o, pitch, turn)
   n.bars = n.bars or M.onBars
   n.least = math.min(n.least or gap, gap)
   n.felt = n.felt or try("ENTITY::HAS_ENTITY_COLLIDED_WITH_ANYTHING", car) == true
-  if cfg.drag_damage and n.owed >= 1 and now - (n.paidAt or -1e9) >= HURT.EVERY_MS then
+  if n.owed >= 1 and now - (n.paidAt or -1e9) >= HURT.EVERY_MS then
     local h = try("VEHICLE::GET_VEHICLE_BODY_HEALTH", car)
     n.paidAt = now
     if type(h) == "number" and h > HURT.LEFT then
@@ -326,7 +346,7 @@ end
 -- The dial's middle angle MID for this car: lower than asked for where the dial's far end (SPAN(mid) further up) would
 -- be well past the bumper. So the green can be held clear of the road and the last of the red scrapes.
 function M.middle(mid, span)
-  if not (S.points and cfg.drag_bumper) then return mid end
+  if not S.points then return mid end
   local top = (S.slow or S.rest) + STOP.PAST
   while mid > STOP.LEAST and mid + span(mid) > top do mid = mid - 0.1 * RAD end
   return mid

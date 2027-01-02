@@ -1887,7 +1887,7 @@ function DRAG.tick(now, car)
     if not DRAG.launched(now, car, throttle, brake) then
       C.dragSet = S.drag ~= nil
       if S.unsaved and S.drag then SAVE.now() end  -- (standing on both pedals: a write isn't felt)
-      if S.drag and cfg.drag_bumper then BUMPER.measure(car, axes(car), S.name) end
+      if S.drag then BUMPER.measure(car, axes(car), S.name) end
       return
     end
     S.drag = {goAt = now}

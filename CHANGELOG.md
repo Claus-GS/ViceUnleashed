@@ -3,10 +3,10 @@
 ## Next
 
 - **The back bumper touches the road in a drag wheelie.** It used to go through it when the nose got too high. The mod
-  now measures the back of the car you are in while you hold both pedals, and the nose stops where that car's bumper
-  meets the road, on a slope too. A low car's dial is turned down to fit, so the green stays clear of the road and the
-  end of the red scrapes. Hit it hard or lean on it and the car loses body health. **Cars, Drag racing, Back bumper** has the switch, the
-  damage and the height it stops at. With the flip switched on a car going over still passes through.
+  now finds the lowest point at the back of the car as you hold both pedals, and the nose goes no higher than where that
+  point meets the road, on a slope too. A low car's dial is turned down to fit, so the green stays clear of the road and
+  the end of the red scrapes. Hit it hard or lean on it and the car loses body health. It is built in, with nothing to
+  set. With the flip switched on a car going over still passes through.
 - **Wheelie bars work.** A car with wheelie bars rolls on their little wheel, and the bar no longer goes through the
   road. It is found by itself when you hold both pedals. It carries the back of the car, so the nose rides low and
   steady, and rolling on it costs no body health.

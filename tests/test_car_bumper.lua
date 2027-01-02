@@ -160,11 +160,20 @@ test("leant on as hard as it goes the nose stops where the bumper touches, whate
   end
 end)
 
-test("without it the tail goes through the road: what it is there for", function()
-  local w = sim({drag_angle = 20, drag_bumper = false})
+test("with no rays the tail goes through the road: what it is there for", function()
+  local w = sim({drag_angle = 20})
+  fake.mod_vh.raycast = nil
   launch(w)
   ok(go(w, 300, 1, 1) < -0.1)
-  eq(w.rays, 0) eq(w.health, 1000)
+  eq(w.health, 1000)
+end)
+
+test("it is no setting: what an older build's menu kept is passed over", function()
+  local w = sim({drag_angle = 20}, {store = '{"menu":{"drag_bumper":false,"drag_bumper_height":0.3,"drag_damage":false}}'})
+  launch(w)
+  local least = go(w, 400, 1, 1)
+  ok(least > -0.05 and least < 0.04, "on the road: " .. least)
+  ok(w.health < 1000, "and it costs: " .. w.health)
 end)
 
 test("on the green the tail is clear of the road, on a low car and with the slider at its top", function()
@@ -185,7 +194,8 @@ end)
 test("a car that sits high is as it was", function()
   local function ride(on)
     fake.reset()
-    local w = sim({drag_bumper = on}, {edge = 0.9})
+    local w = sim(nil, {edge = 0.9})
+    if not on then fake.mod_vh.raycast = nil end
     launch(w)
     local _, top = drive(w, 300)
     return top, w.health
@@ -196,7 +206,7 @@ test("a car that sits high is as it was", function()
   ok(math.abs(a - b) < 1e-6, a .. " and " .. b)
 end)
 
-test("leaning on it costs body health, little by little and never the whole car; the switch spares it", function()
+test("leaning on it costs body health, little by little and never the whole car", function()
   local w = sim({drag_angle = 20})
   launch(w)
   go(w, 400, 1, 1)
@@ -209,11 +219,6 @@ test("leaning on it costs body health, little by little and never the whole car;
   launch(w)
   go(w, 400, 1, 1)
   ok(w.health >= 300, "never under 300: " .. w.health)
-  fake.reset()
-  w = sim({drag_angle = 20, drag_damage = false})
-  launch(w)
-  go(w, 400, 1, 1)
-  eq(w.health, 1000)
 end)
 
 test("no ray finds the car, or it has no wheels to name: as a usual car of its length", function()
@@ -226,15 +231,23 @@ test("no ray finds the car, or it has no wheels to name: as a usual car of its l
   end
 end)
 
-test("the height slider: the bumper stops that much higher", function()
-  local function least(h)
-    fake.reset()
-    local w = sim({drag_angle = 20, drag_bumper_height = h})
-    launch(w)
-    return go(w, 300, 1, 1)
+test("its lowest point is found to the centimetre, whatever its height, a bar's too", function()
+  local RAD = math.pi / 180
+  for i = 0, 7 do
+    for _, bar in ipairs({false, true}) do
+      fake.reset()
+      local h = (bar and 0.08 or 0.22) + i * 0.007
+      local w = sim(nil, bar and {bar = {x = 0.05, h = h}} or {edge = h})
+      launch(w)
+      w.step(3, 1, 0)
+      local p = fake.mod_vh.exports.state().bike.bumper / RAD
+      -- (where a point H over the road and L behind the axle, itself RIDE over it, comes down to the road)
+      local L = TAIL - AXLE + (bar and 0.4 or 0)
+      local a, b = RIDE - h, math.sqrt(L * L + (RIDE - h) ^ 2)
+      local want = (math.asin(RIDE / b) - math.asin(a / b)) / RAD
+      ok(math.abs(p - want) < 0.6, string.format("%s %.3f m: %.2f, want %.2f", bar and "bar" or "bumper", h, p, want))
+    end
   end
-  local a, b = least(0), least(0.1)
-  ok(b - a > 0.07 and b - a < 0.13, a .. " and " .. b)
 end)
 
 test("a ViceHook without rays, or a ray that fails: the wheelie is as it was", function()

@@ -42,7 +42,6 @@ local STEP = {gears = 1, bike_gears = 1, spacing = 0.05, top_speed_scale = 0.05,
   neck_bumper_forward = 0.05, wheelie_difficulty = 1, hop_height = 0.1, hop_height_bicycle = 0.1,
   hop_height_quad = 0.1, stunt_height = 10, stunt_momentum = 10,
   balance_point = 1, balance_point_bicycle = 1, balance_point_quad = 1,
-  drag_bumper_height = 0.01,
   drag_angle = 1, drag_difficulty = 1, drag_cam_angle = 5, drag_cam_distance = 0.25, drag_cam_height = 0.1,
   airboat_push = 0.5, airboat_land = 5, airboat_steering = 5, airboat_grip = 0.25, airboat_spin_speed = 5,
   airboat_spin_cost = 5, boat_power = 10, boat_steering = 10}
@@ -55,7 +54,7 @@ local UNIT = {shift_time = " s", cam_distance = " m", cam_height = " m", cam_fov
   hop_height_quad = " m", stunt_height = " m",
   stunt_momentum = " %", balance_point = "\u{B0}", balance_point_bicycle = "\u{B0}",
   balance_point_quad = "\u{B0}", drag_angle = "\u{B0}", drag_cam_angle = "\u{B0}", drag_cam_distance = " m",
-  drag_cam_height = " m", drag_bumper_height = " m", airboat_land = " %", airboat_spin_cost = " %",
+  drag_cam_height = " m", airboat_land = " %", airboat_spin_cost = " %",
   boat_power = " %", boat_steering = " %"}
 
 local function clamp(x, a, b) if x < a then return a elseif x > b then return b end return x end
@@ -240,14 +239,6 @@ PAGES.drag = {title = "Drag racing", up = "cars", draw = function()
   row.slider("drag_angle", "Wheelie angle", "How high the nose rides, as far as the bumper lets it")
   row.percent("drag_steering", "Wheelie steering", "How well you turn with the front up. 0: as in the game")
   row.switch("drag_flip", "Flip over when too far back", "Off: the front only drops, the car never flips")
-  row.page("bumper", "Back bumper", "It touches the road, and what that costs", cfg.drag_bumper and "On" or "Off")
-end}
-
-PAGES.bumper = {title = "Back bumper", up = "drag", draw = function()
-  row.switch("drag_bumper", "Bumper hits the road", "The nose stops where the bumper touches")
-  if not cfg.drag_bumper then return end
-  row.switch("drag_damage", "Bumper damage", "A hard hit or a long scrape hurts the car's body")
-  row.slider("drag_bumper_height", "Bumper height", "Still in the road: up. Stops too early: down")
 end}
 
 PAGES.dragcam = {title = "Wheelie camera", up = "camera", draw = function()

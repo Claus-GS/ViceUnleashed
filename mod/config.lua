@@ -100,11 +100,6 @@ return {
   drag_difficulty = 4,       -- how hard the wheelie is to keep, 1 to 10, as wheelie_difficulty below
   drag_steering = 1,         -- how much the car is helped round a bend with its front up (0 to 2)
   drag_flip = false,         -- true: too far back and the car goes over. false: the front only drops
-  drag_bumper = true,        -- the back bumper stops on the road: the nose goes no higher than that, and a car
-                             -- that sits low has its dial turned down to fit. Needs ViceHook 0.32 or newer
-  drag_bumper_height = 0,    -- metres (-0.15 to 0.3): raise it if the bumper still goes into the road, lower it if the
-                             -- car stops short of it
-  drag_damage = true,        -- a hard hit on the bumper, or leaning on it, costs the car body health
   drag_cam = true,           -- the wheelie camera: low and from the side, from the launch until the front is down.
                              -- The camera you had comes back after. Needs ViceUnleashed.asi and game build 1.0.2.1
   drag_cam_angle = 30,       -- how far round to the side it looks from (degrees; 0 straight behind, under 0 the car's
